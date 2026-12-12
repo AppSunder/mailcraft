@@ -11,9 +11,10 @@ use crate::{MailApp, Services};
 
 const NOW: i64 = 1_791_993_600;
 const CAL: &str = "https://dav.example.org";
+/// Another server, with calendars too.
 const CARD: &str = "https://cards.example.org";
 
-fn app(separate: bool, contacts: &str) -> (MailApp, Id) {
+fn app(separate: bool, second: &str) -> (MailApp, Id) {
     let session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
     let mut a = MailApp::new(session, Services::default());
     a.autosave = false;
@@ -21,7 +22,7 @@ fn app(separate: bool, contacts: &str) -> (MailApp, Id) {
     let id = a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     a.execute(
         "account.davSet",
-        json!({"id": id, "calendarHomes": [format!("{CAL}/cal/ada/")], "contactHomes": [format!("{contacts}/card/ada/")], "separatePassword": separate}),
+        json!({"id": id, "calendarHomes": [format!("{CAL}/cal/ada/"), format!("{second}/more/ada/")], "separatePassword": separate}),
     )
     .unwrap();
     (a, id)
@@ -35,6 +36,22 @@ fn servers_with_a_password_of_their_own_ask_for_it_once_for_each_origin() {
     let mut wanted = a.dav_origins_wanting_password(id);
     wanted.sort();
     assert_eq!(wanted, vec![CARD.to_string(), CAL.to_string()]);
+}
+
+/// A contacts server is asked for like a calendar server, unless the account's contacts aren't read
+/// there (#209).
+#[test]
+fn a_contacts_server_is_asked_for_when_contacts_are_read_there() {
+    let (mut a, id) = app(true, CAL);
+    a.execute("account.davSet", json!({"id": id, "contactHomes": [format!("{CARD}/card/ada/")]})).unwrap();
+    let mut wanted = a.dav_origins_wanting_password(id);
+    wanted.sort();
+    assert_eq!(wanted, vec![CARD.to_string(), CAL.to_string()]);
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    assert_eq!(a.dav_origins_wanting_password(id), vec![CAL.to_string()], "its own server keeps its contacts");
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Imap;
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": []})).unwrap();
+    assert_eq!(a.dav_origins_wanting_password(id), vec![CARD.to_string()]);
 }
 
 #[test]

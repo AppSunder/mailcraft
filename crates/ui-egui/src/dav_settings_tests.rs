@@ -89,6 +89,18 @@ fn a_password_of_their_own_is_held_for_the_origin_the_field_names_and_no_other()
 }
 
 #[test]
+fn icloud_is_said_to_need_an_app_specific_password() {
+    let (mut a, id) = app();
+    let says = |a: &MailApp, origin| crate::dav_settings::icloud_password(a.session.mailbox.account(id).unwrap(), origin).is_some();
+    assert!(!says(&a, None) && !says(&a, Some(CAL)));
+    assert!(says(&a, Some("https://caldav.icloud.com")) && says(&a, Some("https://p07-caldav.icloud.com")));
+    assert!(!says(&a, Some("https://caldav.icloud.com.example.net")));
+    a.session.mailbox.account_mut(id).unwrap().email = "ada@icloud.com".into();
+    assert!(says(&a, None));
+    assert!(!says(&a, Some(CAL)), "an iCloud mail account whose calendars are elsewhere");
+}
+
+#[test]
 fn one_server_for_calendars_and_contacts_takes_one_password() {
     let (mut a, id) = app();
     let mut d = DavSettings::open(&a, id).unwrap();

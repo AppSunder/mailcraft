@@ -4516,6 +4516,12 @@ msgid "Contacts"
 msgstr "Kontakty"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "Kontakty na této adrese se u tohoto druhu účtu nenačítají."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
@@ -15146,6 +15152,12 @@ msgstr "Náhledy souborů zobrazujte pouze tehdy, pokud důvěřujete odesílate
 #, fuzzy
 msgid "Preview lines in the message list"
 msgstr "Řádky náhledu v seznamu zpráv"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "Zkušební verze: kalendáře a kontakty jsou zatím jen pro čtení."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -26957,6 +26969,12 @@ msgstr "hodin"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud vyžaduje heslo pro konkrétní aplikaci, ne heslo k vašemu účtu Apple."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -32940,6 +32958,29 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "Hledání se přihlašuje vždy jen k jednomu serveru: jednu z obou adres nechte prázdnou."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "Zkušební verze: kalendáře jsou zatím jen pro čtení a kontakty se ještě nenačítají."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "Samotné uložení nic neodesílá. MailCraft potom kalendáře čte sám."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "Kontakty jsou na jiném serveru. Jeho heslo zatím není potřeba."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "{n} kalendář načten"
+#~ msgstr[1] "{n} kalendáře načteny"
+#~ msgstr[2] "{n} kalendářů načteno"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

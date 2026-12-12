@@ -4311,6 +4311,12 @@ msgid "Contacts"
 msgstr "Kontakte"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "Kontakte unter dieser Adresse werden bei dieser Art von Konto nicht gelesen."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Contacts don't go to Deleted Items."
 msgstr "Kontakte werden nicht in „Gelöschte Elemente“ verschoben."
@@ -14322,6 +14328,12 @@ msgstr "Zeigen Sie Dateien nur in der Vorschau an, wenn Sie dem Absender vertrau
 #, fuzzy
 msgid "Preview lines in the message list"
 msgstr "Vorschauzeilen in der Nachrichtenliste"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "Vorschau: Kalender und Kontakte sind vorerst schreibgeschützt."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -25549,6 +25561,12 @@ msgstr "Stunden"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud braucht ein anwendungsspezifisches Passwort, nicht das Passwort Ihres Apple Accounts."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "icloud.com, me.com and mac.com"
@@ -31142,6 +31160,28 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "Suchen meldet sich jeweils nur bei einem Server an: Lassen Sie eine der beiden Adressen leer."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "Vorschau: Kalender sind vorerst schreibgeschützt, und Kontakte werden noch nicht gelesen."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "Das Speichern sendet selbst nichts. MailCraft liest die Kalender danach selbstständig."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "Die Kontakte liegen auf einem anderen Server. Dessen Kennwort wird noch nicht gebraucht."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "{n} Kalender gelesen"
+#~ msgstr[1] "{n} Kalender gelesen"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

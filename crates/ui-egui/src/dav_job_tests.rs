@@ -110,6 +110,54 @@ fn a_job_is_started_with_the_homes_passwords_and_its_answer_is_taken_in_once() {
     assert!(a.dav_passwords.is_empty());
 }
 
+/// On by default, and still the host is asked for no read and no search until the owner gives an
+/// account a calendar or contacts server (#209).
+#[test]
+fn an_untouched_install_asks_no_server_for_anything() {
+    let mut session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+    session.switch_dav(None);
+    assert!(session.dav_enabled);
+    let mut a = MailApp::new(session, Services::default());
+    a.autosave = false;
+    let started = Arc::new(Mutex::new(0usize));
+    let (jobs, searches) = (started.clone(), started.clone());
+    let contacts = Arc::new(Mutex::new(0usize));
+    let books = contacts.clone();
+    a.services.dav = Some(Box::new(move |job| {
+        *jobs.lock().unwrap() += 1;
+        *books.lock().unwrap() += usize::from(job.ask.contacts);
+        std::sync::mpsc::channel().1
+    }));
+    a.services.dav_find = Some(Box::new(move |_| {
+        *searches.lock().unwrap() += 1;
+        std::sync::mpsc::channel().1
+    }));
+    let mut id = 0;
+    for email in ["ada@icloud.com", "ada@fastmail.com", "ada@example.org"] {
+        id = a.execute("account.add", json!({"email": email, "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+        a.passwords.insert(id, "mail".into());
+    }
+    let look = |a: &mut MailApp| {
+        for _ in 0..3 {
+            a.dav.next = 0.0;
+            a.dav_tick();
+        }
+    };
+    look(&mut a);
+    // Looking at the settings is not setting a server up.
+    a.execute("ui.dialog", json!({"name": "davSettings", "id": id})).unwrap();
+    assert!(a.dialog.is_some());
+    look(&mut a);
+    assert_eq!(*started.lock().unwrap(), 0);
+    // (The same window does ask once there is a server.)
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    look(&mut a);
+    assert_eq!((*started.lock().unwrap(), *contacts.lock().unwrap()), (1, 0), "and only for what it keeps");
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [], "contactHomes": [format!("{HOME}/card/ada/")]})).unwrap();
+    look(&mut a);
+    assert_eq!((*started.lock().unwrap(), *contacts.lock().unwrap()), (2, 1));
+}
+
 #[test]
 fn nothing_starts_while_the_feature_is_off_or_without_a_host() {
     let (mut a, _) = app(false);

@@ -3748,6 +3748,11 @@ msgid "Contacts"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Contacts don't go to Deleted Items."
 msgstr ""
@@ -12539,6 +12544,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Preview lines in the message list"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Preview: calendars and contacts are read-only for now."
 msgstr ""
 
 #. android, interface
@@ -22303,6 +22313,11 @@ msgstr ""
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "iCloud"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "iCloud needs an app-specific password, not your Apple Account password."
 msgstr ""
 
 #. name

@@ -4515,6 +4515,12 @@ msgid "Contacts"
 msgstr "Kişiler"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "Bu tür bir hesap için bu adresteki kişiler okunmaz."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
@@ -15125,6 +15131,12 @@ msgstr "Dosyaları yalnızca gönderene güvendiğinizde önizleyin."
 #, fuzzy
 msgid "Preview lines in the message list"
 msgstr "İleti listesindeki önizleme satırları"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "Önizleme sürümü: takvimler ve kişiler şimdilik salt okunur."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -26897,6 +26909,12 @@ msgstr "saat"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud, Apple Hesabınızın parolasını değil, uygulamaya özel bir parola ister."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -32731,6 +32749,28 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "Bul her seferinde tek bir sunucuda oturum açar: iki adresten birini boş bırakın."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "Önizleme sürümü: takvimler şimdilik salt okunur, kişiler ise henüz okunmuyor."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "Kaydetmek kendi başına hiçbir şey göndermez. MailCraft ardından takvimleri kendisi okur."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "Kişiler başka bir sunucuda. Onun parolası henüz gerekmiyor."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "{n} takvim okundu"
+#~ msgstr[1] "{n} takvim okundu"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

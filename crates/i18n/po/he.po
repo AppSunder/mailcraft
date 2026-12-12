@@ -4512,6 +4512,12 @@ msgid "Contacts"
 msgstr "אנשי קשר"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "אנשי הקשר בכתובת זו אינם נקראים עבור סוג חשבון זה."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
@@ -15122,6 +15128,12 @@ msgstr "מומלץ להציג תצוגה מקדימה של קבצים רק כש�
 #, fuzzy
 msgid "Preview lines in the message list"
 msgstr "שורות תצוגה מקדימה ברשימת ההודעות"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "גרסת ניסיון: לוחות השנה ואנשי הקשר הם לקריאה בלבד בינתיים."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -26896,6 +26908,12 @@ msgstr "שעות"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud דורש סיסמה ייעודית לאפליקציה, לא את הסיסמה של חשבון Apple שלך."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -32731,6 +32749,28 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "חיפוש מתחבר לשרת אחד בכל פעם: השאר אחת משתי הכתובות ריקה."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "גרסת ניסיון: לוחות השנה הם לקריאה בלבד בינתיים, ואנשי הקשר עדיין לא נקראים."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "השמירה עצמה לא שולחת דבר. לאחר מכן MailCraft קורא את לוחות השנה בעצמו."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "אנשי הקשר נמצאים בשרת אחר. הסיסמה שלו עדיין לא נדרשת."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "נקרא {n} לוח שנה"
+#~ msgstr[1] "נקראו {n} לוחות שנה"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

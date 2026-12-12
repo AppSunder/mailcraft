@@ -35,7 +35,7 @@ fn set(s: &mut Session, id: Id) {
 #[test]
 fn the_commands_are_there_and_switched_off_until_the_host_says() {
     let mut s = Session::empty();
-    assert!(!s.dav_enabled, "it ships off");
+    assert!(!s.dav_enabled, "off until a host switches it on");
     let id = s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     for command in ["account.davSet", "sync.davRequest", "sync.applyDav", "sync.davChanges", "sync.applyDavUploaded"] {
         assert!(s.registry.get(command).is_some(), "{command}");
@@ -49,6 +49,20 @@ fn the_commands_are_there_and_switched_off_until_the_host_says() {
     assert_eq!(s.run("account.davOff", &json!({"id": id})).unwrap()["off"], false);
     s.dav_enabled = true;
     assert!(s.enabled("account.davSet"));
+}
+
+#[test]
+fn the_desktop_app_reads_by_default_and_writes_only_when_told_to() {
+    let mut s = Session::empty();
+    assert!(!s.dav_writes_on());
+    for (said, reads, writes) in
+        [(None, true, false), (Some(""), true, false), (Some("yes"), true, false), (Some("0"), false, false), (Some("1"), true, true)]
+    {
+        s.switch_dav(said);
+        assert_eq!((s.dav_enabled, s.dav_writes_on()), (reads, writes), "{said:?}");
+    }
+    s.dav_enabled = false;
+    assert!(!s.dav_writes_on(), "nothing goes up to a server that isn't read");
 }
 
 #[test]

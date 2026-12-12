@@ -1695,10 +1695,14 @@ pub struct Session {
     /// is disabled, the window offers nothing, and no move is put in a request for Gmail's API.
     /// Never saved.
     pub gmail_category_moves: bool,
-    /// Whether calendar and contacts servers (CalDAV and CardDAV, #209) are switched on: the host
-    /// reads `MAILCRAFT_DAV=1` and sets it; off, their commands are disabled and the window offers
-    /// nothing. Ships off until the feature is ready. Never saved.
+    /// Whether calendar and contacts servers (CalDAV and CardDAV, #209) are read: a preview, on in the desktop app
+    /// ([`Session::switch_dav`]) and off everywhere else. Off, their commands are disabled and the
+    /// window offers nothing. On, nothing is sent until the owner gives an account a server.
+    /// Never saved.
     pub dav_enabled: bool,
+    /// Whether changes may go up to calendar servers (#209 D6): off unless the desktop app is
+    /// started with `MAILCRAFT_DAV=1`. Ask [`Session::dav_writes_on`], not this. Never saved.
+    pub dav_writes: bool,
     /// When each account's calendar server was last asked which calendars it has (Unix seconds):
     /// the homes are listed again after an hour ([`crate::cmd::dav_sync`]). Never saved.
     pub dav_listed: std::collections::HashMap<Id, i64>,
@@ -1963,6 +1967,7 @@ impl Session {
             date_region: None,
             gmail_category_moves: crate::gmail::GMAIL_CATEGORY_MOVES,
             dav_enabled: false,
+            dav_writes: false,
             dav_listed: Default::default(),
             dav_asked: Default::default(),
             dav_seen: Default::default(),
@@ -1978,6 +1983,22 @@ impl Session {
         s.normalize();
         s.find_opaque_to_read_again();
         s
+    }
+
+    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: read
+    /// unless it is `0`, and written to only when it is `1`.
+    pub fn switch_dav(&mut self, said: Option<&str>) {
+        let said = said.map(str::trim);
+        self.dav_enabled = said != Some("0");
+        self.dav_writes = said == Some("1");
+    }
+
+    /// Whether a change made here may be sent to a calendar server (#209 D6). The one place this
+    /// is decided: whatever lets a server's calendar be changed, or puts a change in a request,
+    /// asks here and never `dav_enabled`, which only says that calendars are read. Nothing asks
+    /// yet: in this version every change to a server's calendar is refused.
+    pub fn dav_writes_on(&self) -> bool {
+        self.dav_enabled && self.dav_writes
     }
 
     /// A session on an empty mailbox with one local account.

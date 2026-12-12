@@ -4507,6 +4507,12 @@ msgid "Contacts"
 msgstr "Névjegyek"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "Az ezen a címen lévő névjegyeket ennél a fióktípusnál a MailCraft nem olvassa be."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
@@ -15099,6 +15105,12 @@ msgstr "Csak megbízható feladótól érkező fájl előnézetét nyissa meg."
 #, fuzzy
 msgid "Preview lines in the message list"
 msgstr "Előnézeti sorok az üzenetlistában"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "Előzetes verzió: a naptárak és a névjegyek egyelőre csak olvashatók."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -26856,6 +26868,12 @@ msgstr "óra"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "Az iCloud alkalmazásspecifikus jelszót kér, nem az Apple-fiók jelszavát."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -32691,6 +32709,28 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "A Keresés egyszerre csak egy kiszolgálóra jelentkezik be: hagyja üresen a két cím egyikét."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "Előzetes verzió: a naptárak egyelőre csak olvashatók, a névjegyek beolvasása pedig még nem működik."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a naptárakat."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "A névjegyek másik kiszolgálón vannak. Annak jelszavára még nincs szükség."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "{n} naptár beolvasva"
+#~ msgstr[1] "{n} naptár beolvasva"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

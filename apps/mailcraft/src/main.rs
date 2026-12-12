@@ -1559,7 +1559,7 @@ fn services(
                 outcome: mailcraft_net::subscription::look(&job.address, &job.etag, &job.last_modified),
             })
         })),
-        // An account's calendars from its CalDAV server (#209, behind `MAILCRAFT_DAV=1`): the host
+        // An account's calendars from its CalDAV server (#209, a preview): the host
         // sends a password only in answer to that origin's own challenge, over TLS, to the one
         // certificate the owner trusted when there is one. Nothing here is logged but counts.
         dav: Some(Box::new(move |job: mailcraft_ui_egui::DavJob| {
@@ -2001,9 +2001,9 @@ fn main() -> eframe::Result {
                 session.index_words = true;
                 // A draft that is to be Encrypted is kept Encrypted to the owner's own key (#30).
                 session.sealer = Some(std::sync::Arc::new(encrypting::DraftSealer::new()));
-                // Calendar and contacts servers (#209) ship switched off: `MAILCRAFT_DAV=1` turns
-                // them on, until they are ready.
-                session.dav_enabled = std::env::var("MAILCRAFT_DAV").is_ok_and(|v| v == "1");
+                // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; changes go up
+                // only with `MAILCRAFT_DAV=1`, while that is being built.
+                session.switch_dav(std::env::var("MAILCRAFT_DAV").ok().as_deref());
                 // A run that keeps its mailbox and its settings keeps downloaded pictures too.
                 let kept_pictures = if kept && !sample && prefs_enabled() { keep_pictures() } else { None };
                 let mut services = services(file_dialog, ctx.clone(), kept_pictures, host_updates.as_ref());
