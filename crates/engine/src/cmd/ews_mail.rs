@@ -226,7 +226,12 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     // kept in Exchange Online: such an archive is never shown, so nothing is asked about it. Once
     // the owner asked to show it, a light run asks too, until the server has answered (#1834
     // review: a host, or an agent, may only ever ask for light runs).
-    request.probe_archive = (request.list_folders || own.archive_recheck) && !request.archive && !own.archive_hidden && !own.cloud_archive;
+    // A server that said twice there is none is asked again once a week (#2683), or sooner when its
+    // last answer lies ahead of the clock. One that has an archive is asked in every such run, so
+    // that an archive taken away there doesn't stay here.
+    let rests = own.archive_absent >= 2 && (0..ARCHIVE_ABSENT_REST).contains(&s.now().saturating_sub(own.archive_absent_at));
+    request.probe_archive =
+        ((request.list_folders && !rests) || own.archive_recheck) && !request.archive && !own.archive_hidden && !own.cloud_archive;
     let wanted = |id: &str| match &request.scope {
         EwsScope::All => true,
         EwsScope::Light { also } => inbox.as_deref() == Some(id) || also.iter().any(|a| a == id),
@@ -466,6 +471,9 @@ fn apply_ews_news(s: &mut Session, result: EwsMailResult) -> CmdResult {
     taken
 }
 
+/// How long a server that said twice there is no online archive isn't asked again, in seconds (#2683).
+const ARCHIVE_ABSENT_REST: i64 = 7 * mailcraft_time::DAY;
+
 /// What a run said of `owner`'s online archive (#1818): one that is there is added (unless the
 /// owner hid it); one the server said twice in a row is not there goes, with what was held of it
 /// (nothing of it is kept on the computer anyway). Whether the mailbox changed.
@@ -502,10 +510,11 @@ fn take_archive(s: &mut Session, owner: Id, seen: ArchiveSeen) -> bool {
         ArchiveSeen::Absent => server.archive_absent.saturating_add(1).min(2),
     };
     let mut changed = settled;
-    if absent != server.archive_absent
+    let absent_at = if absent == 0 { 0 } else { s.now() };
+    if (absent, absent_at) != (server.archive_absent, server.archive_absent_at)
         && let Some(server) = s.mailbox.account_mut(owner).ok().and_then(|a| a.ews.as_mut())
     {
-        server.archive_absent = absent;
+        (server.archive_absent, server.archive_absent_at) = (absent, absent_at);
         changed = true;
     }
     match (seen, have) {

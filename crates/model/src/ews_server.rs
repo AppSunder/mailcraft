@@ -62,6 +62,10 @@ pub struct EwsServer {
     /// only after two, so that one odd answer doesn't take it away. Not a setting.
     #[serde(skip_serializing_if = "is_zero")]
     pub archive_absent: u8,
+    /// When the server last said the mailbox has no online archive (#2683): once it has said so
+    /// twice, it is asked again only a week later, not in every run. Not a setting.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub archive_absent_at: mailcraft_time::Timestamp,
     /// The automatic setup said the mailbox's online archive is kept in Exchange Online (a hybrid
     /// setup): it would need a Microsoft sign-in, so it isn't shown, and nothing is sent there.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -99,6 +103,7 @@ impl std::fmt::Debug for EwsServer {
             .field("signature_name", &!self.signature_name.is_empty())
             .field("archive_hidden", &self.archive_hidden)
             .field("archive_absent", &self.archive_absent)
+            .field("archive_absent_at", &self.archive_absent_at)
             .field("cloud_archive", &self.cloud_archive)
             .field("cloud_recheck", &self.cloud_recheck)
             .field("archive_recheck", &self.archive_recheck)
