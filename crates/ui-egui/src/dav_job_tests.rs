@@ -117,7 +117,9 @@ fn an_untouched_install_asks_no_server_for_anything() {
     let mut session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
     session.switch_dav(None);
     assert!(session.dav_enabled);
-    let mut a = MailApp::new(session, Services::default());
+    let store = Arc::new(crate::dav_secret_read_tests::Store::default());
+    let read = || store.asked.load(std::sync::atomic::Ordering::SeqCst);
+    let mut a = MailApp::new(session, Services { secrets: Some(store.clone()), ..Services::default() });
     a.autosave = false;
     let started = Arc::new(Mutex::new(0usize));
     let (jobs, searches) = (started.clone(), started.clone());
@@ -146,10 +148,22 @@ fn an_untouched_install_asks_no_server_for_anything() {
     assert!(a.dialog.is_some());
     look(&mut a);
     assert_eq!(*started.lock().unwrap(), 0);
+    assert!(!a.dav.secrets.is_reading());
+    assert_eq!(read(), 0, "nothing is looked up in the credential store");
     // (The same window does ask once there is a server.)
     a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
     look(&mut a);
     assert_eq!(*started.lock().unwrap(), 1);
+    // (And the store is asked once a server has a password of its own.)
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "separatePassword": true})).unwrap();
+    for _ in 0..2_000 {
+        look(&mut a);
+        if read() > 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(read(), 1);
 }
 
 #[test]

@@ -16479,6 +16479,12 @@ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its ow
 msgstr "Opslaan verstuurt zelf niets. MailCraft leest de agenda's daarna zelf."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+msgstr "Opslaan verstuurt niets. Contactpersonen worden nog niet gelezen: het adres wordt bewaard voor wanneer dat wel gebeurt."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Saving the mailbox…"

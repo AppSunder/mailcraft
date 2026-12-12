@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::Session;
 
-const COLLECTION: &str = "https://dav.example.org/cal/ada/work/";
+pub(super) const COLLECTION: &str = "https://dav.example.org/cal/ada/work/";
 
 fn session() -> (Session, Id) {
     let mut s = Session::empty();
@@ -30,7 +30,7 @@ fn event(uid: &str, day: u32, title: &str) -> String {
     )
 }
 
-fn change(name: &str, etag: &str, raw: &str) -> DavChange {
+pub(super) fn change(name: &str, etag: &str, raw: &str) -> DavChange {
     DavChange { href: format!("{COLLECTION}{name}"), etag: etag.into(), raw: Some(raw.into()), gone: false }
 }
 
@@ -38,7 +38,7 @@ fn gone(name: &str) -> DavChange {
     DavChange { href: format!("{COLLECTION}{name}"), gone: true, ..Default::default() }
 }
 
-fn listing() -> DavListing {
+pub(super) fn listing() -> DavListing {
     DavListing {
         calendars: vec![mailcraft_model::DavCalendar { href: COLLECTION.into(), name: "Work".into(), read_only: false, ..Default::default() }],
         complete: true,
@@ -48,7 +48,7 @@ fn listing() -> DavListing {
 
 /// A read: with `listed`, of a whole listing of the collection (what isn't among `changes` is
 /// gone), else of changes alone.
-fn read(changes: Vec<DavChange>, listed: bool, complete: bool, token: &str) -> DavRead {
+pub(super) fn read(changes: Vec<DavChange>, listed: bool, complete: bool, token: &str) -> DavRead {
     let members = listed.then(|| changes.iter().filter(|c| !c.gone).map(|c| c.href.clone()).collect());
     DavRead {
         href: COLLECTION.into(),
@@ -67,7 +67,7 @@ fn server_of(s: &Session, id: Id) -> String {
     a.dav.as_ref().unwrap().identity(&a.email)
 }
 
-fn apply(s: &mut Session, id: Id, listing: Option<DavListing>, reads: Vec<DavRead>) -> Value {
+pub(super) fn apply(s: &mut Session, id: Id, listing: Option<DavListing>, reads: Vec<DavRead>) -> Value {
     let server = server_of(s, id);
     let generation = s.dav_generation.get(&id).copied().unwrap_or(0);
     let download =

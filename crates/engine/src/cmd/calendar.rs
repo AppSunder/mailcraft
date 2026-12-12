@@ -1302,7 +1302,8 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
     let owner = s.mailbox.account(account).map(|a| a.address());
     let (mut moved, mut already, mut kept) = (0usize, 0usize, Vec::new());
     // What the account's calendars have already: the same title at the same time, repeating
-    // the same way. Such an item is on the server; a second one there would help nobody.
+    // the same way. Such an item is on the server; a second one there would help nobody. (What is
+    // on the account's calendar server, #209, is on another server than the one moved to.)
     let twin = |s: &Session, e: &Event| {
         let same = |other: &Event| {
             other.origin.account == account
@@ -1310,7 +1311,8 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
                 && (other.start, other.end, other.all_day) == (e.start, e.end, e.all_day)
                 && other.recurrence == e.recurrence
         };
-        s.mailbox.events.values().any(|other| same(other))
+        let elsewhere = |other: &Event| s.mailbox.calendar(other.calendar).is_some_and(|c| remote::from_dav(&s.mailbox, c));
+        s.mailbox.events.values().any(|other| same(other) && !elsewhere(other))
     };
     for id in ids {
         let Some(before) = s.mailbox.event(id).cloned() else { continue };

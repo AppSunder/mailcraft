@@ -59,13 +59,14 @@ impl DavSecretRead {
 
 impl MailApp {
     /// The names the job would need from the store now: for each account whose servers have a
-    /// password of their own, each origin of its homes that has none in this session. None for an
+    /// password of their own, each origin of its calendar homes (contacts aren't read yet) that has
+    /// none in this session. None for an
     /// account that may have no calendar servers: its settings are never used (#2419).
     fn dav_names_to_read(&self) -> Vec<String> {
         let mut names = Vec::new();
         for a in &self.session.mailbox.accounts {
             let Some(server) = a.dav.as_ref().filter(|_| a.may_have_dav() && a.dav_own_password()) else { continue };
-            for origin in server.home_origins() {
+            for origin in server.calendar_origins() {
                 if self.dav_passwords.contains_key(&(a.id, origin.clone())) {
                     continue;
                 }

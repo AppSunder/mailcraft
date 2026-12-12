@@ -16966,6 +16966,12 @@ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its ow
 msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a naptárakat."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+msgstr "A mentés nem küld semmit. A névjegyeket a program még nem olvassa: a címet megőrzi arra az időre, amikor már igen."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Saving the mailbox…"

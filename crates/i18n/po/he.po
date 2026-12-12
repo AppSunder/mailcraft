@@ -16996,6 +16996,12 @@ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its ow
 msgstr "השמירה עצמה לא שולחת דבר. לאחר מכן MailCraft קורא את לוחות השנה בעצמו."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+msgstr "השמירה לא שולחת דבר. אנשי הקשר עדיין לא נקראים: הכתובת נשמרת לזמן שבו ייקראו."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Saving the mailbox…"

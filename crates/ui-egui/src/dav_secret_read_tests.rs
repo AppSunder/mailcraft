@@ -21,9 +21,9 @@ const HOME: &str = "https://dav.example.org";
 /// A store that keeps what it is given and counts how often it is asked; with a gate, the first
 /// read says when it has copied what it found and waits to be let go before it answers.
 #[derive(Default)]
-struct Store {
+pub(super) struct Store {
     held: Mutex<HashMap<String, String>>,
-    asked: AtomicUsize,
+    pub(super) asked: AtomicUsize,
     gate: Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
 }
 
@@ -300,7 +300,7 @@ fn file_info_waits_for_the_store_before_it_asks_for_a_password() {
 
 #[test]
 fn file_info_waits_only_for_a_read_that_asks_the_name() {
-    const OTHER: &str = "https://contacts.example.org";
+    const OTHER: &str = "https://team.example.org";
     let store = Arc::new(Store::default());
     let (mut a, id, sent) = app(&store, true);
     until_a_job(&mut a, &sent);
@@ -308,7 +308,7 @@ fn file_info_waits_only_for_a_read_that_asks_the_name() {
     // A second server comes, and the read for it waits (a locked store).
     a.execute(
         "account.davSet",
-        json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "contactHomes": [format!("{OTHER}/card/ada/")], "separatePassword": true}),
+        json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/"), format!("{OTHER}/cal/ada/")], "separatePassword": true}),
     )
     .unwrap();
     let (copied, reached) = std::sync::mpsc::channel();
@@ -422,4 +422,25 @@ fn no_name_is_read_for_an_account_that_may_have_no_calendar_server() {
     assert!(a.session.mailbox.account(id).unwrap().dav.is_some());
     assert!(!a.dav_secrets_first(), "no read starts");
     assert_eq!(store.asked.load(Ordering::SeqCst), 0);
+}
+
+/// Contacts aren't read yet: the store isn't asked for the password of a server that has only them,
+/// as the owner isn't (`dav_origins_wanting_password`).
+#[test]
+fn a_contacts_servers_password_is_not_looked_up() {
+    let store = Arc::new(Store::default());
+    let (mut a, id, _) = app(&store, true);
+    let book = "https://cards.example.org/ada/";
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [], "contactHomes": [book], "separatePassword": true})).unwrap();
+    assert!(!a.dav_secrets_first(), "no read starts");
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "contactHomes": [book], "separatePassword": true}))
+        .unwrap();
+    // (Once the calendar server's password, forgotten above with its address, is out of the store.)
+    for _ in 0..2_000 {
+        if !a.dav_secrets_first() && store.asked.load(Ordering::SeqCst) > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(store.asked.load(Ordering::SeqCst), 1, "the calendar server's alone");
 }

@@ -16428,6 +16428,12 @@ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its ow
 msgstr "Enregistrer n'envoie rien en soi. MailCraft lit ensuite les calendriers de lui-même."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+msgstr "Enregistrer n'envoie rien. Les contacts ne sont pas encore lus : l'adresse est conservée pour quand ils le seront."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Saving the mailbox…"

@@ -319,8 +319,11 @@ impl Session {
         let unseen = remote::unverified_calendars(self, account);
         // A shared mailbox's calendars are read once they are ticked, and not before (#70).
         let shared = self.mailbox.account(account).is_some_and(Account::is_shared);
+        // (Never one of the account's calendar server, #209: its address is for that server alone.)
         let followed = |c: &&Calendar| {
-            c.origin.account == account && if shared { c.visible } else { c.origin.id.is_empty() || c.visible || directory || unseen.contains(&c.id) }
+            c.origin.account == account
+                && !remote::from_dav(&self.mailbox, c)
+                && if shared { c.visible } else { c.origin.id.is_empty() || c.visible || directory || unseen.contains(&c.id) }
         };
         let mut asks: Vec<CalendarAsk> = Vec::new();
         // (Those the owner opened by address first: they count within the same cap, #70.)

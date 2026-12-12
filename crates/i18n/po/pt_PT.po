@@ -16995,6 +16995,12 @@ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its ow
 msgstr "Guardar não envia nada por si. O MailCraft lê então os calendários por conta própria."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+msgstr "Guardar não envia nada. Os contactos ainda não são lidos: o endereço fica guardado para quando o forem."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Saving the mailbox…"

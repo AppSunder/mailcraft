@@ -19,7 +19,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use egui::Ui;
 use mailcraft_engine::cmd::dav_account::may_have;
-use mailcraft_model::{Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, origin_of, provider};
+use mailcraft_model::{Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, OAuthProvider, origin_of, provider};
 use serde_json::json;
 
 use crate::dav_find::{DavFindEvent, DavFindJob};
@@ -341,6 +341,11 @@ impl DavSettings {
         card.is_some() && origin_of(self.calendars.trim()).is_some_and(|cal| Some(cal) != card)
     }
 
+    /// Whether a contacts address is all there is: nothing is read from it yet.
+    fn contacts_alone(&self) -> bool {
+        self.calendars.trim().is_empty() && !self.contacts.trim().is_empty()
+    }
+
     /// Whether another mailbox took the place of the one the window was opened in.
     pub(crate) fn replaced(&self, app: &MailApp) -> bool {
         app.session.openings() != self.opening
@@ -549,7 +554,8 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             if d.contacts_elsewhere() {
                 hint(ui, t, tl!("The contacts are on another server. Its password isn't needed yet."));
             }
-            let said = if remember {
+            // (A contacts server isn't signed in to yet, so its password is never taken, nor kept.)
+            let said = if remember && !d.contacts_alone() {
                 tl!("Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it.")
             } else {
                 tl!("MailCraft keeps it in memory until you close the app. It is never written to disk.")
@@ -656,7 +662,12 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                 .on_hover_text(tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."))
                 .clicked();
         }
-        hint(ui, t, tl!("Saving sends nothing itself. MailCraft then reads the calendars on its own."));
+        let saving = if d.contacts_alone() {
+            tl!("Saving sends nothing. Contacts aren't read yet: the address is kept for when they are.")
+        } else {
+            tl!("Saving sends nothing itself. MailCraft then reads the calendars on its own.")
+        };
+        hint(ui, t, saving);
         let ready = !(d.calendars.trim().is_empty() && d.contacts.trim().is_empty());
         let (ok, cancel) = buttons(ui, tl!("Save"), ready);
         submit = ok || (enter && ready);
@@ -686,10 +697,24 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     Outcome::Open
 }
 
+/// Whether File › Info has a line for the account's calendar servers: it has some, or it could use
+/// one. Not a Google account, whose calendars can't be read this way, nor one whose calendars
+/// come another way already (Microsoft, an Exchange server, JMAP). What the commands accept is
+/// [`may_have`] alone.
+pub(crate) fn worth_offering(mailbox: &mailcraft_model::Mailbox, a: &Account) -> bool {
+    let provider = a.oauth.as_ref().map(|o| o.provider);
+    a.dav.is_some()
+        || !(a.is_gmail()
+            || matches!(provider, Some(OAuthProvider::Google | OAuthProvider::Microsoft))
+            || a.kind == AccountKind::Exchange
+            || mailbox.calendars.iter().any(|c| c.origin.account == a.id))
+}
+
 /// The account's line in File › Info: where its calendars and contacts are and how the last read
-/// went, with a way to set them up or change them. Only while the feature is on.
+/// went, with a way to set them up or change them. Only while the feature is on, and set up only
+/// where that would bring something ([`worth_offering`]).
 pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
-    if !app.session.dav_enabled || !may_have(a) {
+    if !app.session.dav_enabled || !may_have(a) || !worth_offering(&app.session.mailbox, a) {
         return;
     }
     let status = status(app, a);
