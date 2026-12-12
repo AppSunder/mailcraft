@@ -12505,10 +12505,16 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Nenhum servidor de calendários ou contatos foi encontrado para este endereço. Digite o endereço do servidor."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "Nenhum calendário foi encontrado no endereço guardado para {account}. Arquivo › Informações diz o que fazer."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one."
-msgstr "Nenhum calendário foi encontrado neste endereço: talvez não seja a pasta dos calendários. Localizar, em Alterar…, procura o endereço certo."
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "Nenhum calendário foi encontrado neste endereço: talvez não seja a pasta dos calendários. Localizar, em Alterar…, procura o endereço certo. Se nada for encontrado, limpe o endereço e tente Localizar de novo."
 
 #. interface
 #: crates/ui-egui/src/forms.rs

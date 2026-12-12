@@ -139,12 +139,17 @@ pub fn challenges(response: &HttpResponse) -> Vec<String> {
     response.headers_named("www-authenticate").flat_map(schemes).take(16).collect()
 }
 
+/// Whether `origin` is one of iCloud's own calendar and contacts hosts, over `https` on port 443.
+pub(crate) fn is_icloud(origin: &Origin) -> bool {
+    origin.secure() && origin.port() == 443 && is_icloud_dav(origin.host())
+}
+
 /// Whether the user name and password (Basic) may answer this 401 of `origin`: it offers Basic; or
 /// `origin` is one of iCloud's own DAV hosts, over `https` on port 443, asking with Apple's own
 /// scheme. iCloud leaves Basic out of some answers and takes it all the same (#2689). Whether the
 /// password may go to the host at all is not said here.
 pub fn basic_may_answer(response: &HttpResponse, origin: &Origin) -> bool {
-    let icloud = origin.secure() && origin.port() == 443 && is_icloud_dav(origin.host());
+    let icloud = is_icloud(origin);
     challenges(response).iter().any(|scheme| scheme == "basic" || (icloud && scheme == "x-mobileme-authtoken"))
 }
 

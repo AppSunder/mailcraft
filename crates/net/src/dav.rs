@@ -368,8 +368,9 @@ impl Run<'_> {
         if let Some(problem) = stopped {
             return Err(Fail::Stop(problem));
         }
-        // None of the homes is one, and none ever gave a calendar: the address is likely wrong (a
-        // server's root, #2689), and that is said rather than the server's errors.
+        // None of the homes holds a calendar, and none is kept here from them: the address is likely
+        // wrong (a server's root, #2689), and that is said rather than the server's errors. (An
+        // account whose last calendar was deleted on the server comes here too.)
         if ask.list_homes && ask.collections.is_empty() && without == homes.len() {
             return Err(Fail::Stop(DavProblem::NotCalendarServer));
         }

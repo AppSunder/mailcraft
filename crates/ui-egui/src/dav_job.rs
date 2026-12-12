@@ -89,6 +89,9 @@ pub(crate) struct DavSync {
     /// Whether the account's servers had a password of their own when the job in flight was
     /// asked: one that comes back under the other rule says nothing of what to hold.
     sent_own: bool,
+    /// The generation of each account's settings ([`mailcraft_engine::Session::dav_generation`])
+    /// the back-off is for, to see them change.
+    settings: HashMap<Id, u64>,
     /// The trouble each account was last told to the owner for, so that it is said once.
     pub(crate) shown: HashMap<Id, DavProblem>,
     /// Whether each account's servers have a password of their own, to see it change.
@@ -217,6 +220,16 @@ impl MailApp {
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
         for id in ids {
             self.note_dav_own_password(id);
+            // Other settings, however they were changed (a command, the control channel): the old
+            // ones' back-off and trouble are not theirs. (A refused password is marked with the
+            // settings it was sent under, and stays said: the same ones may have come back.)
+            let generation = self.session.dav_generation.get(&id).copied().unwrap_or(0);
+            if self.dav.settings.insert(id, generation).is_some_and(|was| was != generation) {
+                self.dav.trouble.remove(&id);
+                if self.dav.shown.get(&id) != Some(&DavProblem::WrongPassword) {
+                    self.dav.shown.remove(&id);
+                }
+            }
         }
         if let Some((account, receive)) = &self.dav.job {
             let account = *account;
@@ -414,6 +427,9 @@ impl MailApp {
                     }
                     DavProblem::Certificate => {
                         Some(tl!("The calendar server of {account} has a certificate that isn't trusted, so nothing was sent to it."))
+                    }
+                    DavProblem::NotCalendarServer => {
+                        Some(tl!("No calendars were found at the address kept for {account}. File › Info says what to do."))
                     }
                     DavProblem::ServerErrors => Some(tl!(
                         "The calendar server of {account} answered with errors, so some events may be out of date. MailCraft will try again later."

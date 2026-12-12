@@ -666,6 +666,71 @@ fn another_account_s_password_goes_to_icloud_only_after_the_owner_s_yes() {
     assert!(world.to("icloud.com").is_empty());
 }
 
+/// Mail elsewhere, calendars at iCloud: the numbered host the typed one names is asked about, and
+/// after a yes its 401 is answered, whether it lacks Basic or only the `DAV` header.
+#[test]
+fn a_home_on_icloud_s_numbered_host_is_read_once_the_owner_says_yes_whoever_has_the_mail() {
+    for bare_basic in [false, true] {
+        let world = || {
+            shard_world("https://caldav.icloud.com", "https://p07-caldav.icloud.com").with(move |r| {
+                (r.url().contains("//p07-") && r.field("authorization").is_none()).then(|| Ok(if bare_basic { challenge(&[]) } else { icloud_401() }))
+            })
+        };
+        let yes = world();
+        let mut asked = Vec::new();
+        let outcome = typed(Kind::Calendar, "https://caldav.icloud.com/").run(&yes, no_srv, |consent| {
+            asked.push(consent.host().to_owned());
+            true
+        });
+        assert_eq!(names(found(outcome).calendars().unwrap()), ["Work", "Shared"], "bare Basic: {bare_basic}");
+        assert_eq!(asked, ["p07-caldav.icloud.com"]);
+        only_after_a_challenge(&yes);
+        let no = world();
+        let outcome = typed(Kind::Calendar, "https://caldav.icloud.com/").run(&no, no_srv, |_| false);
+        assert_eq!(outcome, Outcome::Failed(Failure::Declined));
+        assert!(no.to("p07-").is_empty());
+    }
+    // A yes to any other host is no proof of what it is: its bare 401 still gets nothing.
+    let world = shard_world("https://caldav.icloud.com", "https://p07-caldav.example.net")
+        .with(|r| (r.url().contains("//p07-") && r.field("authorization").is_none()).then(|| Ok(challenge(&[]))));
+    let outcome = typed(Kind::Calendar, "https://caldav.icloud.com/").run(&world, no_srv, |_| true);
+    assert_eq!(outcome, Outcome::Failed(Failure::NotDavServer));
+    assert!(world.to("p07-").iter().all(|s| !s.credential));
+}
+
+/// iCloud's numbered calendar host has the password and then fails: that home alone fails, it is
+/// sent the password no more, contacts are still found, and nothing says that none was sent.
+#[test]
+fn a_numbered_host_that_fails_with_the_password_does_not_stop_the_contacts() {
+    let answers: [(Option<u16>, Failure); 5] = [
+        (Some(503), Failure::Unreadable),
+        (Some(403), Failure::ServerRefused),
+        (Some(302), Failure::Unreadable),
+        (Some(207), Failure::Unreadable),
+        (None, Failure::Unreachable),
+    ];
+    for (status, why) in answers {
+        let world = || {
+            let world = World::new(&["https://contacts.icloud.com"]);
+            let world = root_is_the_tree(world);
+            let calendars = shard_world("https://caldav.icloud.com", "https://p07-caldav.icloud.com");
+            World { servers: world.servers, over: calendars.over.into_iter().chain(world.over).collect(), log: Mutex::default() }.with(move |r| {
+                r.url().contains("//p07-").then(|| match (r.field("authorization"), status) {
+                    (None, _) => Ok(icloud_401()),
+                    (_, Some(status)) => Ok(HttpResponse::new(status, Vec::new())),
+                    (_, None) => Err(TransportError::Failed),
+                })
+            })
+        };
+        let both = world();
+        let done = found(search("ada@icloud.com", true, true).run(&both, no_srv, never_asked));
+        assert!(done.calendars().is_none() && done.contacts().is_some(), "{status:?}");
+        assert_eq!(both.to("p07-").iter().filter(|s| s.credential).count(), 1, "{status:?}");
+        let alone = world();
+        assert_eq!(search("ada@icloud.com", true, false).run(&alone, no_srv, never_asked), Outcome::Failed(why), "{status:?}");
+    }
+}
+
 #[test]
 fn a_password_icloud_refuses_without_offering_basic_is_sent_once() {
     let world = World::new(&[]).with(|_| Some(Ok(icloud_401())));
@@ -985,7 +1050,7 @@ fn a_typed_host_behind_a_proxy_that_signs_in_first_can_be_added_and_only_it_gets
         }))
     });
     let mut disc = typed(Kind::Calendar, "https://web.example.net/");
-    assert_eq!(disc.run(&world, no_srv, never_asked), Outcome::Failed(Failure::NotDavServer));
+    assert_eq!(disc.run(&world, no_srv, never_asked), Outcome::Failed(Failure::Unreadable));
     assert_eq!(world.credentialed(), [("https://web.example.net".to_owned(), "/".to_owned())]);
     // A 207 that is no DAV multistatus is no proof either.
     let world = World::new(&[]).with(|r| {
@@ -996,7 +1061,7 @@ fn a_typed_host_behind_a_proxy_that_signs_in_first_can_be_added_and_only_it_gets
         }))
     });
     let mut disc = typed(Kind::Calendar, "https://web.example.net/");
-    assert_eq!(disc.run(&world, no_srv, never_asked), Outcome::Failed(Failure::NotDavServer));
+    assert_eq!(disc.run(&world, no_srv, never_asked), Outcome::Failed(Failure::Unreadable));
     assert_eq!(world.credentialed().len(), 1);
     // The host the owner typed still wants Basic: nothing else is sent a password for a bare 401.
     let world = World::new(&[]).with(|_| Some(Ok(HttpResponse::new(401, Vec::new()).with_field("WWW-Authenticate", "Digest realm=\"x\""))));
@@ -1208,7 +1273,7 @@ fn a_host_that_had_the_password_unproven_gets_it_once_and_ends_the_search_unless
         .unwrap()
         .typed(Kind::AddressBook, "https://web.example.net/dav/")
         .unwrap();
-    assert_eq!(disc.run(&world, no_srv, never_asked), Outcome::Failed(Failure::NotDavServer));
+    assert_eq!(disc.run(&world, no_srv, never_asked), Outcome::Failed(Failure::Unreadable));
     assert_eq!(world.credentialed().len(), 1);
     assert!(world.sent().iter().all(|s| s.path != "/login"), "the redirect was not followed");
     // A 207 that is no DAV multistatus, or an error, ends it the same way, and a 401 is a refusal.
@@ -1225,7 +1290,7 @@ fn a_host_that_had_the_password_unproven_gets_it_once_and_ends_the_search_unless
             .unwrap()
             .typed(Kind::AddressBook, "https://web.example.net/")
             .unwrap();
-        assert_eq!(disc.run(&world, no_srv, never_asked), Outcome::Failed(Failure::NotDavServer), "{status}");
+        assert_eq!(disc.run(&world, no_srv, never_asked), Outcome::Failed(Failure::Unreadable), "{status}");
         assert_eq!(world.credentialed().len(), 1, "{status}");
     }
 }

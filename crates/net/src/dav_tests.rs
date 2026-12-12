@@ -1260,6 +1260,7 @@ fn an_address_that_is_no_home_or_holds_no_calendar_is_said_as_the_address_s() {
     assert_eq!(problem(&ask, |_| HttpResponse::new(400, Vec::new())), (DavProblem::NotCalendarServer, false));
     assert_eq!(problem(&ask, |_| HttpResponse::new(404, Vec::new())), (DavProblem::NotCalendarServer, false));
     assert_eq!(problem(&ask, |_| HttpResponse::new(405, Vec::new())), (DavProblem::NotCalendarServer, false));
+    assert_eq!(problem(&ask, |_| HttpResponse::new(410, Vec::new())), (DavProblem::NotCalendarServer, false));
     assert_eq!(problem(&ask, |_| home_listing("")), (DavProblem::NotCalendarServer, true));
     // Anything else keeps its meaning.
     assert_eq!(problem(&ask, |_| HttpResponse::new(500, Vec::new())).0, DavProblem::ServerErrors);
@@ -1279,7 +1280,7 @@ fn an_address_that_is_no_home_or_holds_no_calendar_is_said_as_the_address_s() {
     };
     assert_eq!(problem(&ask, one).0, DavProblem::ServerErrors);
     ask.homes.pop();
-    // Calendars were read from the address before: it was the right one.
+    // A calendar is kept here from the address: it is the right one.
     ask.collections = known;
     assert_eq!(problem(&ask, |_| HttpResponse::new(400, Vec::new())), (DavProblem::ServerErrors, false));
 }

@@ -454,7 +454,9 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
         Some(DavProblem::Certificate) => tl!("The server's certificate isn't trusted, so nothing was sent to it."),
         Some(DavProblem::Unreachable | DavProblem::Busy) => tl!("The server couldn't be reached. MailCraft tries again later."),
         Some(DavProblem::NotCalendarServer) => {
-            tl!("No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one.")
+            tl!(
+                "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+            )
         }
         Some(DavProblem::Redirected | DavProblem::Refused) => {
             tl!("The address doesn't lead to calendars or contacts. Check it in Change….")
