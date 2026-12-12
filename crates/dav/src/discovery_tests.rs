@@ -739,6 +739,30 @@ fn a_password_icloud_refuses_without_offering_basic_is_sent_once() {
     assert_eq!(world.credentialed().len(), 1, "{:?}", world.sent());
 }
 
+/// A host typed for contacts had the password as a calendar home and dropped the connection: what it
+/// asks for afterwards doesn't turn that into "no password was sent".
+#[test]
+fn a_host_that_had_the_password_is_never_said_to_have_had_none() {
+    for later in ["Digest realm=\"x\"", "Basic realm=\"x\""] {
+        let world = shard_world("https://dav.example.net", "https://web.example.net").with(move |r| {
+            r.url().starts_with("https://web.example.net").then(|| match r.field("authorization") {
+                Some(_) => Err(TransportError::Failed),
+                None if r.url().contains("/cal/") => Ok(challenge(&[])),
+                None => Ok(HttpResponse::new(401, Vec::new()).with_field("WWW-Authenticate", later)),
+            })
+        });
+        let outcome = search(USER, true, true)
+            .typed(Kind::Calendar, "https://dav.example.net/")
+            .unwrap()
+            .typed(Kind::AddressBook, "https://web.example.net/")
+            .unwrap()
+            .run(&world, no_srv, never_asked);
+        assert_eq!(outcome, Outcome::Failed(Failure::Unreachable), "{later}");
+        assert_eq!(world.to("web.example.net").iter().filter(|s| s.credential).count(), 1, "{later}");
+        assert!(world.to("web.example.net").iter().any(|s| s.path == "/"), "{later}: contacts were still looked for");
+    }
+}
+
 #[test]
 fn plain_resources_in_the_home_are_skipped_never_a_failure() {
     let world = World::new(&["https://dav.example.net"]);

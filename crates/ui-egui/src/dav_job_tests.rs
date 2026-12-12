@@ -541,3 +541,23 @@ fn a_refused_password_stays_refused_when_the_same_server_is_set_again() {
     assert_eq!(jobs.lock().unwrap().len(), 1);
     assert_eq!(a.dav_trouble(id), Some(mailcraft_model::DavProblem::WrongPassword));
 }
+
+/// A change of whose password it is, by command alone, ends the wait too: it is no other server, but
+/// the mail password may now go where one of the servers' own was missing.
+#[test]
+fn the_wait_for_a_password_ends_when_the_servers_take_the_mail_password() {
+    let (mut a, id) = app(true);
+    a.passwords.insert(id, "mail".into());
+    let _ = failing_job(&mut a, mailcraft_model::DavProblem::NeedsPassword);
+    a.dav_tick();
+    a.dav_tick();
+    assert!(a.dav.trouble.contains_key(&id));
+    a.execute("account.davSet", json!({"id": id, "separatePassword": false})).unwrap();
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::None);
+    a.dav.next = 0.0;
+    a.dav_tick();
+    a.dav_tick();
+    let given = jobs.lock().unwrap().iter().map(|passwords| passwords.get(HOME).cloned()).collect::<Vec<_>>();
+    assert_eq!(given, [Some("mail".to_string())]);
+    assert!(a.dav_trouble(id).is_none());
+}

@@ -990,9 +990,19 @@ impl Discovery {
         self.fail_candidate(why);
     }
 
+    /// What came of the password at `origin`, when it had it in the listing phase and is sent it no
+    /// more ([`Discovery::refused`]).
+    fn had_it(&self, origin: &str) -> Option<Failure> {
+        self.refused.iter().find(|(had, _)| had == origin).map(|(_, why)| *why)
+    }
+
     /// A host answered `401` to a request without the password. That is a challenge only from a
     /// calendar or contacts server: its `DAV` header says so, or an `OPTIONS` brings it.
     fn challenged(&mut self, mut ask: Ask, response: &HttpResponse) {
+        // (Whatever it asks for now, what came of the password there is what is said.)
+        if let Some(why) = self.had_it(&ask.origin) {
+            return self.fail_candidate(why);
+        }
         ask.basic = Origin::parse(&ask.url).is_ok_and(|origin| status::basic_may_answer(response, &origin));
         if self.says_dav(response) {
             return self.evidence_found(ask);
@@ -1041,7 +1051,7 @@ impl Discovery {
         if self.declined.contains(&ask.origin) {
             return self.fail_candidate(Failure::Declined);
         }
-        if let Some(why) = self.refused.iter().find(|(origin, _)| *origin == ask.origin).map(|(_, why)| *why) {
+        if let Some(why) = self.had_it(&ask.origin) {
             return self.fail_candidate(why);
         }
         if self.may_sign_in(&origin) {
@@ -1103,7 +1113,9 @@ impl Discovery {
             // (A 207 that is no DAV multistatus is no evidence of anything; from a host that had the
             // password unproven it ends the search, or fails that home.)
             Err(_) if self.unproven.contains(&ask.origin) => return self.unproven_failed(ask, Failure::Unreadable),
-            Err(_) if ask.stage == Stage::Probe && !ask.authed => return self.fail_candidate(Failure::NotDavServer),
+            Err(_) if ask.stage == Stage::Probe && !ask.authed => {
+                return self.fail_candidate(self.had_it(&ask.origin).unwrap_or(Failure::NotDavServer));
+            }
             Err(_) => return self.fail_candidate(Failure::Unreadable),
         };
         let kind = self.kind();

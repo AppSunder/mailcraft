@@ -90,8 +90,8 @@ pub(crate) struct DavSync {
     /// asked: one that comes back under the other rule says nothing of what to hold.
     sent_own: bool,
     /// The generation of each account's settings ([`mailcraft_engine::Session::dav_generation`])
-    /// the back-off is for, to see them change.
-    settings: HashMap<Id, u64>,
+    /// the back-off is for, and whether its servers had a password of their own, to see them change.
+    settings: HashMap<Id, (u64, bool)>,
     /// The trouble each account was last told to the owner for, so that it is said once.
     pub(crate) shown: HashMap<Id, DavProblem>,
     /// Whether each account's servers have a password of their own, to see it change.
@@ -224,7 +224,8 @@ impl MailApp {
             // ones' back-off and trouble are not theirs. (A refused password is marked with the
             // settings it was sent under, and stays said: the same ones may have come back.)
             let generation = self.session.dav_generation.get(&id).copied().unwrap_or(0);
-            if self.dav.settings.insert(id, generation).is_some_and(|was| was != generation) {
+            let own = self.session.mailbox.account(id).is_some_and(|a| a.dav_own_password());
+            if self.dav.settings.insert(id, (generation, own)).is_some_and(|was| was != (generation, own)) {
                 self.dav.trouble.remove(&id);
                 if self.dav.shown.get(&id) != Some(&DavProblem::WrongPassword) {
                     self.dav.shown.remove(&id);
