@@ -10611,6 +10611,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "MailCraft je pozabil prijavo za {address} v tem računalniku. Microsoft jo hrani, dokler ne poteče; če jo želite končati zdaj, odstranite dostop programa MailCraft na Microsoftovi strani."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "MailCraft nima kopije kartice tega stika, kot jo je poslal njegov strežnik, zato bi se s spremembo lahko kaj izgubilo"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -15187,6 +15193,12 @@ msgstr "Vrstice predogleda na seznamu sporočil"
 #, fuzzy
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "Predogledna različica: koledarji in stiki so za zdaj samo za branje."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "Predogledna različica: koledarji so za zdaj samo za branje."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -26708,6 +26720,12 @@ msgid "category is {words}"
 msgstr "kategorija je {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "spremembe stikov na strežniku stikov se v tej različici ne pošiljajo"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -27748,7 +27766,7 @@ msgid "no signature named \"{name}\""
 msgstr "ni podpisa z imenom „{name}“"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "ni takega računa"
@@ -30110,10 +30128,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "ta različica ne more odjaviti z enim klikom"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "tega ni mogoče zapisati v kartico stika na njegovem strežniku, ne da bi se kaj izgubilo"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "ta stik nima e-poštnega naslova"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "strežnik tega stika ne pove, katero različico ima, zato bi sprememba lahko razveljavila spremembo nekoga drugega"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31310,6 +31340,18 @@ msgstr "{name} ostane na vrhu map svojega računa"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} je to srečanje sprejel(a) pogojno."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name}: stik je bil na strežniku spremenjen, potem ko je bil tukaj izbrisan. Spet je tu."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name}: stik je bil spremenjen na strežniku in tukaj. Tak je, kot ga ima strežnik."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

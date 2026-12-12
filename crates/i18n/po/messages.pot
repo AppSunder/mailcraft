@@ -8765,6 +8765,11 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
 msgstr ""
@@ -12549,6 +12554,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "Preview: calendars and contacts are read-only for now."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Preview: calendars are read-only for now."
 msgstr ""
 
 #. android, interface
@@ -22043,6 +22053,11 @@ msgid "category is {words}"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 msgid "choose a time within a year"
 msgstr ""
@@ -22911,7 +22926,7 @@ msgid "no signature named \"{name}\""
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 msgid "no such account"
 msgstr ""
 
@@ -24880,8 +24895,18 @@ msgid "this build can't unsubscribe in one click"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 msgid "this contact has no e-mail address"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
 msgstr ""
 
 #. why a command can't run
@@ -25875,6 +25900,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 msgid "{name} tentatively accepted this meeting."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr ""
 
 #. android

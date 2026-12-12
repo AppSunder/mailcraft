@@ -319,6 +319,76 @@ pub struct ContactChange {
     /// Only a list read after that can say the server doesn't have it.
     #[serde(skip_serializing_if = "is_zero_time")]
     pub tried: Timestamp,
+    /// For a new contact of a contacts server (CardDAV): the address it is made at, chosen once
+    /// with the change, so that making it twice makes one. Empty for any other.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    /// What was handed out to be sent of it to a contacts server (CardDAV) with no answer yet: its
+    /// card is looked at before anything more is sent, and [`ContactChange::stands`] says what
+    /// stands.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsure: Option<Box<Unsure>>,
+}
+
+/// What was sent of a contact and may or may not have arrived ([`ContactChange::unsure`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Unsure {
+    /// The contact as it was here when its card was sent; none when only its deletion was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sent: Option<Box<Contact>>,
+    /// That card, as it reads back: what the server has if it arrived.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<Box<Contact>>,
+    /// Its deletion was sent (after the card, if there is one).
+    #[serde(skip_serializing_if = "is_false")]
+    pub deleted: bool,
+    /// The server said it took the card.
+    #[serde(skip_serializing_if = "is_false")]
+    pub arrived: bool,
+}
+
+impl ContactChange {
+    /// The fields of the contact that stay as they are `here` now that the server turns out to have
+    /// `theirs`; every other is the server's. And whether the owner is to hear of it: the server
+    /// has something else than what was sent, and it can't be told which came first.
+    ///
+    /// With nothing sent that may have arrived, those the owner changed. Else what was sent is
+    /// the owner's word only as far as it didn't arrive:
+    /// - changed here since it was sent: here. (Taken back to what it was before is no change,
+    ///   unless what was sent did arrive.)
+    /// - it arrived: the server's, be it what was sent or a later change there.
+    /// - it didn't: here, and it goes again.
+    ///
+    /// A card arrives whole or not at all: one field as it was sent says it did, one as it was
+    /// before, with none as it was sent, that it didn't. With neither, the server's stands, as a
+    /// change there may never be overwritten unseen.
+    pub fn stands(&self, here: &Contact, theirs: &Contact) -> (BTreeSet<ContactField>, bool) {
+        let Some((sent, card, arrived)) = self.unsure.as_deref().and_then(|u| Some((u.sent.as_deref()?, u.card.as_deref()?, u.arrived))) else {
+            return (self.fields.clone(), false);
+        };
+        // (Of a new contact, whatever the server has under its address is what was sent, or later.)
+        let base = self.base.as_deref().filter(|_| self.kind != ContactChangeKind::Create);
+        let changed: Vec<ContactField> = ContactField::ALL.into_iter().filter(|f| base.is_none_or(|b| f.differs(b, card))).collect();
+        let as_sent = changed.iter().any(|f| !f.differs(card, theirs));
+        let as_before = base.is_some_and(|b| changed.iter().any(|f| !f.differs(b, theirs)));
+        let (arrived, lost) = (arrived || base.is_none() || as_sent, !as_sent && as_before);
+        let lost = lost && !arrived;
+        let mut told = false;
+        let stays = |f: &ContactField| {
+            if f.differs(here, sent) {
+                // Changed here since.
+                let back = base.is_some_and(|b| !f.differs(here, b));
+                return !back || !f.differs(card, theirs);
+            }
+            if !changed.contains(f) {
+                return false;
+            }
+            told |= !arrived && !lost && f.differs(card, theirs);
+            lost
+        };
+        (ContactField::ALL.into_iter().filter(stays).collect(), told)
+    }
 }
 
 /// How long a change waits after failing `attempts` times in a row (seconds): 30 s, doubling,

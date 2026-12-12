@@ -10547,6 +10547,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "A MailCraft elfelejtette {address} bejelentkezését ezen a számítógépen. A Microsoft megtartja, amíg le nem jár; ha most szeretné megszüntetni, vonja vissza a MailCraft hozzáférését a Microsoft oldalán."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "A MailCraftnak nincs másolata a névjegy kártyájáról úgy, ahogyan a kiszolgálója küldte, ezért egy módosítással elveszhetne belőle valami"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -15111,6 +15117,12 @@ msgstr "Előnézeti sorok az üzenetlistában"
 #, fuzzy
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "Előzetes verzió: a naptárak és a névjegyek egyelőre csak olvashatók."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "Előzetes verzió: a naptárak egyelőre csak olvashatók."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -26543,6 +26555,12 @@ msgid "category is {words}"
 msgstr "a kategória: {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "a névjegykiszolgálón lévő névjegyek módosításait ez a verzió nem küldi el"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -27583,7 +27601,7 @@ msgid "no signature named \"{name}\""
 msgstr "nincs \"{name}\" nevű aláírás."
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "nincs ilyen fiók"
@@ -29945,10 +29963,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "ez a változat nem tud egy kattintással leiratkozni"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "ez nem írható be a névjegy kiszolgálón lévő kártyájába anélkül, hogy valami elveszne belőle"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "a névjegyben nincs e-mail-cím"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "a névjegy kiszolgálója nem közli, melyik verziója van meg, ezért egy módosítás visszavonhatná valaki másét"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31137,6 +31167,18 @@ msgstr "{name} a fiók mappáinak tetején marad"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} tátongóan elfogadta ezt a találkozót."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} módosult a kiszolgálón, miután itt törölték: újra megvan."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} a kiszolgálón és itt is módosult: úgy van, ahogyan a kiszolgálón szerepel."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

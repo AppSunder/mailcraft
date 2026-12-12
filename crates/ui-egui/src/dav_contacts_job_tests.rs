@@ -124,3 +124,46 @@ fn a_contacts_job_that_ended_without_an_answer_is_the_contacts_trouble() {
     turn(&mut a);
     assert!(a.dav.trouble.is_empty() && a.dav.contacts.trouble.contains_key(&id));
 }
+
+/// A contact changed here goes up seconds later and before anything else, each time a server's
+/// trouble allows it, and never while changes aren't sent (#209 D9).
+#[test]
+fn a_changed_contact_goes_first_and_soon() {
+    let (mut a, id, jobs) = app(CONTACTS, DavProblem::None);
+    // (Cards are kept beside a mailbox's file; a new one needs none.)
+    a.session.switch_dav(Some("1"));
+    for _ in 0..2 {
+        turn(&mut a);
+    }
+    let folder = a.session.mailbox.contact_folders.iter().find(|f| f.account == id).unwrap().clone();
+    assert!(folder.writable);
+    let before = jobs.lock().unwrap().len();
+    let soon = |a: &MailApp| a.dav.next - crate::now_ms() < 6_000.0;
+    a.dav_tick();
+    assert!(!soon(&a));
+    a.execute("people.new", json!({"displayName": "Ada Example", "folder": folder.id})).unwrap();
+    a.session.switch_dav(None);
+    a.dav_tick();
+    assert!(!soon(&a), "changes aren't sent");
+    a.session.switch_dav(Some("1"));
+    a.dav_tick();
+    assert!(soon(&a));
+    turn(&mut a);
+    assert_eq!(jobs.lock().unwrap()[before..], [true]);
+    // Its server in trouble: the calendars have their turn, and nothing is hurried.
+    a.dav.contacts.trouble.insert(id, (1, crate::now_ms() + 600_000.0));
+    for note in &mut a.session.mailbox.contact_changes {
+        note.next_try = 0;
+    }
+    turn(&mut a);
+    assert_eq!(jobs.lock().unwrap()[before..], [true, false]);
+    a.dav_tick();
+    assert!(!soon(&a));
+}
+
+#[test]
+fn what_became_of_a_change_is_said() {
+    let (mut a, _, _) = app(CONTACTS, DavProblem::None);
+    a.say_dav_messages(&json!({"messages": ["The contact is back.", 7]}));
+    assert_eq!(a.status_msg.as_ref().map(|(s, _)| s.as_str()), Some("The contact is back."));
+}

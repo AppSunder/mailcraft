@@ -441,7 +441,10 @@ impl DavSettings {
 }
 
 /// What the preview does and doesn't do (#209).
-fn preview() -> &'static str {
+fn preview(app: &MailApp) -> &'static str {
+    if app.session.dav_writes_on() {
+        return tl!("Preview: calendars are read-only for now.");
+    }
     tl!("Preview: calendars and contacts are read-only for now.")
 }
 
@@ -522,7 +525,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     let (mut submit, mut close, mut stop, mut find, mut answer) = (false, false, false, false, None);
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
         ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", &who)]));
-        hint(ui, t, preview());
+        hint(ui, t, preview(app));
         ui.label(tl!("Calendars"));
         crate::text_menu::field(
             ui.add(egui::TextEdit::singleline(&mut d.calendars).hint_text("https://dav.example.org/calendars/ada/").desired_width(f32::INFINITY)),
@@ -724,7 +727,7 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
             let _ = app.run("ui.dialog", json!({"name": "davSettings", "id": a.id}));
         }
     });
-    for line in [Some(preview().to_string()), status].into_iter().flatten() {
+    for line in [Some(preview(app).to_string()), status].into_iter().flatten() {
         ui.horizontal(|ui| {
             ui.add_space(36.0);
             ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));

@@ -38,6 +38,9 @@ use crate::{MailApp, now_ms};
 /// How long between two jobs when all is well, and the longest wait after trouble (milliseconds).
 const EVERY: f64 = 60_000.0;
 const LONGEST: f64 = 900_000.0;
+/// How long a contact changed here waits before it goes up (milliseconds): the next edit of the
+/// same one often follows at once.
+const SOON: f64 = 5_000.0;
 /// How long a server that refused the passwords it was given is left alone (milliseconds), unless
 /// the account has others by then.
 const REFUSED_FOR: f64 = 4.0 * 3_600_000.0;
@@ -256,6 +259,14 @@ impl MailApp {
             return;
         }
         let now = now_ms();
+        // A contact changed here goes up soon after, not at the next read.
+        if self.dav.next > now + SOON {
+            let held: Vec<Id> = self.dav.refused.keys().chain(self.dav.contacts.refused.keys()).copied().collect();
+            let failing = self.dav.contacts.trouble.iter().filter(|(_, (_, next))| now < *next).map(|(id, _)| *id);
+            if self.dav_contacts_due(&held.into_iter().chain(failing).collect::<Vec<Id>>()) {
+                self.dav.next = now + SOON;
+            }
+        }
         // (While the credential store's read is out, a password it holds isn't here yet: a job
         // now would end in `NeedsPassword` for nothing and tell the owner so. It waits.)
         if now < self.dav.next
@@ -409,9 +420,7 @@ impl MailApp {
             }
         }
         let wait = applied.get("wait").and_then(Value::as_f64).unwrap_or(0.0) * 1000.0;
-        for line in applied.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            self.status(line.to_string());
-        }
+        self.say_dav_messages(&applied);
         if contacts {
             self.note_dav_contacts(account, problem, wait, now);
             return;

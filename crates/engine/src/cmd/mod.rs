@@ -58,6 +58,9 @@ mod dav_account_tests;
 pub mod dav_contacts;
 #[cfg(test)]
 mod dav_contacts_tests;
+pub mod dav_contacts_up;
+#[cfg(test)]
+mod dav_contacts_up_tests;
 pub mod dav_sync;
 #[cfg(test)]
 mod dav_sync_tests;

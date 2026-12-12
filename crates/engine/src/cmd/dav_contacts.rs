@@ -16,18 +16,21 @@
 //! never remove anything. The sync token and change tag move only with a read of which everything
 //! was taken in here.
 //!
+//! **Up (D9)** is [`super::dav_contacts_up`]: what the owner changed goes in a job of its own,
+//! before the next read.
+//!
 //! Everything in an answer is hostile: an address must be inside its address book, on an origin
 //! of the account's homes; counts, sizes and texts are capped, for each card and for the account.
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::contact_sync::{FolderOwner, MAX_CONTACT_FOLDERS, RemoteContactFolder};
+use mailcraft_model::contact_sync::{ContactChangeKind, FolderOwner, MAX_CONTACT_FOLDERS, RemoteContactFolder};
 use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHANGES, MAX_KNOWN, MAX_READ, MAX_RESOURCES};
 use mailcraft_model::remote::{ContactsDownload, MAX_KEY, RemoteContact};
 use mailcraft_model::sync::JmapContactPlace;
 use mailcraft_model::{
-    Contact, DavAsk, DavAskCollection, DavCollectionState, DavDownload, DavKnown, DavListing, DavRead, DavReadState, DavServer, Id, Mailbox,
-    origin_of,
+    Account, Contact, DavAsk, DavAskCollection, DavChange, DavCollectionState, DavDownload, DavKnown, DavListing, DavRead, DavReadState, DavServer,
+    Id, Mailbox, origin_of,
 };
 use mailcraft_vcard::ServerCard;
 use serde_json::{Value, json};
@@ -59,6 +62,10 @@ pub struct Memory {
     /// again until it changes), without an ETag, or not kept as it came (both read again after a
     /// day).
     seen: HashMap<Id, HashMap<String, Seen>>,
+    /// The cards of contacts that went from the server ([`super::dav_contacts_up`]).
+    pub(super) old: super::dav_contacts_up::OldCards,
+    /// What the owner is yet to hear of changes that couldn't be sent.
+    pub(super) say: Vec<String>,
 }
 
 impl Memory {
@@ -102,7 +109,8 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
         v.get("skip").and_then(Value::as_array).map(|list| list.iter().take(1_000).filter_map(Value::as_u64).collect()).unwrap_or_default();
     let now = s.now();
     let last = |id: Id| s.dav_contacts.asked.get(&id).copied();
-    let due = |id: Id| last(id).is_none_or(|at| now.saturating_sub(at) >= EVERY || at > now);
+    let changed: HashSet<Id> = super::dav_contacts_up::waiting(s).collect();
+    let due = |id: Id| changed.contains(&id) || last(id).is_none_or(|at| now.saturating_sub(at) >= EVERY || at > now);
     if !s.mailbox.accounts.iter().any(mailcraft_model::Account::contacts_in_dav) {
         return Err(fail("no account has a contacts server"));
     }
@@ -112,8 +120,15 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
         .iter()
         .filter(|a| a.contacts_in_dav() && !skip.contains(&a.id) && wanted.map_or_else(|| due(a.id), |id| id == a.id))
         .min_by_key(|a| (last(a.id).unwrap_or(i64::MIN), a.id));
-    let Some((account, server)) = account.and_then(|a| a.dav.as_ref().map(|d| (a, d))) else { return Ok(json!({"ask": null})) };
-    let id = account.id;
+    let Some(id) = account.map(|a| a.id) else { return Ok(json!({"ask": null})) };
+    // (What the owner changed goes first, and alone: the next turn reads.)
+    let writes = super::dav_contacts_up::writes(s, id);
+    let messages = std::mem::take(&mut s.dav_contacts.say);
+    let account = s.mailbox.account(id).ok_or_else(|| fail("no such account"))?;
+    let Some(server) = account.dav.as_ref() else { return Ok(json!({"ask": null})) };
+    if !writes.is_empty() {
+        return Ok(json!({"ask": DavAsk { writes, ..ask_of(s, account, server) }, "messages": messages}));
+    }
     let listed = s.dav_contacts.listed.get(&id).copied().unwrap_or(0);
     let here = books(&s.mailbox, id);
     let states: Vec<&DavCollectionState> =
@@ -155,21 +170,33 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
             ask.known.push(DavKnown { href: href.clone(), etag: etag.clone() });
         }
     }
-    let ask = DavAsk {
-        account: id,
+    // (Deleted here and not yet there: nothing new of it is wanted.)
+    for n in s.mailbox.contact_changes.iter().filter(|n| n.account == id && n.kind == ContactChangeKind::Delete) {
+        if let Some(ask) = by_folder.get(&n.folder).and_then(|at| collections.get_mut(*at))
+            && ask.known.len() < MAX_KNOWN
+        {
+            ask.known.push(DavKnown { href: n.remote.clone(), etag: n.base.as_deref().map(|b| b.origin.change_key.clone()).unwrap_or_default() });
+        }
+    }
+    let no_room = s.mailbox.contact_folders.iter().filter(|f| f.account == id).count() >= MAX_CONTACT_FOLDERS;
+    let ask = DavAsk { list_homes, collections, no_room, ..ask_of(s, account, server) };
+    s.dav_contacts.asked.insert(id, now);
+    Ok(json!({"ask": ask, "messages": messages}))
+}
+
+/// What every job of the account's contacts says: whose it is, its homes and how to sign in.
+fn ask_of(s: &Session, account: &Account, server: &DavServer) -> DavAsk {
+    DavAsk {
+        account: account.id,
         email: account.email.trim().to_string(),
         username: if server.username.trim().is_empty() { account.email.trim().to_string() } else { server.username.trim().to_string() },
         trusted: server.trusted.clone(),
         homes: server.contact_homes.clone(),
         contacts: true,
-        list_homes,
         server: server.identity(&account.email),
-        collections,
-        no_room: s.mailbox.contact_folders.iter().filter(|f| f.account == id).count() >= MAX_CONTACT_FOLDERS,
-        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
-    };
-    s.dav_contacts.asked.insert(id, now);
-    Ok(json!({"ask": ask}))
+        generation: s.dav_generation.get(&account.id).copied().unwrap_or(0),
+        ..Default::default()
+    }
 }
 
 // ---- taking in ------------------------------------------------------------------------------
@@ -180,6 +207,7 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
         return Err(fail("this account has no contacts server"));
     }
     let mut took = Took::default();
+    super::dav_contacts_up::take_in(s, account, &download.written, &mut took)?;
     let now = s.now();
     let mut cards = s.path.as_deref().map(|file| Cards::open(file, account));
     let origins: HashSet<String> = server.contact_homes.iter().filter_map(|h| origin_of(h)).collect();
@@ -239,8 +267,9 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
     if download.listing.as_ref().is_some_and(|l| l.complete && !l.capped)
         && let Some(file) = s.path.as_deref()
     {
-        let here: HashSet<String> =
-            s.mailbox.contacts.values().filter(|c| c.origin.account == account && !c.origin.id.is_empty()).map(|c| c.origin.id.clone()).collect();
+        let waiting = s.mailbox.contact_changes.iter().filter(|n| n.account == account && !n.remote.is_empty()).map(|n| n.remote.clone());
+        let contacts = s.mailbox.contacts.values().filter(|c| c.origin.account == account && !c.origin.id.is_empty());
+        let here: HashSet<String> = contacts.map(|c| c.origin.id.clone()).chain(waiting).collect();
         sweep(file, account, &here);
     }
     if changed {
@@ -256,14 +285,27 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
 
 /// A download of the address book `state` into its folder: made, or brought up to date, with
 /// nothing in it yet.
-fn download_of(account: Id, state: &DavCollectionState) -> ContactsDownload {
-    let folder = RemoteContactFolder { id: state.href.clone(), name: state.name.clone(), writable: may_write(state), ..Default::default() };
+pub(super) fn download_of(account: Id, state: &DavCollectionState, writes: bool) -> ContactsDownload {
+    let folder = RemoteContactFolder { id: state.href.clone(), name: state.name.clone(), writable: may_write(state, writes), ..Default::default() };
     ContactsDownload { account, folder: Some(folder), ..Default::default() }
 }
 
-/// Whether contacts of the address book may be changed here: not yet, nothing is sent up (D9).
-fn may_write(_: &DavCollectionState) -> bool {
-    false
+/// Whether contacts of the address book may be changed here: changes may go up at all
+/// ([`Session::dav_writes_on`]), and the server says the owner may (one that says nothing is taken
+/// to say no).
+fn may_write(state: &DavCollectionState, on: bool) -> bool {
+    on && !state.read_only
+}
+
+/// The person `change` brings, as kept here and as the merge takes it: none for a card that is
+/// nobody (a group), can't be read, or is past a cap.
+pub(super) fn person_of(change: &DavChange) -> Option<(Contact, RemoteContact)> {
+    let raw = change.raw.as_deref().filter(|r| r.len() <= MAX_READ && change.etag.len() <= MAX_KEY)?;
+    let ServerCard::Person(c) = mailcraft_vcard::read_card(raw) else { return None };
+    let mut remote = RemoteContact { id: change.href.clone(), change_key: change.etag.clone(), ..RemoteContact::of(&c) };
+    remote.tidy();
+    let here = super::remote::contact_from_remote(&remote);
+    (!here.name().is_empty()).then_some((here, remote))
 }
 
 /// The address books the homes list: each is a contacts folder here. One no longer listed goes
@@ -326,7 +368,8 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
                 continue;
             }
         }
-        match merge_contacts(&mut s.mailbox, &download_of(account, &book)) {
+        let download = download_of(account, &book, s.dav_writes_on());
+        match merge_contacts(&mut s.mailbox, &download) {
             Ok(merged) if merged.checked => (took.calendars, changed) = (took.calendars.saturating_add(1), true),
             Ok(_) => {}
             Err(_) => (took.skipped, took.full) = (took.skipped.saturating_add(1), true),
@@ -387,7 +430,7 @@ struct Book<'a> {
 fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option<Cards>, room: &mut Room, took: &mut Took) -> Result<bool, CmdError> {
     let Book { account, folder, state, now } = book;
     let mut all = read.changes.len() <= MAX_CHANGES;
-    let mut download = ContactsDownload { read_at: now, ..download_of(account, state) };
+    let mut download = ContactsDownload { read_at: now, ..download_of(account, state, s.dav_writes_on()) };
     let mut named: HashSet<&str> = HashSet::new();
     for change in read.changes.iter().take(MAX_CHANGES) {
         if !within(&state.href, &change.href) || !named.insert(change.href.as_str()) {
@@ -397,6 +440,7 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
         let href = change.href.as_str();
         if change.gone {
             download.gone.push(change.href.clone());
+            super::dav_contacts_up::keep_old(s, account, href);
             room.drop_one(href);
             s.dav_contacts.note(account, href, None);
             if let Some(cards) = cards.as_mut() {
@@ -406,17 +450,7 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
         }
         let raw = change.raw.as_deref().filter(|r| r.len() <= MAX_READ && change.etag.len() <= MAX_KEY);
         let seen = |bare| Seen { collection: state.href.clone(), etag: change.etag.clone(), at: now, bare };
-        let person = match raw.map(mailcraft_vcard::read_card) {
-            Some(ServerCard::Person(c)) => Some(RemoteContact { id: change.href.clone(), change_key: change.etag.clone(), ..RemoteContact::of(&c) })
-                .map(|mut c| {
-                    c.tidy();
-                    c
-                })
-                .map(|c| (super::remote::contact_from_remote(&c), c))
-                .filter(|(here, _)| !here.name().is_empty()),
-            _ => None,
-        };
-        let (Some((contact, remote)), Some(raw)) = (person, raw) else {
+        let (Some((contact, remote)), Some(raw)) = (person_of(change), raw) else {
             // Nobody this can show: what is here of it stays, and it isn't read again until it
             // changes. (An ETag past the cap is none: read again after a day.)
             took.skipped += 1;
@@ -448,6 +482,7 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
         // read looks again.)
         emptied = !gone.is_empty() && gone.len() == here.len();
         for href in &gone {
+            super::dav_contacts_up::keep_old(s, account, href);
             room.drop_one(href);
             if let Some(cards) = cards.as_mut() {
                 cards.drop_one(href);

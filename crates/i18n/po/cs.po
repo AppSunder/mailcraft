@@ -10586,6 +10586,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "MailCraft zapomněl přihlášení účtu {address} v tomto počítači. Microsoft si ho ponechá, dokud nevyprší; chcete-li ho ukončit hned, odeberte MailCraftu přístup na stránce Microsoftu."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "MailCraft nemá kopii karty tohoto kontaktu tak, jak ji poslal jeho server, takže by se změnou mohlo něco ztratit"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -15158,6 +15164,12 @@ msgstr "Řádky náhledu v seznamu zpráv"
 #, fuzzy
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "Zkušební verze: kalendáře a kontakty jsou zatím jen pro čtení."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "Zkušební verze: kalendáře jsou zatím jen pro čtení."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -26644,6 +26656,12 @@ msgid "category is {words}"
 msgstr "kategorie je {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "změny kontaktů na serveru kontaktů se v této verzi neodesílají"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -27684,7 +27702,7 @@ msgid "no signature named \"{name}\""
 msgstr "žádný podpis s názvem „{name}“"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "takový účet neexistuje"
@@ -30046,10 +30064,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "tato verze neumí odhlásit odběr jedním kliknutím"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "do karty kontaktu na jeho serveru to nelze zapsat, aniž by se z ní něco ztratilo"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "tento kontakt nemá e-mailovou adresu"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "server tohoto kontaktu neuvádí, jakou jeho verzi má, takže by změna mohla zrušit změnu někoho jiného"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31242,6 +31272,18 @@ msgstr "{name} zůstává nahoře ve složkách účtu"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} tuto schůzku předběžně přijal(a)."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name}: kontakt byl na serveru změněn poté, co byl zde odstraněn. Je zpět."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name}: kontakt byl změněn na serveru i zde. Je takový, jaký ho má server."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

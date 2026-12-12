@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use mailcraft_model::{DavAsk, DavProblem, Id, origin_of};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::MailApp;
 
@@ -48,16 +48,31 @@ impl MailApp {
                 self.dav.contacts.refused.remove(&id);
             }
         }
-        let first = !self.dav.contacts.last;
+        // (What the owner changed doesn't wait for the calendars.)
+        let first = !self.dav.contacts.last || self.dav_contacts_due(&held);
         for contacts in [first, !first] {
             let skip = if contacts { held.as_slice() } else { skip };
-            let asked = self.session.run("sync.davRequest", &json!({"skip": skip, "contacts": contacts}));
-            if let Some(ask) = asked.ok().and_then(|a| serde_json::from_value::<DavAsk>(a.get("ask")?.clone()).ok()) {
+            let Ok(asked) = self.session.run("sync.davRequest", &json!({"skip": skip, "contacts": contacts})) else { continue };
+            self.say_dav_messages(&asked);
+            if let Some(ask) = asked.get("ask").and_then(|ask| serde_json::from_value::<DavAsk>(ask.clone()).ok()) {
                 self.dav.contacts.last = contacts;
                 return Some(ask);
             }
         }
         None
+    }
+
+    /// Whether a contact changed here is due to go to the contacts server of an account that isn't
+    /// `held`.
+    pub(crate) fn dav_contacts_due(&self, held: &[Id]) -> bool {
+        mailcraft_engine::cmd::dav_contacts_up::waiting(&self.session).any(|account| !held.contains(&account))
+    }
+
+    /// Says what an answer of the engine's has for the owner, a line each.
+    pub(crate) fn say_dav_messages(&mut self, answer: &Value) {
+        for line in answer.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            self.status(line.to_string());
+        }
     }
 
     /// Whether the account's contacts homes are all on servers its calendars aren't on.

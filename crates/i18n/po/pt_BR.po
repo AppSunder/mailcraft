@@ -10565,6 +10565,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "O MailCraft esqueceu o login de {address} neste computador. A Microsoft o mantém até expirar; para encerrá-lo agora, remova o acesso do MailCraft na página da Microsoft."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "O MailCraft não tem uma cópia do cartão deste contato como o servidor o enviou; uma alteração poderia perder parte dele"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -15133,6 +15139,12 @@ msgstr "Linhas de prévia na lista de mensagens"
 #, fuzzy
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "Versão prévia: por enquanto os calendários e os contatos são somente leitura."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "Versão prévia: por enquanto os calendários são somente leitura."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -26580,6 +26592,12 @@ msgid "category is {words}"
 msgstr "a categoria é {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "nesta versão, as alterações em contatos de um servidor de contatos não são enviadas"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -27620,7 +27638,7 @@ msgid "no signature named \"{name}\""
 msgstr "nenhuma assinatura chamada \"{name}\""
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "conta inexistente"
@@ -29982,10 +30000,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "esta compilação não cancela inscrição com um clique"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "não é possível gravar isto no cartão do contato no servidor sem perder parte dele"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "este contato não tem endereço de email"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "o servidor deste contato não informa qual versão ele tem; uma alteração poderia desfazer a de outra pessoa"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31174,6 +31204,18 @@ msgstr "{name} fica no topo das pastas da sua conta"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} aceitou provisoriamente esta reunião."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} foi alterado no servidor depois de ser excluído aqui: ele está de volta."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} foi alterado no servidor e também aqui: está como o servidor o tem."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

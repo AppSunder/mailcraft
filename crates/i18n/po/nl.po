@@ -10235,6 +10235,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "MailCraft is de aanmelding van {address} op deze computer vergeten. Microsoft bewaart die tot ze verloopt; om ze nu te beëindigen, trekt u de toegang van MailCraft in op de pagina van Microsoft."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "MailCraft heeft geen kopie van de kaart van deze contactpersoon zoals de server die stuurde, dus bij een wijziging kan er iets van verloren gaan"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -14696,6 +14702,12 @@ msgstr "Voorbeeldregels in de berichtenlijst"
 #, fuzzy
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "Proefversie: agenda's en contactpersonen zijn voorlopig alleen-lezen."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "Proefversie: agenda's zijn voorlopig alleen-lezen."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -25927,6 +25939,12 @@ msgid "category is {words}"
 msgstr "de categorie is {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "wijzigingen in contactpersonen op een contactserver worden in deze versie niet verzonden"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -26965,7 +26983,7 @@ msgid "no signature named \"{name}\""
 msgstr "geen handtekening met de naam „{name}”"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "geen dergelijk account"
@@ -29319,10 +29337,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "deze versie kan niet met één klik afmelden"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "dit kan niet in de kaart van de contactpersoon op de server worden geschreven zonder dat er iets van verloren gaat"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "dit contact heeft geen e-mailadres"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "de server van deze contactpersoon zegt niet welke versie hij heeft, dus een wijziging kan die van iemand anders ongedaan maken"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -30508,6 +30538,18 @@ msgstr "{name} blijft bovenaan de mappen van het account"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} heeft deze vergadering voorlopig geaccepteerd."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} is op de server gewijzigd nadat de contactpersoon hier was verwijderd: deze is terug."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} is zowel op de server als hier gewijzigd: de contactpersoon is zoals de server die heeft."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

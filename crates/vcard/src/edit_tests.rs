@@ -1,0 +1,215 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The owner's changes written into a server's own card: what isn't known here survives byte for
+//! byte, and a change that would lose something is refused.
+
+use mailcraft_time::Date;
+
+use super::*;
+
+/// A card as an address book that groups its properties exports it.
+const CARD: &str = "BEGIN:VCARD\r\n\
+VERSION:3.0\r\n\
+PRODID:-//Example//Contacts//EN\r\n\
+N:Okafor;Nadia;Chidi,Rose;Dr.;PhD\r\n\
+FN:Dr. Nadia Okafor\r\n\
+X-PHONETIC-LAST-NAME:o-KA-for\r\n\
+ORG:Example Research\\, Inc.;Field Lab;Unit 7\r\n\
+item1.EMAIL;type=INTERNET;type=WORK;type=pref:nadia.okafor@example.org\r\n\
+item2.EMAIL;type=INTERNET:nadia@family.example.org\r\n\
+item2.X-ABLabel:Family\r\n\
+TEL;type=CELL;type=VOICE;type=pref:+1 (555) 010-0142\r\n\
+item3.TEL:+1 555 010 0143\r\n\
+item3.X-ABLabel:_$!<Other>!$_\r\n\
+item4.ADR;type=WORK;type=pref:;Suite 300;41 Harbor Road;Riverton;CA;94000;USA\r\n\
+item4.X-ABADR:us\r\n\
+item5.URL;type=pref:https\\://example.org/~nadia\r\n\
+item5.X-ABLabel:_$!<HomePage>!$_\r\n\
+NOTE:Met at the 2024 symposium.\\nPrefers e-mail\\, not calls; see the long thread about the field s\r\n tation.\r\n\
+CATEGORIES:Research,Field Team\\, West\r\n\
+PHOTO;ENCODING=b;TYPE=JPEG:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1\r\n Njc4OTo7PD0+P0BB\r\n\
+X-SOCIALPROFILE;type=example:https://social.example.org/nadia\r\n\
+UID:7f1c2f6e-0001\r\n\
+END:VCARD\r\n";
+
+fn of(raw: &str) -> Contact {
+    tidy(&person(raw).unwrap())
+}
+
+/// `raw` changed by `change`, and the lines that went and came.
+fn edit(raw: &str, change: impl Fn(&mut Contact)) -> (String, Vec<String>, Vec<String>) {
+    let from = of(raw);
+    let mut to = from.clone();
+    change(&mut to);
+    let fields = ContactField::changed(&from, &to);
+    let out = edit_card(raw, &to, &fields).unwrap();
+    assert!(ContactField::changed(&of(&out), &to).is_empty(), "{out}");
+    let lines = |t: &str| -> Vec<String> { t.split_inclusive("\r\n").map(|l| l.trim_end().to_string()).collect() };
+    let (old, new) = (lines(raw), lines(&out));
+    let went = old.iter().filter(|l| !new.contains(l)).cloned().collect();
+    let came = new.iter().filter(|l| !old.contains(l)).cloned().collect();
+    (out, went, came)
+}
+
+#[test]
+fn only_the_lines_of_what_changed_change() {
+    let (_, went, came) = edit(CARD, |c| c.emails[0].value = "nadia@new.example.org".into());
+    assert_eq!(went, ["item1.EMAIL;type=INTERNET;type=WORK;type=pref:nadia.okafor@example.org"]);
+    assert_eq!(came, ["item1.EMAIL;type=INTERNET;type=WORK;type=pref:nadia@new.example.org"]);
+    let (_, went, came) = edit(CARD, |c| c.last = "Example".into());
+    assert_eq!((went, came), (vec!["N:Okafor;Nadia;Chidi,Rose;Dr.;PhD".to_string()], vec!["N:Example;Nadia;Chidi,Rose;Dr.;PhD".to_string()]));
+    let (_, _, came) = edit(CARD, |c| c.company = "Acme; Sons".into());
+    assert_eq!(came, [r"ORG:Acme\; Sons;Field Lab;Unit 7"]);
+    let (_, _, came) = edit(CARD, |c| c.addresses[0].city = "Lakeside".into());
+    assert_eq!(came, ["item4.ADR;type=WORK;type=pref:;Suite 300;41 Harbor Road;Lakeside;CA;94000;U", " SA"]);
+    let (_, _, came) = edit(CARD, |c| c.websites[0] = "https://example.org/a,b".into());
+    assert_eq!(came, ["item5.URL;type=pref:https://example.org/a,b"]);
+    let (_, went, came) = edit(CARD, |c| {
+        c.title = "Lead".into();
+        c.birthday = Date::new(1985, 4, 12);
+    });
+    assert_eq!((went.len(), came), (0, vec!["TITLE:Lead".to_string(), "BDAY:1985-04-12".to_string()]));
+}
+
+#[test]
+fn entries_that_go_take_their_labels_and_new_ones_get_a_group_of_their_own() {
+    let (_, went, came) = edit(CARD, |c| {
+        c.emails.remove(1);
+    });
+    assert_eq!(went, ["item2.EMAIL;type=INTERNET:nadia@family.example.org", "item2.X-ABLabel:Family"]);
+    assert!(came.is_empty());
+    let (_, went, came) = edit(CARD, |c| {
+        c.phones.push(Labeled::new("Car", "1"));
+        c.phones.push(Labeled::new("home", "2"));
+    });
+    assert!(went.is_empty());
+    assert_eq!(came, ["item6.TEL:1", "item6.X-ABLabel:Car", "TEL;TYPE=HOME:2"]);
+    // Removing the first leaves every other line as it was.
+    let (_, went, came) = edit(CARD, |c| {
+        c.phones.remove(0);
+    });
+    assert_eq!((went.len(), came.len()), (1, 0));
+    // So does putting them in another order.
+    let (_, went, came) = edit(CARD, |c| c.emails.reverse());
+    assert!(went.is_empty() && came.is_empty());
+}
+
+#[test]
+fn a_label_changes_where_the_card_says_it() {
+    let (_, went, came) = edit(CARD, |c| c.emails[1].label = "School".into());
+    assert_eq!((went, came), (vec!["item2.X-ABLabel:Family".to_string()], vec!["item2.X-ABLabel:School".to_string()]));
+    let (_, went, came) = edit(CARD, |c| c.emails[1].label = "home".into());
+    assert_eq!((went.len(), came), (2, vec!["item2.EMAIL;type=INTERNET;TYPE=HOME:nadia@family.example.org".to_string()]));
+    let (_, _, came) = edit(CARD, |c| c.phones[0].label = "fax".into());
+    assert_eq!(came, ["TEL;type=VOICE;type=pref;TYPE=FAX:+1 (555) 010-0142"]);
+    let (_, _, came) = edit(CARD, |c| c.phones[0].label = "Boat".into());
+    assert_eq!(came, ["item6.TEL;type=VOICE;type=pref:+1 (555) 010-0142", "item6.X-ABLabel:Boat"]);
+    let shared = CARD.replace("TEL;type=CELL", "item2.TEL;type=CELL");
+    let (_, went, came) = edit(&shared, |c| c.emails[1].label = "School".into());
+    assert_eq!(went.len(), 1, "the other's label stays");
+    assert_eq!(came, ["item6.EMAIL;type=INTERNET:nadia@family.example.org", "item6.X-ABLabel:School"]);
+}
+
+#[test]
+fn notes_and_categories_on_several_lines_become_one() {
+    let many = CARD.replace("UID:", "NOTE:Second.\r\nCATEGORIES:Speakers\r\nUID:");
+    let (out, ..) = edit(&many, |c| c.notes = "One\nTwo, three".into());
+    assert!(out.contains("NOTE:One\\nTwo\\, three\r\n") && out.matches("NOTE:").count() == 1);
+    let (out, ..) = edit(&many, |c| {
+        c.categories.remove(0);
+        c.categories.push("New".into());
+    });
+    assert!(out.contains("CATEGORIES:Field Team\\, West,Speakers,New\r\n") && out.matches("CATEGORIES").count() == 1);
+    let (out, ..) = edit(&many, |c| c.notes.clear());
+    assert!(!out.contains("NOTE"));
+}
+
+#[test]
+fn version_4_cards_are_written_as_4() {
+    let card = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Mei Tanaka\r\nTEL;VALUE=uri;TYPE=\"voice,cell\";PREF=1:tel:+81-90-5550-0101\r\nBDAY:19910704\r\nADR;TYPE=home;LABEL=\"1; Sakura: Tokyo\":;;1 Sakura;Minato;Tokyo;105;Japan\r\nEND:VCARD\r\n";
+    let (_, _, came) = edit(card, |c| {
+        c.phones[0].value = "+81 3".into();
+        c.birthday = Date::new(1991, 7, 5);
+        c.addresses[0].street = "2 Sakura".into();
+        c.emails.push(Labeled::new("work", "mei@example.org"));
+    });
+    assert_eq!(
+        came,
+        [
+            "TEL;TYPE=\"voice,cell\";PREF=1:+81 3",
+            "BDAY:19910705",
+            "ADR;TYPE=home:;;2 Sakura;Minato;Tokyo;105;Japan",
+            "EMAIL;TYPE=WORK:mei@example.org"
+        ]
+    );
+    let new = new_card(&of(card), "urn:uuid:1", true).unwrap();
+    assert!(new.contains("VERSION:4.0\r\n") && new.contains("BDAY:19910704\r\n") && new.contains("UID:urn:uuid:1\r\n"), "{new}");
+}
+
+#[test]
+fn bare_line_breaks_become_a_cards_own_and_nothing_else_moves() {
+    let bare = CARD.replace("\r\n", "\n");
+    let from = of(&bare);
+    let to = Contact { nickname: "Nadi".into(), ..from.clone() };
+    let out = edit_card(&bare, &to, &ContactField::changed(&from, &to)).unwrap();
+    assert_eq!(out, CARD.replace("END:VCARD", "NICKNAME:Nadi\r\nEND:VCARD"));
+}
+
+#[test]
+fn what_would_be_lost_is_refused() {
+    let edit = |raw: &str, change: &dyn Fn(&mut Contact)| {
+        let from = of(raw);
+        let mut to = from.clone();
+        change(&mut to);
+        edit_card(raw, &to, &ContactField::changed(&from, &to))
+    };
+    // An old card, a card in a card, a note longer than is kept here.
+    assert_eq!(edit("BEGIN:VCARD\r\nVERSION:2.1\r\nFN:A\r\nEND:VCARD\r\n", &|c| c.title = "T".into()), Err(CannotEdit));
+    assert_eq!(edit(&CARD.replace("UID:", "BEGIN:X\r\nNOTE:x\r\nEND:X\r\nUID:"), &|c| c.title = "T".into()), Err(CannotEdit));
+    let long = CARD.replace("NOTE:", &format!("NOTE:{}", "n".repeat(100_001)));
+    assert_eq!(edit(&long, &|c| c.notes = "short".into()), Err(CannotEdit));
+    assert!(edit(&long, &|c| c.title = "T".into()).is_ok(), "another field can change");
+    // An address that isn't one would be gone from the server's card.
+    assert_eq!(edit(CARD, &|c| c.emails[0].value = "nobody".into()), Err(CannotEdit));
+    // One that isn't shown here stays.
+    let odd = CARD.replace("UID:", "EMAIL:nobody\r\nUID:");
+    assert!(edit(&odd, &|c| c.emails.clear()).unwrap().contains("EMAIL:nobody\r\n"));
+    let big = CARD.replace("PHOTO;ENCODING=b;TYPE=JPEG:", &format!("X-BIG:{}\r\nPHOTO;ENCODING=b;TYPE=JPEG:", "n".repeat(MAX_CARD)));
+    assert!(edit(&big, &|c| c.title = "T".into()).is_err());
+}
+
+#[test]
+fn a_new_card_has_its_uid_and_neither_keys_nor_the_favourite_mark() {
+    let mut c = of(CARD);
+    c.favorite = true;
+    let raw = new_card(&c, "u-1", false).unwrap();
+    assert!(raw.contains("UID:u-1\r\n") && raw.contains("VERSION:3.0\r\n") && !raw.contains("FAVORITE"));
+    assert!(ContactField::changed(&of(&raw), &of(CARD)).is_empty());
+    c.emails.push(Labeled::new("", "nobody"));
+    assert_eq!(new_card(&c, "u-1", false), Err(CannotEdit));
+}
+
+proptest::proptest! {
+    #[test]
+    fn a_change_is_made_whole_or_refused(junk in "(\\PC|[\n;:,\\\\\"=]){0,60}", name in "\\PC{0,20}", phone in "\\PC{1,20}", pick in 0usize..4) {
+        let raw = match pick {
+            0 => CARD.replace("UID:", &format!("X-JUNK:{}\r\nUID:", junk.replace('\n', " "))),
+            1 => CARD.replace("item3.TEL", &format!("{}\r\nitem3.TEL", junk)),
+            2 => CARD.replace("type=CELL", &junk.replace('\n', "")),
+            _ => format!("BEGIN:VCARD\r\nFN:x\r\n{junk}\r\nEND:VCARD\r\n"),
+        };
+        let Ok(from) = person(&raw) else { return Ok(()) };
+        let from = tidy(&from);
+        let mut to = from.clone();
+        to.last = name.clone();
+        to.notes = junk;
+        to.phones.push(Labeled::new(name, phone));
+        let fields = ContactField::changed(&from, &to);
+        if let Ok(out) = edit_card(&raw, &to, &fields) {
+            let after = of(&out);
+            for f in ContactField::ALL.into_iter().filter(|f| !fields.contains(f)) {
+                proptest::prop_assert!(!f.differs(&after, &from), "{f:?}");
+            }
+        }
+    }
+}

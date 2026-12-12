@@ -1,0 +1,1 @@
+| 2026-12-12 | minor | #209 D9: contacts' changes go up to a contacts server behind `MAILCRAFT_DAV=1`: to the origins a read may go to, into the server's own card, never over a version that wasn't seen |

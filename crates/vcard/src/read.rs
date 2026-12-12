@@ -222,7 +222,7 @@ impl Card {
 }
 
 /// The value with its `ENCODING` (quoted-printable or base64) and `CHARSET` undone; still escaped.
-fn decoded(line: &ContentLine) -> String {
+pub(crate) fn decoded(line: &ContentLine) -> String {
     let bytes = match line.param("ENCODING").unwrap_or("").to_ascii_uppercase().as_str() {
         "QUOTED-PRINTABLE" | "Q" => quoted_printable(&line.value),
         "BASE64" | "B" => base64_bytes(&line.value),
@@ -268,7 +268,7 @@ fn phone_label(types: &[String]) -> &'static str {
 }
 
 /// `1985-04-12`, `19850412`, or either with a time after it; `None` without a year (`--0412`).
-fn birthday(value: &str) -> Option<Date> {
+pub(crate) fn birthday(value: &str) -> Option<Date> {
     Date::parse_iso(value.trim().split(['T', 't', ' ']).next()?)
 }
 
