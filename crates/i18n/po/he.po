@@ -12506,6 +12506,12 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "לא נמצא שרת לוחות שנה או אנשי קשר עבור הכתובת הזו. הקלידו את כתובת השרת."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one."
+msgstr "לא נמצאו לוחות שנה בכתובת זו: ייתכן שזו אינה תיקיית לוחות השנה. 'חיפוש', ב'שינוי…', מחפש את הכתובת הנכונה."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"

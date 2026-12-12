@@ -12476,6 +12476,12 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "未找到此地址的日历或联系人服务器。请输入服务器地址。"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one."
+msgstr "在此地址未找到日历：它可能不是日历所在的文件夹。“更改…”中的“查找”可搜索正确的地址。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"

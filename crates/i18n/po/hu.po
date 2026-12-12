@@ -12483,6 +12483,12 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Ehhez a címhez nem található naptár- vagy névjegykiszolgáló. Adja meg a kiszolgáló címét."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one."
+msgstr "Ezen a címen nem találhatók naptárak: lehet, hogy nem ez a naptárak mappája. A megfelelőt a Változás… alatti Keresés keresi meg."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"

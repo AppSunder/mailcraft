@@ -635,6 +635,39 @@ fn a_challenge_that_isnt_basic_gets_no_password() {
     assert!(held.asked.borrow().is_empty());
 }
 
+/// iCloud's hosts sometimes ask with a scheme of their own and no Basic (#2689).
+const ICLOUD_SCHEME: &str = "X-MobileMe-AuthToken realm=\"MMCalDav\"";
+
+#[test]
+fn icloud_s_401_without_basic_is_answered_once_and_only_on_its_own_hosts() {
+    let ask_at = |origin: &str| DavAsk {
+        homes: vec![format!("{origin}/cal/")],
+        collections: vec![DavAskCollection { href: format!("{origin}/cal/work/"), ..Default::default() }],
+        ..collection_ask()
+    };
+    for origin in ["https://caldav.icloud.com", "https://p07-caldav.icloud.com"] {
+        // The password is taken.
+        let x = Scripted::new(|request| match request.field("authorization") {
+            None => HttpResponse::new(401, Vec::new()).with_field("www-authenticate", ICLOUD_SCHEME),
+            Some(_) => multistatus(""),
+        });
+        let out = run(&ask_at(origin), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.signed_in, vec![origin.to_string()]);
+        // It is refused: no second try.
+        let x = challenge(ICLOUD_SCHEME);
+        let out = run(&ask_at(origin), &Held::new(Some("wrong")).lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.problem, DavProblem::WrongPassword);
+        assert_eq!(x.seen.borrow().len(), 2, "one without, one with the credential: no more (lockouts)");
+    }
+    for origin in [ORIGIN, "https://caldav.icloud.com.example.org", "https://xicloud.com", "https://caldav.icloud.com:8443"] {
+        let x = challenge(ICLOUD_SCHEME);
+        let held = Held::new(Some(PASSWORD));
+        let out = run(&ask_at(origin), &held.lookup(), &x, NOW, &Limits::default());
+        assert_eq!(out.problem, DavProblem::UnsupportedSignIn, "{origin}");
+        assert!(held.asked.borrow().is_empty() && x.seen.borrow().iter().all(|(_, credential)| !credential), "{origin}");
+    }
+}
+
 #[test]
 fn a_password_is_asked_for_only_by_the_origin_that_challenged() {
     // Two homes on two origins; only the second challenges.
@@ -1212,6 +1245,43 @@ fn r6_a_document_or_a_home_that_keeps_failing_is_said_as_a_problem() {
     let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
     assert_eq!(out.problem, DavProblem::ServerErrors);
     assert!(!out.listing.as_ref().unwrap().complete);
+}
+
+#[test]
+fn an_address_that_is_no_home_or_holds_no_calendar_is_said_as_the_address_s() {
+    let mut ask = collection_ask();
+    ask.list_homes = true;
+    let known = std::mem::take(&mut ask.collections);
+    let problem = |ask: &DavAsk, answer: fn(&HttpRequest) -> HttpResponse| {
+        let out = run(ask, &Held::new(Some(PASSWORD)).lookup(), &Scripted::new(answer), NOW, &Limits::default());
+        (out.problem, out.listing.is_some_and(|l| l.complete))
+    };
+    // (A listing that failed is never whole: nothing here is taken to be gone for it.)
+    assert_eq!(problem(&ask, |_| HttpResponse::new(400, Vec::new())), (DavProblem::NotCalendarServer, false));
+    assert_eq!(problem(&ask, |_| HttpResponse::new(404, Vec::new())), (DavProblem::NotCalendarServer, false));
+    assert_eq!(problem(&ask, |_| HttpResponse::new(405, Vec::new())), (DavProblem::NotCalendarServer, false));
+    assert_eq!(problem(&ask, |_| home_listing("")), (DavProblem::NotCalendarServer, true));
+    // Anything else keeps its meaning.
+    assert_eq!(problem(&ask, |_| HttpResponse::new(500, Vec::new())).0, DavProblem::ServerErrors);
+    assert_eq!(problem(&ask, |_| HttpResponse::new(503, Vec::new())).0, DavProblem::Busy);
+    assert_eq!(problem(&ask, |_| HttpResponse::new(403, Vec::new())).0, DavProblem::ServerErrors);
+    assert_eq!(problem(&ask, |_| multistatus("")).0, DavProblem::None, "an answer that says nothing of the home");
+    assert_eq!(
+        problem(&ask, |_| HttpResponse::new(401, Vec::new()).with_field("www-authenticate", "Basic realm=\"x\"")).0,
+        DavProblem::WrongPassword
+    );
+    // One home of two: the other is read, and the trouble is said as before.
+    ask.homes.push("https://cal.example.org/cal/".into());
+    let one = |request: &HttpRequest| match request.url().starts_with(ORIGIN) {
+        true => HttpResponse::new(400, Vec::new()),
+        false if request.url().ends_with("/cal/") => home_listing(&calendar_child("/cal/work/")),
+        false => multistatus(""),
+    };
+    assert_eq!(problem(&ask, one).0, DavProblem::ServerErrors);
+    ask.homes.pop();
+    // Calendars were read from the address before: it was the right one.
+    ask.collections = known;
+    assert_eq!(problem(&ask, |_| HttpResponse::new(400, Vec::new())), (DavProblem::ServerErrors, false));
 }
 
 #[test]

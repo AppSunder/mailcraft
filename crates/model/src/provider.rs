@@ -375,6 +375,13 @@ const ICLOUD_DAV: DavPreset = DavPreset {
 };
 const FASTMAIL_DAV: DavPreset =
     DavPreset { service: "Fastmail", caldav: "https://caldav.fastmail.com/", carddav: "https://carddav.fastmail.com/", shards: &[] };
+
+/// Whether `host` is one of iCloud's own DAV hosts, as [`DavPreset::trusts`] has it: the only ones
+/// that take a user name and password their 401 does not always offer to take (#2689).
+pub fn is_icloud_dav(host: &str) -> bool {
+    ICLOUD_DAV.trusts(host)
+}
+
 /// Infomaniak's help pages for CalDAV and CardDAV (FAQ 1544, 2046, 2047) name one server for
 /// both, `sync.infomaniak.com`; its `/.well-known/caldav` and `/.well-known/carddav` lead to the
 /// root, which names the signed-in account's principal (#1832). The DAV user name is a short

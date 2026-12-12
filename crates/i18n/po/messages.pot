@@ -10364,6 +10364,11 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "No categories yet"
 msgstr ""

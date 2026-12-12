@@ -422,17 +422,18 @@ impl DavSettings {
         // (A change of the rule drops what was held under the old one now, not at the next tick,
         // which would take the password typed with it for an old one.)
         app.note_dav_own_password(self.account);
-        if typed && let Some(origin) = self.password_origin() {
-            if !app.hold_dav_password(self.account, &origin, &self.password) {
-                // (Kept, but the password couldn't be: the window stays, with it, for another Save.)
-                self.error = tl!("MailCraft is still removing the old password for this server. Try Save again in a moment.").to_string();
-                return false;
-            }
-            app.dav.trouble.remove(&self.account);
+        if typed
+            && let Some(origin) = self.password_origin()
+            && !app.hold_dav_password(self.account, &origin, &self.password)
+        {
+            // (Kept, but the password couldn't be: the window stays, with it, for another Save.)
+            self.error = tl!("MailCraft is still removing the old password for this server. Try Save again in a moment.").to_string();
+            return false;
         }
         // (The settings are new: the job may look at once, and what the last one said of the old
         // ones is not theirs.)
         app.dav.shown.remove(&self.account);
+        app.dav.trouble.remove(&self.account);
         app.dav.next = 0.0;
         true
     }
@@ -452,7 +453,10 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
         Some(DavProblem::NeedsPassword | DavProblem::WrongPassword | DavProblem::UnsupportedSignIn) => tl!("The server wouldn't sign in."),
         Some(DavProblem::Certificate) => tl!("The server's certificate isn't trusted, so nothing was sent to it."),
         Some(DavProblem::Unreachable | DavProblem::Busy) => tl!("The server couldn't be reached. MailCraft tries again later."),
-        Some(DavProblem::Redirected | DavProblem::NotCalendarServer | DavProblem::Refused) => {
+        Some(DavProblem::NotCalendarServer) => {
+            tl!("No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one.")
+        }
+        Some(DavProblem::Redirected | DavProblem::Refused) => {
             tl!("The address doesn't lead to calendars or contacts. Check it in Change….")
         }
         Some(DavProblem::ServerErrors) => tl!("The server answered some requests with errors. MailCraft asks again later."),

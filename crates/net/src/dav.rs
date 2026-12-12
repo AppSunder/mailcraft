@@ -8,7 +8,8 @@
 //! The rules, each held where a request is made ([`Run::call`]):
 //!
 //! - **The password is per origin and goes only in answer to that origin's own `Basic` challenge.**
-//!   Every request starts without a credential. A 401 that offers `Basic` is answered, once, with
+//!   Every request starts without a credential. A 401 that offers `Basic` (or is iCloud's own
+//!   without it, [`status::basic_may_answer`]) is answered, once, with
 //!   the password the owner's settings hold for *that origin* (the caller's closure is asked for it
 //!   by origin, and only when a challenge came); a 401 to the credential is "wrong password" and
 //!   stops the run (no other host is tried: lockouts). After a challenge the same origin gets the
@@ -329,12 +330,16 @@ impl Run<'_> {
         // The calendars of the homes, when they are to be listed.
         let mut found: Vec<Found> = Vec::new();
         let mut stopped = None;
+        // Homes at which there is no calendar, as far as their addresses go.
+        let mut without = 0usize;
         if ask.list_homes {
             let mut listing = DavListing { complete: !left_out, ..Default::default() };
             for home in homes {
                 match self.list_home(home) {
                     Ok(listed) => {
                         listing.complete &= listed.whole;
+                        without += usize::from(listed.no_home || (listed.whole && listed.found.is_empty()));
+                        self.errors |= listed.no_home;
                         for item in listed.found {
                             if found.iter().all(|have| have.calendar.href != item.calendar.href) {
                                 if found.len() >= DavServer::MAX_COLLECTIONS {
@@ -362,6 +367,11 @@ impl Run<'_> {
         }
         if let Some(problem) = stopped {
             return Err(Fail::Stop(problem));
+        }
+        // None of the homes is one, and none ever gave a calendar: the address is likely wrong (a
+        // server's root, #2689), and that is said rather than the server's errors.
+        if ask.list_homes && ask.collections.is_empty() && without == homes.len() {
+            return Err(Fail::Stop(DavProblem::NotCalendarServer));
         }
         // The collections to read: those listed, else those that are known.
         let known: HashMap<&str, &DavAskCollection> = ask.collections.iter().map(|c| (c.href.as_str(), c)).collect();
@@ -449,7 +459,7 @@ impl Run<'_> {
                     if sent_credential {
                         return Err(Fail::Stop(DavProblem::WrongPassword));
                     }
-                    if !status::challenges(&response).iter().any(|scheme| scheme == "basic") {
+                    if !self.sites.get(site).is_some_and(|held| status::basic_may_answer(&response, &held.origin)) {
                         return Err(Fail::Stop(DavProblem::UnsupportedSignIn));
                     }
                     self.answer_challenge(site)?;
@@ -520,6 +530,11 @@ impl Run<'_> {
         let response = self.call(site, home, &|ep, url| ep.propfind_collections(url))?;
         // (Answered at another address: what it lists is no proof of what this home holds.)
         let redirected = self.redirected;
+        // (What a server says of an address that is no collection: iCloud's root answers 400, others
+        // 404 or 405.)
+        if matches!(response.status(), 400 | 404 | 405 | 410) {
+            return Ok(Listed { found: Vec::new(), whole: false, no_home: true });
+        }
         let mut ms = self.multistatus(site, &response, home)?;
         self.skip(ms.skipped);
         let understood = ms.entries.iter().filter(|e| !e.is_base).all(|e| (200..300).contains(&e.status) && e.typed);
@@ -533,7 +548,7 @@ impl Run<'_> {
         }
         let listed = Collections::from_listing(ms);
         whole &= !listed.capped && listed.skipped == 0;
-        Ok(Listed { found: listed.calendars.iter().map(found_of).collect(), whole })
+        Ok(Listed { found: listed.calendars.iter().map(found_of).collect(), whole, no_home: false })
     }
 
     // ---- one collection -------------------------------------------------------------------
@@ -889,6 +904,8 @@ struct Listed {
     found: Vec<Found>,
     /// Every child of the home was understood, and none was left out.
     whole: bool,
+    /// The server has no collection at the home's address.
+    no_home: bool,
 }
 
 fn found_of(entry: &Entry) -> Found {

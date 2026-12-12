@@ -587,6 +587,93 @@ fn a_home_on_a_host_that_is_nobody_s_is_asked_about_first() {
     only_after_a_challenge(&world);
 }
 
+/// What iCloud's hosts sometimes answer a request without the password: their own scheme, no Basic
+/// and no `DAV` header (#2689).
+fn icloud_401() -> HttpResponse {
+    HttpResponse::new(401, Vec::new()).with_field("WWW-Authenticate", "X-MobileMe-AuthToken realm=\"MMCalDav\"")
+}
+
+/// Every 401 of the hosts whose address holds `host` is iCloud's without Basic.
+fn without_basic(world: World, host: &'static str) -> World {
+    world.with(move |r| (r.url().contains(host) && r.field("authorization").is_none()).then(|| Ok(icloud_401())))
+}
+
+#[test]
+fn icloud_s_401_without_basic_is_answered_with_the_password() {
+    let world = root_is_the_tree(World::new(&["https://caldav.icloud.com", "https://contacts.icloud.com"]));
+    let world = without_basic(world, "icloud.com");
+    let done = found(search("ada@icloud.com", true, true).run(&world, no_srv, never_asked));
+    assert!(done.calendars().is_some() && done.contacts().is_some());
+    only_after_a_challenge(&world);
+    // The same for the address typed, whoever the account's mail is with.
+    let world = without_basic(World::new(&["https://caldav.icloud.com"]), "icloud.com");
+    let mut disc = typed(Kind::Calendar, "https://caldav.icloud.com/dav/");
+    assert!(found(disc.run(&world, no_srv, never_asked)).calendars().is_some());
+    only_after_a_challenge(&world);
+}
+
+#[test]
+fn a_home_on_icloud_s_numbered_host_is_read_though_its_401_is_bare_or_lacks_basic() {
+    for bare_basic in [false, true] {
+        let world = shard_world("https://caldav.icloud.com", "https://p07-caldav.icloud.com").with(move |r| {
+            (r.url().contains("//p07-") && r.field("authorization").is_none()).then(|| Ok(if bare_basic { challenge(&[]) } else { icloud_401() }))
+        });
+        let outcome = search("ada@icloud.com", true, false).run(&world, no_srv, never_asked);
+        assert_eq!(names(found(outcome).calendars().unwrap()), ["Work", "Shared"], "bare Basic: {bare_basic}");
+        only_after_a_challenge(&world);
+    }
+}
+
+#[test]
+fn a_401_without_basic_gets_no_password_from_any_other_host_port_or_scheme() {
+    for target in [
+        "https://caldav.icloud.com.example.org",
+        "https://xicloud.com",
+        "https://p07-caldav.xicloud.com",
+        "https://www.icloud.com",
+        "https://caldav.icloud.com:8443",
+        "http://caldav.icloud.com",
+        "https://caldav.fastmail.com",
+    ] {
+        // Reached by a redirect from the preset's own address, and agreed to by the owner.
+        let to = format!("{target}/dav/");
+        let world = World::new(&[]).with(move |r| Some(Ok(if r.url() == "https://caldav.icloud.com/" { redirect(&to) } else { icloud_401() })));
+        let outcome = search("ada@icloud.com", true, false).run(&world, no_srv, |_| true);
+        assert!(matches!(outcome, Outcome::Failed(_)), "{target}: {outcome:?}");
+        assert!(world.credentialed().is_empty(), "{target}: {:?}", world.sent());
+        // Typed by the owner.
+        if target.starts_with("https") {
+            let world = World::new(&[]).with(|_| Some(Ok(icloud_401())));
+            let outcome = typed(Kind::Calendar, &format!("{target}/dav/")).run(&world, no_srv, never_asked);
+            assert!(matches!(outcome, Outcome::Failed(_)), "{target}: {outcome:?}");
+            assert!(world.credentialed().is_empty(), "{target}: {:?}", world.sent());
+        }
+    }
+    // iCloud's own hosts, asking for something else: not answered.
+    for scheme in ["Digest realm=\"x\"", "Negotiate"] {
+        let world = World::new(&[]).with(move |_| Some(Ok(HttpResponse::new(401, Vec::new()).with_field("WWW-Authenticate", scheme))));
+        let outcome = search("ada@icloud.com", true, true).run(&world, no_srv, never_asked);
+        assert!(matches!(outcome, Outcome::Failed(_)) && world.credentialed().is_empty(), "{scheme}");
+    }
+}
+
+#[test]
+fn another_account_s_password_goes_to_icloud_only_after_the_owner_s_yes() {
+    let world = World::new(&[])
+        .with(|r| Some(Ok(if r.url().starts_with("https://caldav.fastmail.com/") { redirect("https://caldav.icloud.com/") } else { icloud_401() })));
+    let outcome = search("ada@fastmail.com", true, false).run(&world, no_srv, |_| false);
+    assert_eq!(outcome, Outcome::Failed(Failure::Declined));
+    assert!(world.to("icloud.com").is_empty());
+}
+
+#[test]
+fn a_password_icloud_refuses_without_offering_basic_is_sent_once() {
+    let world = World::new(&[]).with(|_| Some(Ok(icloud_401())));
+    let outcome = search("ada@icloud.com", true, true).run(&world, no_srv, never_asked);
+    assert_eq!(outcome, Outcome::Failed(Failure::SignInRefused));
+    assert_eq!(world.credentialed().len(), 1, "{:?}", world.sent());
+}
+
 #[test]
 fn plain_resources_in_the_home_are_skipped_never_a_failure() {
     let world = World::new(&["https://dav.example.net"]);

@@ -12505,6 +12505,12 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Não foi encontrado nenhum servidor de calendários ou contactos para este endereço. Escreva o endereço do servidor."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one."
+msgstr "Não foram encontrados calendários neste endereço: pode não ser a pasta dos calendários. Localizar, em Alterar…, procura o endereço certo."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"

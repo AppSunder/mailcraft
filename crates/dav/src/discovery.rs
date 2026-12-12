@@ -31,7 +31,8 @@
 //!   **before the first request to it**, and a no sends nothing at all. A host given as a number
 //!   (`192.168.1.1`, `[fd00::1]`) is never followed unless the owner typed it.
 //! - **The password** (the [`Secret`] the machine was made with) goes only in answer to a host's
-//!   own 401 offering Basic, only to a host that is the owner's: the one typed (which a bare Basic
+//!   own 401 offering Basic (or iCloud's asking with Apple's scheme alone,
+//!   [`status::basic_may_answer`]), only to a host that is the owner's: the one typed (which a bare Basic
 //!   401 is enough for, a proxy that signs everybody in first: what answers must then be a DAV
 //!   multistatus, or the search ends there with [`Failure::NotDavServer`]), the account's mail
 //!   server (at 443), one the domain's SRV record names, the known provider's own DAV hosts (for
@@ -455,7 +456,7 @@ struct Ask {
     authed: bool,
     /// The request is the `OPTIONS` that asks for the `DAV` header of a 401.
     options: bool,
-    /// The 401 that led to the `OPTIONS` offered Basic.
+    /// Basic may answer the 401 that led to the `OPTIONS`.
     basic: bool,
     /// The owner is asked before the request is made (a host outside the mail domain that is
     /// nobody's), not before the password goes.
@@ -814,11 +815,12 @@ impl Discovery {
             || (secure_default && self.preset.is_some_and(|preset| preset.trusts(origin.host())))
     }
 
-    /// Whether `origin` (`scheme://host[:port]`) is the known provider's own DAV host exactly as
-    /// its preset names it, over `https` on port 443: not a look-alike, another port or `http`.
-    fn preset_names(&self, origin: &str) -> bool {
+    /// Whether `origin` (`scheme://host[:port]`) is one of the known provider's own DAV hosts, over
+    /// `https` on port 443: the ones its preset names or iCloud's numbered ones (#2689), not a
+    /// look-alike, another port or `http`.
+    fn preset_trusts(&self, origin: &str) -> bool {
         let Ok(origin) = Origin::parse(origin) else { return false };
-        origin.secure() && origin.port() == 443 && self.preset.is_some_and(|preset| preset.names(origin.host()))
+        origin.secure() && origin.port() == 443 && self.preset.is_some_and(|preset| preset.trusts(origin.host()))
     }
 
     /// Why the owner is asked about `origin`.
@@ -970,16 +972,16 @@ impl Discovery {
     /// A host answered `401` to a request without the password. That is a challenge only from a
     /// calendar or contacts server: its `DAV` header says so, or an `OPTIONS` brings it.
     fn challenged(&mut self, mut ask: Ask, response: &HttpResponse) {
-        ask.basic = status::challenges(response).iter().any(|scheme| scheme == "basic");
+        ask.basic = Origin::parse(&ask.url).is_ok_and(|origin| status::basic_may_answer(response, &origin));
         if self.says_dav(response) {
             return self.evidence_found(ask);
         }
         // The host the owner typed: they named it, so its Basic challenge is enough for the
         // password to go (a proxy that signs everybody in first answers every request with a
-        // bare 401). So is the known provider's own DAV host, as its preset names it (#1832:
+        // bare 401). So is the known provider's own DAV host (#1832:
         // Infomaniak's asks for the password before it says what it is). What answers must then
         // be a DAV multistatus, or it is no calendar server.
-        if ask.basic && (self.typed_origins.contains(&ask.origin) || self.preset_names(&ask.origin)) {
+        if ask.basic && (self.typed_origins.contains(&ask.origin) || self.preset_trusts(&ask.origin)) {
             if !self.unproven.contains(&ask.origin) && self.unproven.len() < MAX_TRUSTED {
                 self.unproven.push(ask.origin.clone());
             }
