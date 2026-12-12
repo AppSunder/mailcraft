@@ -123,8 +123,9 @@ pub use outlook_colors::preset_category_color;
 pub use remote::{AccountChoice, Origin};
 pub use rich::{RichBody, RichText};
 pub use rule::{
-    Action, Condition, FlagDue, Keep, MAX_RULE_GONE, MAX_WORD, MAX_WORDS_EACH, Marks, Matching, RULE_PERIOD, RULE_WORK, Rule, RuleClock, RuleGone,
-    RulePart, RuleWaiting, RuleWork, RulesWaiting, ServerRule, Words, fold_exceptions, said, same_conditions, same_word,
+    Action, Condition, FlagDue, Keep, MAX_RULE_FILES, MAX_RULE_GONE, MAX_WORD, MAX_WORDS_EACH, Marks, Matching, RULE_PERIOD, RULE_WORK, Rule,
+    RuleClock, RuleGone, RulePart, RuleParts, RuleWaiting, RuleWork, RulesWaiting, ServerRule, Words, fold_exceptions, said, same_conditions,
+    same_word,
 };
 pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderProblem, clean_sender_addresses};
 pub use signature::Signature;

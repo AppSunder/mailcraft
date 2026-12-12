@@ -15,7 +15,7 @@ fn now() -> i64 {
 }
 
 fn listed(remote: &str, kind: FolderKind, parent: &str, name: &str) -> ListedFolder {
-    ListedFolder { remote: remote.into(), kind, parent: parent.into(), name: name.into(), holds_only: false }
+    ListedFolder { remote: remote.into(), kind, parent: parent.into(), name: name.into(), holds_only: false, theirs: false }
 }
 
 /// A level the listing made to hold others' folders ([`ListedFolder::holds_only`]).

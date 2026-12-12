@@ -2515,6 +2515,12 @@ msgstr "Poproś o powiadomienie o przeczytaniu wiadomości"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Poproś o powiadomienie, gdy wiadomość dotrze do skrzynki odbiorcy. Konto JMAP jeszcze o to nie prosi"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Pytaj o synchronizowanie zadań, reguł i ustawień z Outlookiem"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9730,6 +9736,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Zachowywanie kopii wysłanej wiadomości"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Synchronizacja"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12945,6 +12957,12 @@ msgid "No window shows a message file"
 msgstr "Żadne okno nie pokazuje pliku wiadomości"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Nie, nie pytaj ponownie"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -13051,6 +13069,12 @@ msgstr "Normalna ważność"
 #, fuzzy
 msgid "Not Junk"
 msgstr "To nie śmieci"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Nie teraz"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -25131,6 +25155,12 @@ msgid "When opened"
 msgstr "Po otwarciu"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Gdy logowanie tego konta nie ma uprawnienia, MailCraft o nie poprosi. Wyłącz, aby nie być pytanym; Plik › Informacje › Zapytaj ponownie nadal zapyta."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26317,6 +26347,12 @@ msgstr "udostępniona skrzynka pocztowa nie może otworzyć innej: wskaż konto,
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "udostępniona skrzynka pocztowa nie ma folderu Uśpione"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "udostępniona skrzynka jest synchronizowana z Outlookiem tak jak konto, przez które jest otwierana: zmień zamiast tego ustawienie „Pytaj o synchronizowanie zadań, reguł i ustawień z Outlookiem” tego konta"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31648,6 +31684,24 @@ msgstr[0] "{n} folder"
 msgstr[1] "{n} foldery"
 msgstr[2] "{n} folderów"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} folder nie jest już na swoim serwerze poczty; zostaje na tym komputerze w \"{kept}\" z pocztą, którą ma tylko ten komputer: {names}"
+msgstr[1] "{n} foldery nie są już na swoim serwerze poczty; zostają na tym komputerze w \"{kept}\" z pocztą, którą ma tylko ten komputer: {names}"
+msgstr[2] "{n} folderów nie ma już na ich serwerze poczty; zostają na tym komputerze w \"{kept}\" z pocztą, którą ma tylko ten komputer: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "Usunięto {n} folder, bo jego serwer poczty już go nie ma: {names}"
+msgstr[1] "Usunięto {n} foldery, bo ich serwer poczty już ich nie ma: {names}"
+msgstr[2] "Usunięto {n} folderów, bo ich serwer poczty już ich nie ma: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -32362,6 +32416,15 @@ msgstr[0] "{n} reguła usunięta tutaj nadal jest na serwerze, dopóki MailCraft
 msgstr[1] "{n} reguły usunięte tutaj nadal są na serwerze, dopóki MailCraft nie będzie mógł zmieniać reguł serwera (Plik › Informacje › Zapytaj ponownie)."
 msgstr[2] "{n} reguł usuniętych tutaj nadal jest na serwerze, dopóki MailCraft nie będzie mógł zmieniać reguł serwera (Plik › Informacje › Zapytaj ponownie)."
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "Wyłączono {n} regułę, bo folderu, do którego przenosi, nie ma już na serwerze poczty: {names}"
+msgstr[1] "Wyłączono {n} reguły, bo folderów, do których przenoszą, nie ma już na serwerze poczty: {names}"
+msgstr[2] "Wyłączono {n} reguł, bo folderów, do których przenoszą, nie ma już na serwerze poczty: {names}"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -32895,6 +32958,13 @@ msgstr "−Wiersze"
 #~ msgstr "Kalendarz \"{name}\" jest na serwerze kalendarza: ta wersja go odczytuje, ale nie może jeszcze wysyłać do niego zmian."
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "udostępniona skrzynka jest synchronizowana tak jak konto, przez które jest otwierana: zmień ustawienie tego konta"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Wysyłany tak, jak napisano, bez niczego, co się uruchamia lub śledzi. Obrazy pochodzą z ich adresu internetowego, a programy odbiorców decydują, czy je wczytać. Pisana wiadomość pokazuje prostszą kopię tego podpisu; jeśli edytujesz ją tam, wysłana zostanie ta kopia."
 

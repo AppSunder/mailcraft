@@ -111,6 +111,9 @@ mod full_count_tests;
 pub mod gmail_move;
 #[cfg(test)]
 mod gmail_move_tests;
+mod gone_folders;
+#[cfg(test)]
+mod gone_folders_tests;
 pub mod graph_down;
 #[cfg(test)]
 mod graph_draft_thread_tests;
@@ -446,7 +449,7 @@ pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session)
     if let Some(left) = s.mailbox.rule_work.take() {
         s.rule_left = left;
     }
-    s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here());
+    s.rules_still_waiting = s.mailbox.messages.values().any(|m| m.rules_waiting.is_some() && !m.partly_here() && !rules_held(s, m));
     let mut taken = taken?;
     if !alerted.is_empty()
         && let Some(answer) = taken.as_object_mut()
@@ -471,34 +474,91 @@ pub(crate) fn made_after(mb: &mailcraft_model::Mailbox, last: Id) -> impl Iterat
     mb.messages.range(last.saturating_add(1)..).map(|(id, _)| *id)
 }
 
+/// Whether the rules of message `m` wait for what couldn't be read of it this session
+/// ([`Session::rules_unread`]), which still isn't in memory.
+fn rules_held(s: &Session, m: &Message) -> bool {
+    s.rules_unread.contains(&m.id) && s.mailbox.rule_parts(m).any
+}
+
+/// Bring in what the rules that wait for message `id` read of it, its body first, which says which
+/// pictures count. An error when some of it can't be read (why, for the log): the rules wait then.
+/// Not for a calendar part that is gone for good: it stays out, and the rules that read it can't
+/// tell ([`mailcraft_model::Condition::unread_in`]), while the others act. Answers what
+/// `rules::let_go_of_header` takes, once they have run.
+fn bring_in_for_rules(s: &mut Session, id: Id, words: bool) -> Result<Option<rules::Brought>, String> {
+    // (A body comes in without hidden text that can't be read, as if it had none.)
+    if words {
+        s.content(id, crate::session::Part::Hidden).map_err(|e| e.to_string())?;
+    }
+    s.load_where(id, |_| false).map_err(|e| e.to_string())?;
+    let Some(parts) = s.mailbox.message(id).map(|m| s.mailbox.rule_parts_shown(m)) else { return Ok(None) };
+    if parts.files > mailcraft_model::MAX_RULE_FILES {
+        return Err("its files are too large".into());
+    }
+    if let Err(e) = s.load_where(id, |a| parts.wants(a)) {
+        let missed = s.mailbox.message(id).into_iter().flat_map(|m| &m.attachments).filter(|a| parts.wants(a) && parts.can_miss(a));
+        let gone: Vec<_> = missed.filter_map(|a| a.kept).filter(|r| s.is_gone(r)).collect();
+        s.load_where(id, |a| parts.wants(a) && !(parts.can_miss(a) && a.kept.is_some_and(|r| gone.contains(&r)))).map_err(|_| e.to_string())?;
+    }
+    if !parts.header {
+        return Ok(None);
+    }
+    rules::bring_in_header(s, id).map(Some).ok_or_else(|| "its header lines".into())
+}
+
 /// The rules that wait for mail here whole have their say, the oldest first, while there is
-/// work left ([`mailcraft_model::Mailbox::run_rules_due`]): a body kept on disk is brought in
-/// first. Returns the messages a rule marked for a desktop alert.
+/// work left ([`mailcraft_model::Mailbox::run_rules_due`]): what they read that is kept on disk is
+/// brought in first. With some of it unreadable they wait on, and the disk isn't asked again until
+/// the mailbox is opened again, as for a body, or the rules change. Returns the messages a rule
+/// marked for a desktop alert.
 fn rules_due(s: &mut Session) -> Vec<Id> {
     let clock = s.rule_clock();
     let (mut ran, mut alerted, mut moved) = (false, Vec::new(), false);
     let last = last_message(&s.mailbox);
+    // (A rule taken away or changed may be the one that a message waited for.)
+    if s.rules_unread_by != s.mailbox.rules {
+        s.rules_unread.clear();
+        s.rules_unread_by = s.mailbox.rules.clone();
+    }
     for id in s.mailbox.rules_due() {
         if s.mailbox.rule_work.is_some_and(|w| w.left == 0 && !w.fresh) {
             break;
         }
-        // (One that may not fit waits for a later period, its body not brought in for nothing:
+        // (One that may not fit waits for a later period, nothing of it brought in for nothing:
         // the reading goes on with the next.)
         if !s.mailbox.rules_may_read(id) {
             continue;
         }
-        let Some((account, alert, load_bytes)) = s.mailbox.message(id).map(|m| (m.account, m.rule_alert, m.kept_body_bytes())) else {
+        let Some((account, alert, parts)) =
+            s.mailbox.message(id).filter(|m| !rules_held(s, m)).map(|m| (m.account, m.rule_alert, s.mailbox.rule_parts(m)))
+        else {
             continue;
         };
-        let loaded = load_bytes.is_none() || s.load_where(id, |_| false).is_ok();
-        if loaded {
-            s.mailbox.run_rules_due(id, &clock);
+        let brought = bring_in_for_rules(s, id, parts.words);
+        let loaded = brought.is_ok();
+        match brought {
+            Ok(header) => {
+                let before = last_message(&s.mailbox);
+                s.mailbox.run_rules_due(id, &clock);
+                // The header block goes again, from what the rules copied too.
+                if let Some(header) = header {
+                    let copies: Vec<Id> = made_after(&s.mailbox, before).collect();
+                    for id in std::iter::once(id).chain(copies) {
+                        rules::let_go_of_header(s, id, header.clone());
+                    }
+                }
+            }
+            Err(e) => {
+                log::warn!("message {id}: its rules wait on, what they read of it couldn't be brought in ({e})");
+                s.rules_unread.insert(id);
+            }
         }
-        // The disk read counts even if it failed or no rule read the text. Charge it after the
+        // The disk read counts even if it failed or no rule read the text, and as `parts` has it,
+        // with pictures the body turned out not to show: never less than was read. Charge it after the
         // rules have run so the first message still has its turn whatever its body costs.
-        if let (Some(bytes), Some(work)) = (load_bytes, &mut s.mailbox.rule_work) {
-            work.left = work.left.saturating_sub(bytes);
-            work.fresh &= bytes == 0;
+        if let Some(work) = &mut s.mailbox.rule_work {
+            work.left = work.left.saturating_sub(parts.bytes);
+            work.fresh &= parts.bytes == 0;
         }
         if !loaded {
             continue;

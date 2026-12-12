@@ -2068,6 +2068,8 @@ mod history_memory;
 
 #[path = "store_fetch_budget_tests.rs"]
 mod fetch_budget;
+#[path = "store_waiting_rules_tests.rs"]
+mod waiting_rules;
 
 /// The folders and files the app keeps beside the mailbox (pictures, logs, its settings) are its
 /// owner's alone too: made so, and an open folder from an earlier version closed.

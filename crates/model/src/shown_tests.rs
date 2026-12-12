@@ -21,6 +21,9 @@ fn only_an_img_asks_for_a_part() {
         "<IMG\nalt='x' SRC = 'CID:<logo@a.example>' />",
         "<img src=cid:logo%40a.example>",
         "<p><img width=1 src=\"cid:LOGO@a.example\"></p>",
+        // Character references, as the pane reads them.
+        "<img src=\"cid:logo&#64;a.example\">",
+        "<img src=\"&#x63;id:&lt;logo&commat;a.example&gt;\">",
     ] {
         assert!(shown_ids(asks).shows("logo@a.example"), "{asks}");
     }
@@ -64,6 +67,24 @@ fn the_ids_kept_are_capped() {
     let many: String = (0..MAX_SHOWN_IDS * 2).map(|i| format!("<img src=\"cid:{i}\">")).collect();
     let ids = shown_ids(&many);
     assert!(ids.shows("0") && !ids.shows(&format!("{}", MAX_SHOWN_IDS * 2 - 1)));
+}
+
+/// A body that names more parts than are kept may show any picture: none is left out of what its
+/// rules wait for.
+#[test]
+fn past_the_cap_any_picture_may_be_shown() {
+    let kept = Attachment { kept: Some(crate::ContentRef { sha256: [0; 32], len: 9 }), ..part("image/png", b"") };
+    let wants = |pictures: usize| {
+        let mut mb = crate::Mailbox::with_local_account("Ada Lovelace", "ada@example.org");
+        let words = crate::Condition::BodyContains(vec!["plan".into()]);
+        mb.rules.push(crate::Rule { id: 1, enabled: true, conditions: vec![words], ..Default::default() });
+        let html: String = (0..pictures).map(|i| format!("<img src=\"cid:{i}\">")).collect();
+        let waiting = crate::RulesWaiting { deferred: true, ..Default::default() };
+        let m = crate::Message { rules_waiting: Some(Box::new(waiting)), attachments: vec![kept.clone()], ..two_faced(&html, "") };
+        mb.rule_parts_shown(&m).wants(&kept)
+    };
+    assert!(!wants(2));
+    assert!(wants(MAX_SHOWN_IDS + 1));
 }
 
 proptest! {

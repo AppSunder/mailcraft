@@ -59,6 +59,9 @@ pub const TABLE: &[(&str, Class)] = &[
     ("tnef", Class::Layer(2)),
     // OpenPGP checking (#30): rPGP under it, no I/O, builds for the browser.
     ("openpgp", Class::Layer(2)),
+    // Post-quantum mailbox keys (#2336): the p1 OpenPGP key profile, key lock formats and the
+    // recovery verifier, on rPGP; no workspace crate, no I/O, builds for the browser.
+    ("keylock", Class::Standalone),
     ("smime", Class::Layer(2)),
     // Printing (#32): display blocks on pages as a PDF; no I/O, builds for the browser.
     ("print", Class::Layer(2)),

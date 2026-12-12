@@ -64,7 +64,7 @@ impl MailApp {
         if result.send_consent_needed && self.session.mailbox.account(shared).is_some() {
             self.session.driver.calendar.send_waits.insert(shared);
             let owner = self.session.mailbox.owner_of(shared).map(|o| o.id);
-            if self.dialog.is_some() || !owner.is_some_and(|owner| self.ask_sync(owner)) {
+            if self.dialog.is_some() || !owner.is_some_and(|owner| self.ask_sync_for_action(owner)) {
                 errors.push(
                     tl!("A meeting answer or invitation from this shared mailbox waits: sending from shared mailboxes needs your permission. Use Send/Receive.")
                         .to_string(),

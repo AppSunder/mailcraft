@@ -62,6 +62,23 @@ impl MailApp {
     /// doesn't cover it. Not again by itself once it went away unanswered in this session (the
     /// one that asked takes that as a no). Returns whether it asked.
     pub(crate) fn ask_sync(&mut self, account: Id) -> bool {
+        // (A no the owner gave is kept with the account, #1129; a not now, for this run.)
+        if self.sync_declined.contains(&account) {
+            self.sync_not_now(account);
+            return false;
+        }
+        // (A kept no holds back only what asked by itself: not this run's answer, so that the
+        // owner's own doing still asks, #1129 review.)
+        if self.session.mailbox.account(account).is_some_and(|a| a.skip_sync_question) {
+            self.sync_parts_wait(account);
+            return false;
+        }
+        self.put_sync_question(account)
+    }
+
+    /// The question an owner's own action brought (a meeting answer from a shared mailbox): a no
+    /// kept with the account doesn't hold it back, a not now in this run does (#1129 review).
+    pub(crate) fn ask_sync_for_action(&mut self, account: Id) -> bool {
         if self.sync_declined.contains(&account) {
             self.sync_not_now(account);
             return false;
@@ -217,9 +234,9 @@ impl MailApp {
             text,
             action: tl!("Continue").to_string(),
             with: Value::Null,
-            more: Vec::new(),
+            more: vec![(tl!("No, Don't Ask Again").to_string(), json!({"confirmed": true, "decline": true}))],
             note: None,
-            cancel: None,
+            cancel: Some(tl!("Not Now").to_string()),
             tick: None,
             focus_action: false,
             calendar: None,
@@ -229,6 +246,55 @@ impl MailApp {
         self.sync_mark_asking(account);
         self.set_dialog(Some(Dialog::Confirm { command: "ui.allowSync".to_string(), params: json!({"account": account}), ask: Box::new(ask) }));
         true
+    }
+
+    /// The owner turned the question back on for `account` (Account Settings, #1129): a no given
+    /// in this run, or a Declined that waits, no longer holds it back. What is allowed is left.
+    pub(crate) fn sync_question_back_on(&mut self, account: Id) {
+        use crate::{auto_replies, rule_sync, task_sync};
+        self.sync_declined.remove(&account);
+        let driver = &mut self.session.driver;
+        if driver.tasks.perm.get(&account) == Some(&task_sync::Permission::Declined) {
+            driver.tasks.perm.insert(account, task_sync::Permission::Needed);
+        }
+        if driver.rules.perm.get(&account) == Some(&rule_sync::Permission::Declined) {
+            driver.rules.perm.insert(account, rule_sync::Permission::Needed);
+        }
+        if driver.auto_replies.perm.get(&account) == Some(&auto_replies::Permission::Declined) {
+            driver.auto_replies.perm.insert(account, auto_replies::Permission::Needed);
+        }
+        if self.category_sync.perm.get(&account) == Some(&task_sync::Permission::Declined) {
+            self.category_sync.perm.insert(account, task_sync::Permission::Needed);
+        }
+        for shared in self.shared_of(account) {
+            let perm = &mut self.session.driver.calendar.shared_perm;
+            if matches!(perm.get(&shared), Some(mailcraft_engine::sync_driver::SharedPermission::Declined)) {
+                perm.insert(shared, mailcraft_engine::sync_driver::SharedPermission::Needed);
+            }
+        }
+    }
+
+    /// The owner said no, and no again: kept with the account, so that the question isn't put at
+    /// the next start (#1129). Account Settings has the switch, File › Info Ask again asks.
+    pub(crate) fn decline_sync(&mut self, account: Id) -> Result<Value, String> {
+        let owner = self.session.mailbox.owner_of(account).map_or(account, |o| o.id);
+        self.execute("account.edit", json!({"id": owner, "askToKeepInStep": false}))?;
+        self.sync_not_now(owner);
+        Ok(json!({"declined": true, "account": owner}))
+    }
+
+    /// For a stand-in host (the screenshot example): the one question, put for the first Microsoft
+    /// account, or (`settings`) its Account Settings.
+    #[doc(hidden)]
+    pub fn stand_in_sync_question(&mut self, settings: bool) {
+        let owner = self.session.mailbox.accounts.iter().find(|a| a.kind == mailcraft_model::AccountKind::Microsoft && !a.is_shared()).map(|a| a.id);
+        if let Some(owner) = owner {
+            if settings {
+                let _ = self.run("account.add", json!({"id": owner}));
+            } else {
+                self.ask_sync_again(owner);
+            }
+        }
     }
 
     /// What waits for the owner is being asked.
@@ -244,6 +310,11 @@ impl MailApp {
     /// The question went away unanswered, or was put before: what waits takes it as a no.
     pub(crate) fn sync_not_now(&mut self, account: Id) {
         self.sync_declined.insert(account);
+        self.sync_parts_wait(account);
+    }
+
+    /// What waits for the question takes it as a no, without this run's answer being given.
+    fn sync_parts_wait(&mut self, account: Id) {
         self.tasks_sync_not_now(account);
         self.rules_sync_not_now(account);
         self.auto_replies_sync_not_now(account);
@@ -274,6 +345,10 @@ impl MailApp {
         self.sync_next = false;
         begun?;
         self.sync_declined.remove(&account);
+        // (Going ahead is a yes: the question is asked again when it is needed, #1129.)
+        if owner.skip_sync_question {
+            self.execute("account.edit", json!({"id": owner.id, "askToKeepInStep": true}))?;
+        }
         self.sync_mark_asking(account);
         self.session.sync_status =
             tl!("Allow MailCraft to keep this mailbox in step with Outlook on the page that opened in your browser…").to_string();

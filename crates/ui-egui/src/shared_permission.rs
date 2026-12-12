@@ -22,7 +22,7 @@ use crate::shared_calendars::Permission;
 
 impl MailApp {
     /// The shared mailboxes opened through `owner`.
-    fn shared_of(&self, owner: Id) -> Vec<Id> {
+    pub(crate) fn shared_of(&self, owner: Id) -> Vec<Id> {
         let mb = &self.session.mailbox;
         mb.accounts.iter().filter(|a| a.is_shared() && mb.owner_of(a.id).is_some_and(|o| o.id == owner)).map(|a| a.id).collect()
     }

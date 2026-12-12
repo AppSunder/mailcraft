@@ -367,6 +367,13 @@ pub(super) fn kept_folder_again(mb: &mut Mailbox, of: &Account) -> Result<Kept, 
     }
 }
 
+/// The folder [`kept_folder_again`] would use, when it is there already: none is made (#2208).
+pub(super) fn kept_folder_there(mb: &Mailbox, of: &Account) -> Option<Kept> {
+    let local = mb.accounts.iter().find(|a| a.kind == AccountKind::Local)?.id;
+    let base = kept_name(of);
+    mb.folders.iter().find(|f| f.account == local && f.parent.is_none() && same_name(&f.name, &base)).map(|f| Kept { account: local, folder: f.id })
+}
+
 /// Two folder names that are one to the mailbox: Unicode case aside, as `Mailbox::name_taken` has it.
 fn same_name(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b) || a.to_lowercase() == b.to_lowercase()

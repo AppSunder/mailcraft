@@ -2512,6 +2512,12 @@ msgstr "İleti okunduğunda bildirilmesini iste"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "İleti alıcının posta kutusuna ulaştığında bildirilmesini iste. JMAP hesabı henüz bunu istemiyor"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Görevlerin, kuralların ve ayarların Outlook ile eşit tutulmasını sor"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9711,6 +9717,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Gönderilenlerin bir kopyası saklanıyor"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Eşit tutma"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12923,6 +12935,12 @@ msgid "No window shows a message file"
 msgstr "İleti dosyası gösteren pencere yok"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Hayır, bir daha sorma"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -13029,6 +13047,12 @@ msgstr "Normal Önem"
 #, fuzzy
 msgid "Not Junk"
 msgstr "Gereksiz Değil"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Şimdi değil"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -25072,6 +25096,12 @@ msgid "When opened"
 msgstr "Açıldığında"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Bu hesabın oturum açma bilgisi izne sahip değilse MailCraft bunu ister. Sorulmaması için kapatın; Dosya › Bilgi › Yeniden sor yine de sorar."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26258,6 +26288,12 @@ msgstr "paylaşılan bir posta kutusu başka birini açamaz: kendisini açan hes
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "paylaşılan bir posta kutusunda Ertelenenler klasörü yoktur"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "paylaşılan bir posta kutusu, açıldığı hesap gibi Outlook ile eşit tutulur: bunun yerine o hesabın “Görevlerin, kuralların ve ayarların Outlook ile eşit tutulmasını sor” ayarını değiştirin"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31537,6 +31573,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} klasör"
 msgstr[1] "{n} klasör"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} klasör artık posta sunucusunda değil; yalnızca bu bilgisayarda olan postalarla birlikte bu bilgisayarda \"{kept}\" içinde tutuluyor: {names}"
+msgstr[1] "{n} klasör artık posta sunucusunda değil; yalnızca bu bilgisayarda olan postalarla birlikte bu bilgisayarda \"{kept}\" içinde tutuluyor: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "Posta sunucusunda artık olmadığı için {n} klasör kaldırıldı: {names}"
+msgstr[1] "Posta sunucusunda artık olmadıkları için {n} klasör kaldırıldı: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -32174,6 +32226,14 @@ msgid_plural "{n} rules deleted here are still on the server until MailCraft may
 msgstr[0] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Bilgi › Yeniden sor)."
 msgstr[1] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Bilgi › Yeniden sor)."
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "Taşıdığı klasör artık posta sunucusunda olmadığı için {n} kural kapatıldı: {names}"
+msgstr[1] "Taşıdıkları klasörler artık posta sunucusunda olmadığı için {n} kural kapatıldı: {names}"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -32685,6 +32745,13 @@ msgstr "−Satır"
 #~ msgstr "\"{name}\" takvimi bir takvim sunucusunda: bu sürüm onu okur ancak henüz değişiklik gönderemez."
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "paylaşılan bir posta kutusu, açıldığı hesap gibi eşit tutulur: o hesabın ayarını değiştirin"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Yazıldığı gibi, çalışan veya izleme yapan hiçbir öğe olmadan gönderilir. Resimler web adreslerinden alınır ve bunların yüklenip yüklenmeyeceğine alıcıların programları karar verir. Yazdığınız bir iletide bu imzanın daha sade bir kopyası görünür; imzayı orada düzenlerseniz bunun yerine o kopya gönderilir."
 

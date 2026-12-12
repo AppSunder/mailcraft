@@ -820,10 +820,13 @@ fn run_on(s: &mut Session, folder: Id, only: Option<Id>) -> usize {
         .count()
 }
 
+/// A message as it was and as it is with its header block in memory ([`bring_in_header`]).
+pub(super) type Brought = (Arc<Message>, Arc<Message>);
+
 /// Message `id` as it was and as it is with its header block brought in, put in its place in the
 /// mailbox for the rules to read; `None` when the block is in memory already, or can't be read
 /// (a rule that looks in it then can't tell of the message, `Condition::unread_in`).
-fn bring_in_header(s: &mut Session, id: Id) -> Option<(Arc<Message>, Arc<Message>)> {
+pub(super) fn bring_in_header(s: &mut Session, id: Id) -> Option<Brought> {
     let was = s.mailbox.messages.get(&id).filter(|m| !m.header_block.is_loaded())?.clone();
     let whole = s.with_header_block(was.clone());
     if !whole.header_block.is_loaded() {
@@ -835,7 +838,7 @@ fn bring_in_header(s: &mut Session, id: Id) -> Option<(Arc<Message>, Arc<Message
 
 /// The header block [`bring_in_header`] brought in, let go of again: message `id` as it was when
 /// the rules left it alone, and else with its block kept outside as before.
-fn let_go_of_header(s: &mut Session, id: Id, (was, whole): (Arc<Message>, Arc<Message>)) {
+pub(super) fn let_go_of_header(s: &mut Session, id: Id, (was, whole): Brought) {
     let Some(now) = s.mailbox.messages.get(&id) else { return };
     if Arc::ptr_eq(now, &whole) {
         s.mailbox.messages.insert(id, was);

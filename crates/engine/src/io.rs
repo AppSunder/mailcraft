@@ -286,6 +286,12 @@ pub trait ContentSource: Send + Sync {
     fn fetch_fresh(&self, mailbox: &std::path::Path, r: &ContentRef) -> Result<std::sync::Arc<Vec<u8>>, String> {
         self.fetch(mailbox, r)
     }
+
+    /// Whether `r`, which couldn't be fetched, is surely gone for good, and not only out of reach
+    /// now (a file in use, a drive that isn't there): `false` when that can't be told.
+    fn gone(&self, _mailbox: &std::path::Path, _r: &ContentRef) -> bool {
+        false
+    }
 }
 
 pub use mailcraft_model::ContentRef;

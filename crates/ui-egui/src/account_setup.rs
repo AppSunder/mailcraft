@@ -566,6 +566,8 @@ pub struct AccountSetup {
     /// For the settings of an account of its own: whether Delete on a whole conversation asks
     /// first, as it was and as the box has it now (#503).
     ask_conversation: Option<(bool, bool)>,
+    /// (was, now): the window asks to keep a Microsoft sign-in's account in step with Outlook (#1129).
+    ask_sync: Option<(bool, bool)>,
     /// For the settings of an IMAP account: the other addresses it sends from (#797).
     senders: Option<senders::Senders>,
     /// For the settings of an account: its colour as it was and as the swatch has it now (#893).
@@ -725,6 +727,7 @@ impl AccountSetup {
             keep_offline: None,
             desktop_mail_alerts: None,
             ask_conversation: None,
+            ask_sync: None,
             senders: None,
             color: None,
             signature_changes: Default::default(),
@@ -823,6 +826,11 @@ impl AccountSetup {
         // (A shared mailbox asks as its owner does.)
         if !a.is_shared() {
             w.ask_conversation = Some((!a.skip_conversation_question, !a.skip_conversation_question));
+        }
+        if !a.is_shared()
+            && (a.kind == AccountKind::Microsoft || a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft))
+        {
+            w.ask_sync = Some((!a.skip_sync_question, !a.skip_sync_question));
         }
         if a.kind.has_server() && !a.is_shared() {
             w.desktop_mail_alerts = Some((!a.mute_desktop_mail, !a.mute_desktop_mail));
@@ -1841,6 +1849,7 @@ impl AccountSetup {
             && self.signature_changes.iter().all(Option::is_none)
             && self.color.is_none_or(|(was, color)| was == color)
             && self.ask_conversation.is_none_or(|(was, ask)| was == ask)
+            && self.ask_sync.is_none_or(|(was, ask)| was == ask)
             && self.keep_offline.is_none_or(|(was, keep)| was == keep)
             && self.gmail.is_none_or(|g| !g.changed())
             && self.desktop_mail_alerts.is_none_or(|(was, on)| was == on)
@@ -1894,6 +1903,16 @@ impl AccountSetup {
                 return false;
             }
             self.ask_conversation = Some((ask, ask));
+        }
+        if let Some((_, ask)) = self.ask_sync.filter(|(was, ask)| was != ask) {
+            if let Err(e) = app.execute("account.edit", json!({"id": id, "askToKeepInStep": ask})) {
+                self.error = e;
+                return false;
+            }
+            if ask {
+                app.sync_question_back_on(id);
+            }
+            self.ask_sync = Some((ask, ask));
         }
         if let Some((command, params)) = self.senders.as_ref().and_then(|x| x.command(id)) {
             if let Err(e) = app.execute(command, params) {
@@ -2794,6 +2813,11 @@ impl AccountSetup {
                 caption(ui, tl!("Deleting"), &t);
                 ui.checkbox(ask, tl!("Ask before deleting a conversation"))
                     .on_hover_text(tl!("Delete on a conversation's row that takes more than one message asks first."));
+            }
+            if let Some((_, ask)) = self.ask_sync.as_mut() {
+                caption(ui, tl!("Keeping in step"), &t);
+                ui.checkbox(ask, tl!("Ask to keep tasks, rules and settings in step with Outlook"))
+                    .on_hover_text(tl!("When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."));
             }
             if let Some(senders) = self.senders.as_mut() {
                 senders.show(ui, &t, &signatures);

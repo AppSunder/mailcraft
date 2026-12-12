@@ -112,7 +112,7 @@ fn a_rule_waits_here_until_the_owner_allows_changing_the_rules_on_the_server() {
     let Some(crate::dialogs::Dialog::Confirm { command, params, ask }) = &app.dialog else { panic!("the owner is asked first") };
     assert_eq!((command.as_str(), params["account"].as_u64()), ("ui.allowSync", Some(owner)));
     assert!(ask.text.contains(OWNER) && ask.text.contains("stay on this computer"), "{}", ask.text);
-    assert!(ask.cancel.is_none());
+    assert_eq!(ask.cancel.as_deref(), Some("Not Now"));
     assert!(sign_ins.lock().unwrap().is_empty());
     // Not now: the server's rules are still read, as due, and nothing is sent.
     app.dialog = None;

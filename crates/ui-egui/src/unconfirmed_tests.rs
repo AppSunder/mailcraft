@@ -386,6 +386,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         dav: _,
         zimbra: _,
         skip_conversation_question: _,
+        skip_sync_question: _,
         color: _,
         hide_gmail_categories: _,
         alert_primary_only: _,

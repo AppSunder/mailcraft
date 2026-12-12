@@ -28,15 +28,21 @@ const MAX_TAGS: usize = 500_000;
 const MAX_ID_BYTES: usize = 998;
 
 /// The content ids the `<img>` elements of an HTML body ask for, each as written (without `cid:`
-/// and any angle brackets) and with `%xx` decoded, in lower case.
+/// and any angle brackets) and with `%xx` decoded, in lower case; and whether a cap was met, so
+/// that it may ask for others too.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ShownIds(HashSet<String>);
+pub struct ShownIds(HashSet<String>, bool);
 
 impl ShownIds {
     /// Whether `content_id` is one of them, without regard to letter case (as [`part_for`] finds
     /// the part a `cid:` address names).
     pub fn shows(&self, content_id: &str) -> bool {
         !content_id.is_empty() && self.0.contains(&content_id.to_ascii_lowercase())
+    }
+
+    /// Whether these are all of them: no cap cut the reading short.
+    pub fn is_whole(&self) -> bool {
+        !self.1
     }
 
     /// Whether any `<img>` asks for a part by `cid:`.
@@ -160,7 +166,9 @@ pub fn shown_ids(html: &str) -> ShownIds {
         }
         let (src, end) = first_src(rest.get(1usize.saturating_add(name_len)..).unwrap_or_default());
         at = start.saturating_add(1).saturating_add(name_len).saturating_add(end);
-        let Some(id) = src.and_then(content_id) else { continue };
+        // (Its character references decoded, as the pane reads it.)
+        let src = src.and_then(|src| std::str::from_utf8(src).ok()).map(mailcraft_html::unescape);
+        let Some(id) = src.and_then(|src| content_id(src.as_bytes())) else { continue };
         let decoded = percent_decode(&id);
         if decoded != id && out.len() < MAX_SHOWN_IDS {
             out.insert(decoded.to_ascii_lowercase());
@@ -169,7 +177,8 @@ pub fn shown_ids(html: &str) -> ShownIds {
             out.insert(id.to_ascii_lowercase());
         }
     }
-    ShownIds(out)
+    let capped = tags > MAX_TAGS || out.len() >= MAX_SHOWN_IDS;
+    ShownIds(out, capped)
 }
 
 /// The value of the first `src` attribute in the attributes `rest` of a tag, and how far the tag

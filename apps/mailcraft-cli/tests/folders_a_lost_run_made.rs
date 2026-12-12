@@ -92,7 +92,7 @@ fn run_in_pieces(s: &mut Session, account: Id) -> Vec<String> {
         said.extend(piece.errors.clone());
         apply_sync_part(s, &mut totals, piece).unwrap();
     }
-    assert!(s.mailbox.clone().repair().is_empty());
+    assert!(s.mailbox.clone().repair().is_empty(), "{:?}", s.mailbox.clone().repair());
     said
 }
 

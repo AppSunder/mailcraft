@@ -1,0 +1,1 @@
+| 2026-12-12 | #2616: rules that wait for their turn bring in the calendar parts, header lines and pictures they read when those are kept on disk, within the rules' work and the memory budget, and wait on when one can't be read now, instead of passing the message over for good |

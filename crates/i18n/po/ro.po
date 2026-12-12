@@ -2513,6 +2513,12 @@ msgstr "Cereți să fiți anunțat când mesajul este citit"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Cereți să fiți anunțat când mesajul ajunge în căsuța destinatarului. Un cont JMAP nu cere încă acest lucru"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Întreabă dacă sarcinile, regulile și setările se mențin sincronizate cu Outlook"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9726,6 +9732,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Se păstrează o copie a ce s-a trimis"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Sincronizare"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12941,6 +12953,12 @@ msgid "No window shows a message file"
 msgstr "Nicio fereastră nu afișează un fișier de mesaj"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Nu, nu mai întreba"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -13047,6 +13065,12 @@ msgstr "Importanță normală"
 #, fuzzy
 msgid "Not Junk"
 msgstr "Nu este nedorit"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Nu acum"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -25125,6 +25149,12 @@ msgid "When opened"
 msgstr "La deschidere"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Când autentificarea acestui cont nu are permisiunea, MailCraft o cere. Dezactivați pentru a nu mai fi întrebat; Fișier › Informații › Întrebați din nou tot întreabă."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26311,6 +26341,12 @@ msgstr "o cutie poștală partajată nu poate deschide alta: numiți contul prin
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "o cutie poștală partajată nu are folder Amânate"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "o căsuță partajată este sincronizată cu Outlook ca și contul prin care se deschide: schimbați în schimb setarea „Întreabă dacă sarcinile, regulile și setările se mențin sincronizate cu Outlook” a acelui cont"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31640,6 +31676,24 @@ msgstr[0] "{n} dosar"
 msgstr[1] "{n} dosare"
 msgstr[2] "{n} de dosare"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} dosar nu mai este pe serverul său de e-mail; este păstrat pe acest computer în \"{kept}\", cu mesajele pe care le are doar acest computer: {names}"
+msgstr[1] "{n} dosare nu mai sunt pe serverul lor de e-mail; sunt păstrate pe acest computer în \"{kept}\", cu mesajele pe care le are doar acest computer: {names}"
+msgstr[2] "{n} de dosare nu mai sunt pe serverul lor de e-mail; sunt păstrate pe acest computer în \"{kept}\", cu mesajele pe care le are doar acest computer: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} dosar a fost eliminat deoarece serverul de e-mail nu îl mai are: {names}"
+msgstr[1] "{n} dosare au fost eliminate deoarece serverul de e-mail nu le mai are: {names}"
+msgstr[2] "{n} de dosare au fost eliminate deoarece serverul de e-mail nu le mai are: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -32354,6 +32408,15 @@ msgstr[0] "{n} regulă ștearsă aici este încă pe server până când MailCra
 msgstr[1] "{n} reguli șterse aici sunt încă pe server până când MailCraft are voie să modifice regulile serverului (Fișier › Informații › Întrebați din nou)."
 msgstr[2] "{n} de reguli șterse aici sunt încă pe server până când MailCraft are voie să modifice regulile serverului (Fișier › Informații › Întrebați din nou)."
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} regulă a fost dezactivată deoarece dosarul în care mută nu mai este pe serverul de e-mail: {names}"
+msgstr[1] "{n} reguli au fost dezactivate deoarece dosarele în care mută nu mai sunt pe serverul de e-mail: {names}"
+msgstr[2] "{n} de reguli au fost dezactivate deoarece dosarele în care mută nu mai sunt pe serverul de e-mail: {names}"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -32887,6 +32950,13 @@ msgstr "−Linii"
 #~ msgstr "Calendarul \"{name}\" este pe un server de calendar: această versiune îl citește, dar nu îi poate trimite încă modificări."
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "o căsuță partajată este sincronizată ca și contul prin care se deschide: schimbați setarea acelui cont"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Trimisă așa cum este scrisă, fără nimic care rulează sau urmărește. Imaginile vin de la adresa lor web, iar programele destinatarilor decid dacă le încarcă. Un mesaj pe care îl scrieți arată o copie mai simplă a acestei semnături; dacă o editați acolo, se trimite acea copie."
 

@@ -2513,6 +2513,12 @@ msgstr "Požádat o oznámení, až bude zpráva přečtena"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Požádat o oznámení, až zpráva dorazí do schránky příjemce. Účet JMAP o to zatím nežádá"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Zeptat se, zda udržovat úkoly, pravidla a nastavení v souladu s Outlookem"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9728,6 +9734,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Uchovávám kopii odeslaného"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Udržování v souladu"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12943,6 +12955,12 @@ msgid "No window shows a message file"
 msgstr "Žádné okno nezobrazuje soubor zprávy"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Ne, už se neptat"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -13049,6 +13067,12 @@ msgstr "Normální důležitost"
 #, fuzzy
 msgid "Not Junk"
 msgstr "Není nevyžádaná"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Teď ne"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -25129,6 +25153,12 @@ msgid "When opened"
 msgstr "Při otevření"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Když přihlášení tohoto účtu nemá oprávnění, MailCraft o něj požádá. Vypněte, aby se už nezeptal; Soubor › Informace › Zeptat se znovu se zeptá i tak."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26315,6 +26345,12 @@ msgstr "sdílená poštovní schránka nemůže otevřít jinou: uveďte účet,
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "sdílená poštovní schránka nemá složku Odložené"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "sdílená schránka se udržuje v souladu s Outlookem stejně jako účet, přes který se otevírá: změňte místo toho nastavení „Zeptat se, zda udržovat úkoly, pravidla a nastavení v souladu s Outlookem“ toho účtu"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31646,6 +31682,24 @@ msgstr[0] "{n} složka"
 msgstr[1] "{n} složky"
 msgstr[2] "{n} složek"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} složka už na poštovním serveru není; zůstává v tomto počítači v \"{kept}\" s poštou, kterou má jen tento počítač: {names}"
+msgstr[1] "{n} složky už na poštovním serveru nejsou; zůstávají v tomto počítači v \"{kept}\" s poštou, kterou má jen tento počítač: {names}"
+msgstr[2] "{n} složek už na poštovním serveru není; zůstávají v tomto počítači v \"{kept}\" s poštou, kterou má jen tento počítač: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} složka byla odebrána, protože ji poštovní server už nemá: {names}"
+msgstr[1] "{n} složky byly odebrány, protože je poštovní server už nemá: {names}"
+msgstr[2] "{n} složek bylo odebráno, protože je poštovní server už nemá: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -32360,6 +32414,15 @@ msgstr[0] "{n} pravidlo odstraněné zde je stále na serveru, dokud MailCraft n
 msgstr[1] "{n} pravidla odstraněná zde jsou stále na serveru, dokud MailCraft nesmí měnit pravidla na serveru (Soubor › Informace › Zeptat se znovu)."
 msgstr[2] "{n} pravidel odstraněných zde je stále na serveru, dokud MailCraft nesmí měnit pravidla na serveru (Soubor › Informace › Zeptat se znovu)."
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} pravidlo bylo vypnuto, protože složka, do které třídí, už na poštovním serveru není: {names}"
+msgstr[1] "{n} pravidla byla vypnuta, protože složky, do kterých třídí, už na poštovním serveru nejsou: {names}"
+msgstr[2] "{n} pravidel bylo vypnuto, protože složky, do kterých třídí, už na poštovním serveru nejsou: {names}"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -32893,6 +32956,13 @@ msgstr "−Řádky"
 #~ msgstr "Kalendář \"{name}\" je na kalendářovém serveru: tato verze ho čte, ale zatím do něj nemůže odesílat změny."
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "sdílená schránka se udržuje v souladu stejně jako účet, přes který se otevírá: změňte nastavení toho účtu"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Odesílá se tak, jak je napsán, bez čehokoli, co se spouští nebo sleduje. Obrázky se načítají ze své webové adresy a programy příjemců rozhodnou, zda je načtou. Zpráva, kterou píšete, ukazuje zjednodušenou kopii tohoto podpisu; pokud ji tam upravíte, odešle se místo něj tato kopie."
 

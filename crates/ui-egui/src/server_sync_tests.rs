@@ -325,3 +325,77 @@ fn the_line_is_partly_on_when_the_parts_differ() {
     app.category_sync.perm.insert(owner, Permission::Given);
     assert_eq!(line(&app).0, "Sync with Outlook: on");
 }
+
+#[test]
+fn a_no_is_kept_with_the_account_and_a_new_start_does_not_ask() {
+    let (mut app, owner, sign_ins, _) = window();
+    both_need_it(&mut app, owner);
+    // The question has Not Now and No, Don't Ask Again.
+    let Some(Dialog::Confirm { command, params, ask }) = app.dialog.take() else { panic!("no question") };
+    assert_eq!(ask.cancel.as_deref(), Some("Not Now"));
+    assert_eq!(ask.more.len(), 1);
+    let with = crate::dialogs::answered(&params, &ask.more[0].1, None);
+    app.dialog = None;
+    app.run(&command, with).unwrap();
+    assert!(app.session.mailbox.account(owner).is_some_and(|a| a.skip_sync_question));
+    assert!(sign_ins.lock().unwrap().is_empty());
+    // The no survives a save and a load, and a fresh window doesn't ask.
+    let saved = serde_json::to_string(&app.session.mailbox).unwrap();
+    let (mut again, owner2, _, _) = window();
+    again.session.mailbox = serde_json::from_str(&saved).unwrap();
+    assert!(again.session.mailbox.account(owner2).is_some_and(|a| a.skip_sync_question));
+    assert!(!again.ask_sync(owner2));
+    assert!(again.dialog.is_none());
+    // Ask again still asks; going ahead turns the question back on.
+    assert!(again.ask_sync_again(owner2));
+    again.dialog = None;
+    again.run("ui.allowSync", json!({"account": owner2, "confirmed": true})).unwrap();
+    assert!(again.session.mailbox.account(owner2).is_some_and(|a| !a.skip_sync_question));
+}
+
+#[test]
+fn not_now_and_a_closed_question_are_not_kept() {
+    let (mut app, owner, _, _) = window();
+    both_need_it(&mut app, owner);
+    app.dialog = None;
+    app.tasks_tick_at(4.0);
+    assert!(app.session.mailbox.account(owner).is_some_and(|a| !a.skip_sync_question));
+}
+
+#[test]
+fn turning_the_question_back_on_lifts_this_runs_no_and_keeps_what_is_allowed() {
+    let (mut app, owner, _, _) = window();
+    both_need_it(&mut app, owner);
+    app.dialog = None;
+    app.tasks_tick_at(4.0);
+    app.categories_tick_at(4.0);
+    assert!(app.sync_declined.contains(&owner));
+    assert_eq!(app.session.driver.tasks.perm.get(&owner), Some(&Permission::Declined));
+    // Rules were allowed already: that stays.
+    app.session.driver.rules.perm.insert(owner, crate::rule_sync::Permission::Given);
+    app.sync_question_back_on(owner);
+    assert!(!app.sync_declined.contains(&owner));
+    assert_eq!(app.session.driver.tasks.perm.get(&owner), Some(&Permission::Needed));
+    assert_eq!(app.category_sync.perm.get(&owner), Some(&Permission::Needed));
+    assert_eq!(app.session.driver.rules.perm.get(&owner), Some(&crate::rule_sync::Permission::Given));
+    // The next look asks.
+    app.tasks_tick_at(60_000.0);
+    assert!(app.dialog.is_some());
+}
+
+/// A meeting answer the owner sent from a shared mailbox asks even after a kept no; a not now in
+/// this run still holds it back (#1129 review).
+#[test]
+fn an_owners_own_send_asks_past_a_kept_no_but_not_past_this_runs_not_now() {
+    let (mut app, owner, _, _) = window();
+    app.session.mailbox.account_mut(owner).unwrap().skip_sync_question = true;
+    // A background ask held back by the kept no isn't this run's answer.
+    assert!(!app.ask_sync(owner));
+    assert!(!app.sync_declined.contains(&owner));
+    assert!(app.ask_sync_for_action(owner));
+    assert!(app.dialog.is_some());
+    app.dialog = None;
+    app.sync_declined.insert(owner);
+    assert!(!app.ask_sync_for_action(owner));
+    assert!(app.dialog.is_none());
+}

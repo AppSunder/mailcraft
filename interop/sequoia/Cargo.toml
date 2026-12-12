@@ -1,0 +1,19 @@
+# Sequoia's half of the interoperability check of `mailcraft-keylock` (#2336), with
+# `crates/keylock/examples/interop.rs` the other: Sequoia, another RFC 9980 implementation, reads a
+# `p1` key, a message and a public-key Key Lock that keylock made, and writes a message to the key.
+# CI only (`.github/workflows/keylock-interop.yml`), never a dependency of anything shipped: a
+# workspace of its own, as `fuzz/` is. Written from Sequoia's documentation and the lock layout
+# `crates/keylock/src/public_lock.rs` documents, not from keylock's code.
+[package]
+name = "keylock-interop-sequoia"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+# Sequoia's pure-Rust backend, which does ML-KEM and SLH-DSA through RustCrypto.
+sequoia-openpgp = { version = "2.4", default-features = false, features = ["crypto-rust", "allow-experimental-crypto", "allow-variable-time-crypto"] }
+anyhow = "1"
+
+[workspace]

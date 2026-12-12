@@ -22,3 +22,5 @@ assets/dictionaries/** text eol=lf
 # Messages that are test vectors are kept byte for byte: a Digital signature covers their CRLF line ends.
 crates/smime/testdata/** binary
 fuzz/seeds/smime/** binary
+# The ACVP vectors are checked against a SHA-384, so every checkout keeps their bytes.
+crates/keylock/testdata/acvp/*.json binary

@@ -137,7 +137,7 @@ fn without_leave_to_change_it_the_list_is_read_only_and_the_owner_is_asked_once(
     let Some(crate::dialogs::Dialog::Confirm { command, params, ask }) = &app.dialog else { panic!("the owner is asked") };
     assert_eq!((command.as_str(), params["account"].as_u64()), ("ui.allowSync", Some(owner)));
     assert!(ask.text.contains(OWNER) && ask.text.contains("categories"), "{}", ask.text);
-    assert!(ask.cancel.is_none(), "one button");
+    assert_eq!((ask.cancel.as_deref(), ask.more.len()), (Some("Not Now"), 1), "Not Now and No");
     let (line, allow) = app.categories_read_only_line(owner).unwrap();
     assert!(line.contains("Asking for your permission") && !allow, "{line}");
     assert!(sign_ins.lock().unwrap().is_empty(), "no page before Continue");

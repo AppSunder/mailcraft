@@ -2510,6 +2510,12 @@ msgstr "Pedir para ser avisado quando a mensagem for lida"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Pedir para ser avisado quando a mensagem chegar à caixa de correio do destinatário. Uma conta JMAP ainda não pede"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Perguntar se tarefas, regras e definições são mantidas em sincronia com o Outlook"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9707,6 +9713,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Guardando uma cópia do que foi enviado"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Sincronização"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12919,6 +12931,12 @@ msgid "No window shows a message file"
 msgstr "Nenhuma janela mostra um ficheiro de mensagem"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Não, não perguntar novamente"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -13025,6 +13043,12 @@ msgstr "Importância Normal"
 #, fuzzy
 msgid "Not Junk"
 msgstr "Não é lixo eletrônico"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Agora não"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -25068,6 +25092,12 @@ msgid "When opened"
 msgstr "Ao abrir"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Quando o início de sessão desta conta não tem a permissão, o MailCraft pede-a. Desative para deixar de ser questionado; Ficheiro › Informações › Perguntar de novo pergunta na mesma."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26254,6 +26284,12 @@ msgstr "uma caixa partilhada não pode abrir outra: nomeie a conta pela qual é 
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "uma caixa partilhada não tem pasta Adiados"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "uma caixa partilhada é mantida em sincronia com o Outlook como a conta através da qual é aberta: altere, em vez disso, a definição “Perguntar se tarefas, regras e definições são mantidas em sincronia com o Outlook” dessa conta"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31533,6 +31569,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} pasta"
 msgstr[1] "{n} pastas"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} pasta já não está no servidor de correio; é mantida neste computador em \"{kept}\", com o correio que só este computador tem: {names}"
+msgstr[1] "{n} pastas já não estão no servidor de correio; são mantidas neste computador em \"{kept}\", com o correio que só este computador tem: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} pasta foi removida porque o servidor de correio já não a tem: {names}"
+msgstr[1] "{n} pastas foram removidas porque o servidor de correio já não as tem: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -32171,6 +32223,14 @@ msgid_plural "{n} rules deleted here are still on the server until MailCraft may
 msgstr[0] "{n} regra eliminada aqui ainda está no servidor até o MailCraft poder alterar as regras do servidor (Ficheiro › Informações › Pedir de novo)."
 msgstr[1] "{n} regras eliminadas aqui ainda estão no servidor até o MailCraft poder alterar as regras do servidor (Ficheiro › Informações › Pedir de novo)."
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} regra foi desativada porque a pasta para onde move já não está no servidor de correio: {names}"
+msgstr[1] "{n} regras foram desativadas porque as pastas para onde movem já não estão no servidor de correio: {names}"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -32682,6 +32742,13 @@ msgstr "−Linhas"
 #~ msgstr "O calendário \"{name}\" está num servidor de calendário: esta versão o lê, mas ainda não pode enviar alterações para ele."
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "uma caixa partilhada é mantida em sincronia como a conta através da qual é aberta: altere a definição dessa conta"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Enviado como escrito, sem nada que execute ou rastreie. Imagens vêm do endereço web, e os programas dos destinatários decidem se carregam. Uma mensagem que escreve mostra uma cópia mais simples desta assinatura; se editá-la lá, essa cópia é enviada."
 

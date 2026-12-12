@@ -1053,3 +1053,43 @@ fn opening_its_own_row_in_a_window_keeps_the_conversation_out_of_the_selection()
     run(&mut s, "mail.delete", json!({}));
     assert_eq!(folder_of(&s, older), folder(&s, FolderKind::Inbox));
 }
+
+#[test]
+fn a_no_to_keeping_in_step_with_outlook_is_kept_with_the_account_settings() {
+    let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
+    let owner = s.mailbox.accounts[0].id;
+    let listed = |s: &mut Session| run(s, "account.list", json!({}))["accounts"][0]["askToKeepInStep"].as_bool();
+    assert_eq!(listed(&mut s), Some(true));
+    run(&mut s, "account.edit", json!({"id": owner, "askToKeepInStep": false}));
+    assert_eq!(listed(&mut s), Some(false));
+    let saved = serde_json::to_value(&s.mailbox.accounts[0]).unwrap();
+    assert_eq!(saved["skipSyncQuestion"], json!(true));
+    run(&mut s, "account.edit", json!({"id": owner, "askToKeepInStep": true}));
+    assert!(serde_json::to_value(&s.mailbox.accounts[0]).unwrap().get("skipSyncQuestion").is_none());
+    // A file from before there was one asks; junk in its place asks too.
+    let old: Account = serde_json::from_value(json!({"id": 9, "email": "old@example.org"})).unwrap();
+    assert!(!old.skip_sync_question);
+    let junk: Account = serde_json::from_value(json!({"id": 9, "email": "old@example.org", "skipSyncQuestion": "x"})).unwrap();
+    assert!(!junk.skip_sync_question);
+    assert!(s.run("account.edit", &json!({"id": owner, "askToKeepInStep": "no"})).is_err());
+}
+
+#[test]
+fn a_shared_mailbox_lists_its_owners_answer_to_keeping_in_step() {
+    let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
+    let owner = s.mailbox.accounts[0].id;
+    s.mailbox.accounts[0].kind = AccountKind::Microsoft;
+    s.mailbox.accounts.push(Account {
+        id: 900,
+        email: "team@example.org".into(),
+        kind: AccountKind::Microsoft,
+        shared_of: Some(owner),
+        ..Default::default()
+    });
+    run(&mut s, "account.edit", json!({"id": owner, "askToKeepInStep": false}));
+    let list = run(&mut s, "account.list", json!({}));
+    let of = |id: u64| list["accounts"].as_array().unwrap().iter().find(|a| a["id"] == id).map(|a| a["askToKeepInStep"].clone());
+    assert_eq!(of(owner), Some(json!(false)));
+    assert_eq!(of(900), Some(json!(false)));
+    assert!(s.run("account.edit", &json!({"id": 900, "askToKeepInStep": true})).is_err());
+}

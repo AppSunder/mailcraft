@@ -1,0 +1,1 @@
+- A mail rule that waits its turn while much mail arrives no longer misses a message whose content went back to disk meanwhile, or that was still waiting when MailCraft was closed: rules for meeting invitations, words in the header, automatic replies and attachments now file it as they would have when it arrived ([#2616](https://github.com/GITHUB_REPOSITORY/issues/2616)).

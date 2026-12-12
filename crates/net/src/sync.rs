@@ -940,6 +940,22 @@ fn planned<'a>(mailboxes: &'a [Mailbox], tied: &[(&str, FolderKind)], microsoft:
     plan
 }
 
+/// The server's namespaces for the engine to tell whose a folder that went was (#2208): none
+/// when it named no personal one (no NAMESPACE), when some of its answer was left out, or when
+/// one has a prefix that isn't plain ASCII (modified UTF-7 would spell it otherwise than the
+/// folder names it is matched against).
+fn namespaces_said(namespaces: &mailcraft_proto::imap::Namespaces) -> Option<mailcraft_model::sync::ServerNamespaces> {
+    let all = || namespaces.personal.iter().chain(&namespaces.other_users).chain(&namespaces.shared);
+    if namespaces.incomplete || namespaces.personal.is_empty() || !all().all(|ns| ns.prefix.is_ascii() && !ns.prefix.contains('&')) {
+        return None;
+    }
+    let said = |ns: &mailcraft_proto::imap::Namespace| mailcraft_model::sync::NamespacePrefix { prefix: ns.prefix.clone(), delimiter: ns.delimiter };
+    Some(mailcraft_model::sync::ServerNamespaces {
+        personal: namespaces.personal.iter().map(said).collect(),
+        others: namespaces.other_users.iter().chain(&namespaces.shared).map(said).collect(),
+    })
+}
+
 /// The folders of mail a run will read, each with its leaf name and the path of its parent
 /// when the server gives a hierarchy delimiter. The parent may be missing from the list.
 ///
@@ -980,7 +996,8 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
         let (path, leaf) = mailbox.delimiter.and_then(|d| mailbox.name.rsplit_once(d)).unwrap_or(("", name));
         let above = path.trim();
         // A special-use mailbox can be shown as Custom when another mailbox already has its job.
-        let keep_hierarchy = others.has(mailbox) || (gmail && *kind == FolderKind::Custom && kinds::kind_from_flags(mailbox).is_none());
+        let theirs = others.has(mailbox);
+        let keep_hierarchy = theirs || (gmail && *kind == FolderKind::Custom && kinds::kind_from_flags(mailbox).is_none());
         // The folder it lies in, when that is one of those read too (the Inbox under any
         // spelling: the first so spelt comes no later than one named exactly as `above`).
         let at = if above.is_empty() {
@@ -1019,7 +1036,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<
             };
         }
         let name = part_shown(leaf, name);
-        out.push(mailcraft_model::sync::ListedFolder { remote, kind: *kind, parent, name: name.to_string(), holds_only: false });
+        out.push(mailcraft_model::sync::ListedFolder { remote, kind: *kind, parent, name: name.to_string(), holds_only: false, theirs });
     }
     out
 }
@@ -1075,6 +1092,7 @@ fn hold(
             parent: std::mem::replace(&mut parent, path.to_string()),
             name: part_shown(leaf, path).to_string(),
             holds_only: true,
+            theirs: true,
         });
     }
     true
@@ -1141,7 +1159,10 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     };
     // Which of them are others' (RFC 2342): another user's Inbox is not this account's.
     let (others, personal) = match imap.namespaces() {
-        Ok(namespaces) => (Others::of(&namespaces), namespaces.personal.into_iter().next()),
+        Ok(namespaces) => {
+            run.out.namespaces = namespaces_said(&namespaces);
+            (Others::of(&namespaces), namespaces.personal.into_iter().next())
+        }
         // As a server without NAMESPACE: every folder listed is taken for the account's own.
         Err(ProtoError::Rejected(_)) => {
             log::debug!("NAMESPACE refused: without the server's namespaces, every folder listed is taken as the account's own, as before");
@@ -1184,7 +1205,15 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     };
     // The whole tree first: the folders are there to see before their mail is.
     run.out.listed = listed(&plan, &others, host.gmail);
-    run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS;
+    // Whose a folder is, for settling one that goes (#2208), only as the server's namespaces show
+    // it: in doubt (no NAMESPACE, an answer read in part, others' taking in every name), not the
+    // account's own.
+    let namespaces = run.out.namespaces.as_ref();
+    for f in &mut run.out.listed {
+        f.theirs |= !namespaces.is_some_and(|ns| ns.own(&f.remote));
+    }
+    // (Not when the list itself was cut at its caps, #2208: what it left out may be there.)
+    run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS && dropped == 0;
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };
@@ -1272,6 +1301,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
             return None;
         }
     }
+    run.out.read_through = !run.cancelled();
     Some(imap)
 }
 
@@ -2667,6 +2697,10 @@ mod many_folders_tests;
 #[cfg(test)]
 #[path = "sync_skip_tests.rs"]
 mod skip_tests;
+
+#[cfg(test)]
+#[path = "sync_listed_all_tests.rs"]
+mod listed_all_tests;
 
 #[cfg(test)]
 #[path = "sync_status_batch_tests.rs"]

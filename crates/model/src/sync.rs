@@ -812,6 +812,10 @@ pub struct ListedFolder {
     /// have a mailbox of its own. It takes no mail and no new folder ([`crate::Folder::holds_only`]).
     #[serde(skip_serializing_if = "is_false")]
     pub holds_only: bool,
+    /// It is another user's, or one shared with everyone (RFC 2342: a mailbox in the server's
+    /// other users' or shared namespaces), or a level that only holds other folders (#2208).
+    #[serde(skip_serializing_if = "is_false")]
+    pub theirs: bool,
 }
 
 /// A flag change the server took on ([`RemoteOp::Flags`]): the flags that were set or cleared.
@@ -915,6 +919,14 @@ pub struct SyncResult {
     /// ([`crate::Folder::unlisted`], #653).
     #[serde(skip_serializing_if = "is_false")]
     pub listed_all: bool,
+    /// The server's namespaces (RFC 2342), with the listing, when its NAMESPACE answer named
+    /// them all in plain ASCII (#2208): whose a folder the listing leaves out is.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient")]
+    pub namespaces: Option<ServerNamespaces>,
+    /// The run went through every folder it lists, reading each or finding it unchanged (#2208):
+    /// not one that only told the server what changed here, nor one called off.
+    #[serde(skip_serializing_if = "is_false")]
+    pub read_through: bool,
     /// Ids of Outbox messages that were sent.
     pub sent: Vec<Id>,
     /// Those of `sent` that have a copy in the server's mailbox for sent mail, or will have: put
@@ -1111,6 +1123,8 @@ impl SyncResult {
             folders: _,
             listed: _,
             listed_all: _,
+            namespaces: _,
+            read_through: _,
             sent: _,
             filed: _,
             unfiled: _,
@@ -1156,8 +1170,9 @@ impl SyncResult {
         (self.partial, self.progress, self.step, self.stopped) = (later.partial, later.progress, later.step, later.stopped);
         self.timings.absorb(&later.timings);
         if !later.listed.is_empty() {
-            (self.listed, self.listed_all) = (later.listed, later.listed_all);
+            (self.listed, self.listed_all, self.namespaces) = (later.listed, later.listed_all, later.namespaces);
         }
+        self.read_through |= later.read_through;
         self.sent.extend(later.sent);
         // A copy that didn't get there after all is one that was never said to.
         self.filed.retain(|id| !later.unfiled.contains(id));
@@ -1281,6 +1296,60 @@ pub fn summary_line_in(lang: mailcraft_i18n::Lang, error: Option<&str>, new: usi
 
 /// Most changes to folders one Graph run is asked to make; more go over several runs.
 pub const MAX_FOLDER_CHANGES: usize = 500;
+/// Where a server keeps the account's own mailboxes and others' (RFC 2342).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerNamespaces {
+    /// The account's own.
+    #[serde(default, deserialize_with = "lenient_list")]
+    pub personal: Vec<NamespacePrefix>,
+    /// Other users' and the shared ones.
+    #[serde(default, deserialize_with = "lenient_list")]
+    pub others: Vec<NamespacePrefix>,
+}
+
+/// A namespace's prefix as the server spells it, and its hierarchy delimiter.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamespacePrefix {
+    pub prefix: String,
+    #[serde(default)]
+    pub delimiter: Option<char>,
+}
+
+/// Most namespaces [`ServerNamespaces::own`] looks at; past that it knows nothing (an answer
+/// given to `sync.apply` from outside may have any number).
+const MAX_NAMESPACES: usize = 64;
+
+impl ServerNamespaces {
+    /// Whether the mailbox `name` is the account's own: in a personal namespace and in none of
+    /// others'. A name in both, or an answer past [`MAX_NAMESPACES`], isn't.
+    pub fn own(&self, name: &str) -> bool {
+        if self.personal.len().saturating_add(self.others.len()) > MAX_NAMESPACES {
+            return false;
+        }
+        let personal = self.personal.iter().any(|ns| ns.prefix.is_empty() || in_namespace(name, &ns.prefix, ns.delimiter));
+        // An empty prefix of others' takes in every name; one that begins the name takes it in,
+        // whatever delimiter it is said to have (`shared/` with `.`).
+        personal && !self.others.iter().any(|ns| name.starts_with(&ns.prefix) || in_namespace(name, &ns.prefix, ns.delimiter))
+    }
+}
+
+/// Whether the mailbox named `raw` is in the namespace of `prefix`, or is its top. RFC 2342
+/// doesn't make a prefix end with its delimiter, so a name is in it only at a part's edge:
+/// under `shared` (or `shared/`) with `/` are `shared` and `shared/bob/x`, never `shared-notes`
+/// or `shared2/x`. A namespace with no delimiter (NIL) is flat: it has no parts to tell an edge
+/// by, only the prefix, so every name that begins with the prefix is in it.
+pub fn in_namespace(raw: &str, prefix: &str, delimiter: Option<char>) -> bool {
+    let Some(d) = delimiter else {
+        return raw.starts_with(prefix);
+    };
+    match prefix.strip_suffix(d) {
+        // `shared/`: everything under it, and `shared` itself.
+        Some(top) => raw.starts_with(prefix) || (!top.is_empty() && raw == top),
+        // `shared`: itself, and everything under `shared/`.
+        None => raw == prefix || raw.strip_prefix(prefix).is_some_and(|rest| rest.starts_with(d)),
+    }
+}
+
 /// Most folders a listing holds; a mailbox with more is listed in part (and nothing is removed
 /// for being missing from it).
 pub const MAX_LISTED_FOLDERS: usize = 10_000;

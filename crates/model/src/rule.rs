@@ -17,7 +17,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::time::{Date, DateTime, Timestamp, Zone};
-use crate::{Address, FlagStatus, Id, Importance, Message, ModelError, Sensitivity, contains_ci};
+use crate::{Address, Attachment, FlagStatus, Id, Importance, Message, ModelError, Sensitivity, contains_ci};
 
 /// Most words one condition looks for, any of which is enough.
 pub const MAX_WORDS_EACH: usize = 20;
@@ -149,6 +149,102 @@ pub struct RuleWork {
     pub left: u64,
     /// Nothing has been read yet this period: the next body is read whatever it costs.
     pub fresh: bool,
+}
+
+/// The most bytes of a message's files that are brought in for the rules that wait for it
+/// ([`RuleParts::files`]): as many as a message from a server is in all. Only a file made by hand
+/// names more, and those can't be read.
+pub const MAX_RULE_FILES: u64 = 160 << 20;
+
+/// What the rules that wait for a message ([`RulesWaiting`]) read of it that is kept outside
+/// memory, to be brought in first: without it they would decide otherwise than as it arrived.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RuleParts {
+    /// They look for words in its body, what its sender hid included.
+    pub words: bool,
+    /// They read its header block ([`Message::header_block`]), and it isn't in memory.
+    pub header: bool,
+    /// The files [`RuleParts::wants`] picks, in bytes.
+    pub files: u64,
+    /// All there is to bring in, in bytes: the body, those files, the header block.
+    pub bytes: u64,
+    /// Whether there is anything to bring in, be it empty.
+    pub any: bool,
+    calendars: bool,
+    pictures: bool,
+    /// The parts its HTML asks for, once read: no other picture is wanted. `None`: any may be.
+    shown: Option<crate::shown::ShownIds>,
+}
+
+impl RuleParts {
+    /// What `rules` read of `m`, whose HTML asks for the parts `shown` (`None`: not looked at).
+    /// Its body is brought in whatever they read.
+    pub(crate) fn of(m: &Message, rules: &[&Rule], shown: Option<crate::shown::ShownIds>) -> RuleParts {
+        let mut parts = RuleParts { shown, ..Default::default() };
+        for c in rules.iter().flat_map(|r| r.conditions.iter().chain(&r.exceptions)) {
+            // (Every kind is named, so that a new one says here what it reads.)
+            match c {
+                // What the pane shows turns on which parts are pictures ([`Message::shown_text`]).
+                Condition::BodyContains(_) | Condition::SubjectOrBodyContains(_) => {
+                    parts.words = true;
+                    parts.pictures |= m.body.html.is_some() || m.kept.as_deref().is_some_and(|k| k.html.is_some());
+                }
+                Condition::HeaderContains(_) => parts.header = true,
+                // (In the block only as an older build kept it, [`Condition::unread_in`].)
+                Condition::AutomaticReply => parts.header |= !m.has_header("Auto-Submitted"),
+                Condition::MeetingRequest => parts.calendars = true,
+                // A picture the body shows is no attachment, and is one by its bytes: read unless
+                // another file is listed whatever they are ([`Message::listed_attachments`]).
+                Condition::HasAttachment => parts.pictures |= m.attachments.iter().all(|a| a.inline && parts.may_show(a)),
+                Condition::FromContains(_)
+                | Condition::ToContains(_)
+                | Condition::SubjectContains(_)
+                | Condition::Importance(_)
+                | Condition::From(_)
+                | Condition::SentTo(_)
+                | Condition::SentOnlyToMe
+                | Condition::ToMe
+                | Condition::CcMe
+                | Condition::ToOrCcMe
+                | Condition::NotToMe
+                | Condition::Sensitivity(_)
+                | Condition::SizeBetween { .. }
+                | Condition::Category(_)
+                | Condition::Flagged
+                | Condition::ReceivedBetween { .. } => {}
+            }
+        }
+        parts.header &= !m.header_block.is_loaded();
+        parts.files = m.attachments.iter().filter(|a| parts.wants(a)).fold(0, |n, a| n.saturating_add(a.size() as u64));
+        let header = if parts.header { m.header_block.size() } else { 0 };
+        parts.bytes = m.kept_body_bytes().unwrap_or(0).saturating_add(parts.files).saturating_add(header);
+        parts.any = m.body_is_kept() || parts.header || m.attachments.iter().any(|a| parts.wants(a));
+        parts
+    }
+
+    /// Whether `a` is a file to bring in.
+    pub fn wants(&self, a: &Attachment) -> bool {
+        !a.is_loaded() && ((self.calendars && a.is_calendar()) || self.as_picture(a))
+    }
+
+    /// Whether the rules can do without `a`, one it [wants](RuleParts::wants), should it be gone
+    /// for good: those that read a calendar part then can't tell ([`Condition::unread_in`]). What
+    /// a missing picture would change they can't know.
+    pub fn can_miss(&self, a: &Attachment) -> bool {
+        !self.as_picture(a)
+    }
+
+    /// Whether `a` is read for being a picture or not. (One the body drew as it came is marked
+    /// inline, whatever it was called; any other is a picture only by what it was called,
+    /// `crate::shown::is_picture_part`.)
+    fn as_picture(&self, a: &Attachment) -> bool {
+        self.pictures && self.may_show(a) && (a.inline || crate::shown::declares_picture(a))
+    }
+
+    /// Whether the body may show `a` in place, if it is a picture.
+    fn may_show(&self, a: &Attachment) -> bool {
+        !a.content_id.is_empty() && self.shown.as_ref().is_none_or(|ids| ids.shows(&a.content_id))
+    }
 }
 
 /// The clock a rule runs by: when "today" is for a flag it sets, and the hour its due day ends.
@@ -807,6 +903,35 @@ impl Rule {
             && self.conditions.iter().all(|c| open(c) || c.holds_in(m, how))
             && !self.exceptions.iter().any(spares)
             && (self.conditions.iter().any(open) || self.exceptions.iter().any(|c| c.untold_in(m, how)))
+    }
+
+    /// Whether it applies to `m`, when that turns neither on what may be kept outside memory nor
+    /// on what a rule before it changes; `None` when it may ([`RuleParts`]). (The days of
+    /// [`Condition::ReceivedBetween`] are by a clock not asked for here.)
+    pub(crate) fn settled_in(&self, m: &Message, how: &Matching<'_>) -> Option<bool> {
+        let told = |c: &Condition| {
+            let fixed = matches!(
+                c,
+                Condition::FromContains(_)
+                    | Condition::ToContains(_)
+                    | Condition::SubjectContains(_)
+                    | Condition::From(_)
+                    | Condition::SentTo(_)
+                    | Condition::SentOnlyToMe
+                    | Condition::ToMe
+                    | Condition::CcMe
+                    | Condition::ToOrCcMe
+                    | Condition::NotToMe
+                    | Condition::Sensitivity(_)
+                    | Condition::SizeBetween { .. }
+            );
+            (fixed && !c.untold_in(m, how)).then(|| c.matches_in(m, how))
+        };
+        if self.conditions.iter().any(|c| told(c) == Some(false)) || self.exceptions.iter().any(|c| told(c) == Some(true)) {
+            return Some(false);
+        }
+        let holds = self.known() && !self.conditions.is_empty() && self.conditions.iter().all(|c| told(c) == Some(true));
+        (holds && self.exceptions.iter().all(|c| told(c) == Some(false))).then_some(true)
     }
 
     /// Whether it is on and its conditions hold, exceptions aside.

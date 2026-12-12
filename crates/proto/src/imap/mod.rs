@@ -172,6 +172,9 @@ pub struct Namespaces {
     pub personal: Vec<Namespace>,
     pub other_users: Vec<Namespace>,
     pub shared: Vec<Namespace>,
+    /// Some of the answer was left out: past [`MAX_NAMESPACES`], a namespace that couldn't be
+    /// read, or a group written otherwise than `NIL` or a list (#2208).
+    pub incomplete: bool,
 }
 
 /// Most namespaces of each kind kept from one NAMESPACE answer.
@@ -409,17 +412,28 @@ fn mailbox_from(values: Vec<Value>) -> Option<Mailbox> {
 
 /// From `NAMESPACE personal other shared` (RFC 2342), each `NIL` or `((prefix delimiter
 /// [extensions]) ...)`: every namespace of each kind, up to [`MAX_NAMESPACES`]. A group the
-/// server writes otherwise is taken as empty.
+/// server writes otherwise is taken as empty. Anything left out makes it
+/// [`Namespaces::incomplete`].
 fn namespaces_from(values: Vec<Value>) -> Option<Namespaces> {
     let mut values = values.into_iter();
     if !values.next()?.atom()?.eq_ignore_ascii_case("NAMESPACE") {
         return None;
     }
+    let mut incomplete = false;
     let mut group = || match values.next() {
-        Some(Value::List(descs)) => descs.into_iter().take(MAX_NAMESPACES).filter_map(namespace_of).collect(),
-        _ => Vec::new(),
+        Some(Value::List(descs)) => {
+            let read: Vec<Namespace> = descs.iter().take(MAX_NAMESPACES).cloned().filter_map(namespace_of).collect();
+            incomplete |= read.len() < descs.len();
+            read
+        }
+        Some(Value::Atom(nil)) if nil.eq_ignore_ascii_case("NIL") => Vec::new(),
+        _ => {
+            incomplete = true;
+            Vec::new()
+        }
     };
-    Some(Namespaces { personal: group(), other_users: group(), shared: group() })
+    let (personal, other_users, shared) = (group(), group(), group());
+    Some(Namespaces { personal, other_users, shared, incomplete })
 }
 
 /// One `(prefix delimiter ...)` of a NAMESPACE answer.

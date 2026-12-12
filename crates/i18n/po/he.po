@@ -2509,6 +2509,12 @@ msgstr "בקשת אישור קריאה"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "בקשה לקבל הודעה כשההודעה מגיעה לתיבת הדואר של הנמען. חשבון JMAP עדיין לא מבקש זאת"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "לשאול אם לסנכרן משימות, כללים והגדרות עם Outlook"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9708,6 +9714,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "שומר עותק של מה שנשלח"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "שמירה על סנכרון"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12920,6 +12932,12 @@ msgid "No window shows a message file"
 msgstr "אין חלון שמציג קובץ הודעה"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "לא, אל תשאל שוב"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -13026,6 +13044,12 @@ msgstr "חשיבות רגילה"
 #, fuzzy
 msgid "Not Junk"
 msgstr "לא דואר זבל"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "לא עכשיו"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -25071,6 +25095,12 @@ msgid "When opened"
 msgstr "בעת הפתיחה"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "כשלכניסה של חשבון זה אין את ההרשאה, MailCraft מבקש אותה. כבו כדי להפסיק לשאול; קובץ › מידע › שאל שוב עדיין שואל."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26257,6 +26287,12 @@ msgstr "תיבת דואר משותפת אינה יכולה לפתוח תיבה �
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "לתיבת דואר משותפת אין תיקיית הודעות שנדחו"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "תיבת דואר משותפת מסונכרנת עם Outlook כמו החשבון שדרכו היא נפתחת: שנו במקום זאת את ההגדרה ״לשאול אם לסנכרן משימות, כללים והגדרות עם Outlook״ של אותו חשבון"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31536,6 +31572,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} תיקייה"
 msgstr[1] "{n} תיקיות"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "תיקייה {n} כבר לא נמצאת בשרת הדואר שלה; היא נשמרת במחשב זה ב-\"{kept}\", עם הדואר שיש רק במחשב זה: {names}"
+msgstr[1] "{n} תיקיות כבר לא נמצאות בשרת הדואר שלהן; הן נשמרות במחשב זה ב-\"{kept}\", עם הדואר שיש רק במחשב זה: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "תיקייה {n} הוסרה כי שרת הדואר שלה כבר לא מחזיק בה: {names}"
+msgstr[1] "{n} תיקיות הוסרו כי שרת הדואר שלהן כבר לא מחזיק בהן: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -32174,6 +32226,14 @@ msgid_plural "{n} rules deleted here are still on the server until MailCraft may
 msgstr[0] "{n} כלל שנמחק כאן עדיין קיים בשרת עד ש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב)."
 msgstr[1] "{n} כללים שנמחקו כאן עדיין קיימים בשרת עד ש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב)."
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "כלל {n} כובה כי התיקייה שאליה הוא מתייק כבר לא נמצאת בשרת הדואר: {names}"
+msgstr[1] "{n} כללים כובו כי התיקיות שאליהן הם מתייקים כבר לא נמצאות בשרת הדואר: {names}"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -32685,6 +32745,13 @@ msgstr "−שורות"
 #~ msgstr "לוח השנה \"{name}\" נמצא בשרת לוח שנה: גרסה זו קוראת אותו אך עדיין אינה יכולה לשלוח אליו שינויים."
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "תיבת דואר משותפת מסונכרנת כמו החשבון שדרכו היא נפתחת: שנו את ההגדרה של אותו חשבון"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "החתימה נשלחת כפי שנכתבה, ללא רכיבים פעילים או מעקב. התמונות מגיעות מכתובות האינטרנט שלהן, ותוכנת הדוא״ל של הנמען קובעת אם לטעון אותן. בזמן כתיבת הודעה מוצג עותק פשוט יותר של החתימה; אם תערכו אותו בהודעה, העותק הערוך הוא שיישלח."
 

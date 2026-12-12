@@ -15,6 +15,7 @@
 # <path> <reads>  # why
 
 # Storage: the body kept outside memory, brought in, let go of, hashed, written whole.
+crates/engine/src/cmd/gone_folders.rs 2  # whether a gone folder's message and its copy are the same: the text part byte for byte or by its kept SHA-256, an unfetched copy's kept preview
 crates/engine/src/session.rs 20  # kept body in and out (text_hash, Part::Text), body sizes; a draft's or signature's rich body lent; a draft's rich body lent to the editor
 crates/engine/src/store.rs 13  # mailbox file: what is kept on disk, placeholders, text_hash
 crates/engine/src/store_stream.rs 3  # long texts kept on disk

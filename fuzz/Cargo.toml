@@ -1,5 +1,5 @@
 # Fuzz targets for the code that reads what arrives from outside: messages, mbox files, HTML,
-# iCalendar, vCard, .pst files, Offline Address Books, TNEF streams (winmail.dat), OpenPGP signatures and keys, S/MIME Digital signatures, mailbox files, character sets, IMAP/SMTP servers, JMAP servers, gpg-agent, language catalogues and SVG pictures. Not part of the
+# iCalendar, vCard, .pst files, Offline Address Books, TNEF streams (winmail.dat), OpenPGP signatures and keys, post-quantum mailbox keys and Key Locks, S/MIME Digital signatures, mailbox files, character sets, IMAP/SMTP servers, JMAP servers, gpg-agent, language catalogues and SVG pictures. Not part of the
 # main workspace (it needs nightly): `cargo +nightly fuzz run <target>` from the repository root;
 # `cargo fuzz list` names them.
 [package]
@@ -32,6 +32,9 @@ mailcraft-model = { path = "../crates/model" }
 # The autoconfig document (`autoconfig`): the one reader of its own in the crate with the sockets.
 mailcraft-net = { path = "../crates/net" }
 mailcraft-openpgp = { path = "../crates/openpgp" }
+# Post-quantum mailbox keys (`keylock`), and the random numbers its key check takes (rPGP's generation).
+mailcraft-keylock = { path = "../crates/keylock" }
+rand_core = "0.6"
 mailcraft-proto = { path = "../crates/proto" }
 mailcraft-pst = { path = "../crates/pst" }
 mailcraft-oab = { path = "../crates/oab" }
@@ -297,6 +300,13 @@ bench = false
 [[bin]]
 name = "header_block"
 path = "fuzz_targets/header_block.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "keylock"
+path = "fuzz_targets/keylock.rs"
 test = false
 doc = false
 bench = false
