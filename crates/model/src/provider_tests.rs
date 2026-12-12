@@ -99,7 +99,7 @@ fn infomaniak_s_dav_server_is_found_from_its_mail_server_only() {
 }
 
 /// The hosts a preset names are exactly its two addresses' hosts: not a numbered one, not a
-/// look-alike (#1832: only these have a bare 401 answered).
+/// look-alike.
 #[test]
 fn a_preset_names_its_own_hosts_exactly() {
     let infomaniak = dav_by_imap_host("mail.infomaniak.com").unwrap();

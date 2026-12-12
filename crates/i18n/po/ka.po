@@ -12506,6 +12506,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "ამ მისამართისთვის კალენდრების ან კონტაქტების სერვერი ვერ მოიძებნა. აკრიფეთ სერვერის მისამართი."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "ანგარიშისთვის {account} შენახულ მისამართზე კალენდრები ვერ მოიძებნა. რა უნდა გააკეთოთ, წერია აქ: ფაილი › ინფორმაცია."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "ამ მისამართზე კალენდრები ვერ მოიძებნა: შესაძლოა, ეს კალენდრების საქაღალდე არ არის. სწორ მისამართს „ძებნა“ მოძებნის „შეცვლა…“-ში. თუ ვერაფერი მოიძებნა, წაშალეთ მისამართი და კვლავ სცადეთ „ძებნა“."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"

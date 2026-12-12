@@ -12557,6 +12557,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Za ta naslov ni bilo najdenega strežnika za koledarje ali stike. Vnesite naslov strežnika."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "Na naslovu, shranjenem za račun {account}, ni bilo najdenih koledarjev. Kaj storiti, piše v Datoteka › Informacije."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "Na tem naslovu ni bilo najdenih koledarjev: morda to ni mapa koledarjev. Najdi v Spremeni… poišče pravi naslov. Če ne najde ničesar, počistite naslov in znova poskusite Najdi."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"

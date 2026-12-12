@@ -12482,6 +12482,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "このアドレスの予定表または連絡先のサーバーが見つかりませんでした。サーバーのアドレスを入力してください。"
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "{account} に保存されているアドレスに予定表は見つかりませんでした。対処方法は ファイル › 情報 に表示されます。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "このアドレスに予定表は見つかりませんでした。予定表のフォルダーではない可能性があります。「変更…」の「検索」で正しいアドレスを探せます。見つからない場合は、アドレスを消去してもう一度「検索」をお試しください。"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"

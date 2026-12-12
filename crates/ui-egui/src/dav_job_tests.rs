@@ -492,3 +492,72 @@ fn a_server_that_took_its_password_keeps_it_when_another_refuses() {
     assert_eq!(a.dav_password(id, HOME).as_deref(), Some("calendars"), "taken, and still held");
     assert_eq!(a.dav_password(id, OTHER), None, "refused: not held");
 }
+
+/// #2689: an address with no calendars is said once, in the status bar too, and is asked again at
+/// growing intervals; another address set by a command is read at once, and a good run ends it.
+#[test]
+fn an_address_without_calendars_is_said_once_and_backs_off_until_it_is_changed_or_works() {
+    use mailcraft_model::DavProblem as P;
+    let (mut a, id) = app(false);
+    a.passwords.insert(id, "mail".into());
+    let run = |a: &mut MailApp, problem: P| {
+        a.status_msg = None;
+        let jobs = failing_job(a, problem);
+        a.dav.next = 0.0;
+        a.dav_tick();
+        a.dav_tick();
+        (jobs.lock().unwrap().len(), say(a))
+    };
+    let (jobs, said) = run(&mut a, P::NotCalendarServer);
+    assert_eq!(jobs, 1);
+    assert!(said.contains("No calendars were found") && !said.contains("dav.example.org"), "{said:?}");
+    assert_eq!(run(&mut a, P::NotCalendarServer), (0, String::new()), "in its back-off");
+    let first = a.dav.trouble[&id];
+    a.dav.trouble.insert(id, (first.0, 0.0));
+    assert_eq!(run(&mut a, P::NotCalendarServer), (1, String::new()), "said once");
+    let second = a.dav.trouble[&id];
+    assert!(second.0 == 2 && second.1 > first.1 + 30_000.0, "a longer wait: {first:?} {second:?}");
+    // Put right by the command, not the window: no wait, and nothing is said of the old address.
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/calendars/ada/")]})).unwrap();
+    let (jobs, said) = run(&mut a, P::None);
+    assert_eq!((jobs, said.as_str()), (1, ""));
+    assert!(!a.dav.trouble.contains_key(&id) && a.dav_trouble(id).is_none());
+}
+
+/// The back-off goes with the settings it was for; that a password was refused stays said, and
+/// the password unsent, when the same settings come back.
+#[test]
+fn a_refused_password_stays_refused_when_the_same_server_is_set_again() {
+    let (mut a, id) = app(false);
+    a.passwords.insert(id, "mail".into());
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::WrongPassword);
+    a.dav_tick();
+    a.dav_tick();
+    a.execute("account.davOff", json!({"id": id})).unwrap();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    a.dav.next = 0.0;
+    a.dav_tick();
+    a.dav_tick();
+    assert_eq!(jobs.lock().unwrap().len(), 1);
+    assert_eq!(a.dav_trouble(id), Some(mailcraft_model::DavProblem::WrongPassword));
+}
+
+/// A change of whose password it is, by command alone, ends the wait too: it is no other server, but
+/// the mail password may now go where one of the servers' own was missing.
+#[test]
+fn the_wait_for_a_password_ends_when_the_servers_take_the_mail_password() {
+    let (mut a, id) = app(true);
+    a.passwords.insert(id, "mail".into());
+    let _ = failing_job(&mut a, mailcraft_model::DavProblem::NeedsPassword);
+    a.dav_tick();
+    a.dav_tick();
+    assert!(a.dav.trouble.contains_key(&id));
+    a.execute("account.davSet", json!({"id": id, "separatePassword": false})).unwrap();
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::None);
+    a.dav.next = 0.0;
+    a.dav_tick();
+    a.dav_tick();
+    let given = jobs.lock().unwrap().iter().map(|passwords| passwords.get(HOME).cloned()).collect::<Vec<_>>();
+    assert_eq!(given, [Some("mail".to_string())]);
+    assert!(a.dav_trouble(id).is_none());
+}

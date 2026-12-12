@@ -138,6 +138,27 @@ fn the_status_says_nothing_before_a_read_and_names_the_trouble_after_one() {
     assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), Some("The server wouldn't sign in."));
 }
 
+/// An address with no calendars at it is said to be the trouble, and Find is named; once another is
+/// saved, its first read doesn't wait for the old one's back-off (#2689).
+#[test]
+fn an_address_without_calendars_is_named_as_the_trouble_and_a_save_reads_at_once() {
+    let (mut a, id) = app();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{CAL}/")]})).unwrap();
+    a.dav.shown.insert(id, DavProblem::NotCalendarServer);
+    a.dav.trouble.insert(id, (3, f64::MAX));
+    let said = status(&a, a.session.mailbox.account(id).unwrap()).unwrap();
+    assert!(said.contains("may not be the calendars' folder") && said.contains("Find"), "{said}");
+    for other in [DavProblem::ServerErrors, DavProblem::Unreachable, DavProblem::Busy, DavProblem::WrongPassword, DavProblem::Certificate] {
+        a.dav.shown.insert(id, other);
+        let said = status(&a, a.session.mailbox.account(id).unwrap()).unwrap();
+        assert!(!said.contains("address"), "{other:?}: {said}");
+    }
+    let mut d = DavSettings::open(&a, id).unwrap();
+    d.calendars = format!("{CAL}/calendars/ada/");
+    assert!(d.save(&mut a));
+    assert!(!a.dav.trouble.contains_key(&id));
+}
+
 /// What the stand-in search was given, and its way to talk back to the window.
 #[derive(Default)]
 struct Searches {
