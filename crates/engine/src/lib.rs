@@ -33,6 +33,7 @@ pub mod columns;
 pub mod composing;
 mod conversations;
 pub mod counts;
+pub(crate) mod dav_cards;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dav_raw;
 pub mod decrypt;

@@ -77,14 +77,15 @@ fn needs_changeable_contact(s: &Session) -> Option<&'static str> {
 }
 
 /// Whether the account's contacts are read from its server: a Microsoft account's, and a JMAP
-/// account's once its server has listed an address book (one that keeps none has nowhere to put
-/// a contact).
+/// account's or one's on a contacts server (CardDAV) once that server has listed an address book
+/// (one that keeps none has nowhere to put a contact).
 pub fn keeps_contacts(mailbox: &Mailbox, account: Id) -> bool {
     mailbox.account(account).is_some_and(|a| kept(mailbox, a))
 }
 
 fn kept(mailbox: &Mailbox, a: &mailcraft_model::Account) -> bool {
-    a.keeps_contacts() || (a.kind == mailcraft_model::AccountKind::Jmap && mailbox.contact_folders.iter().any(|f| f.account == a.id))
+    a.keeps_contacts()
+        || ((a.kind == mailcraft_model::AccountKind::Jmap || a.contacts_in_dav()) && mailbox.contact_folders.iter().any(|f| f.account == a.id))
 }
 
 /// The Exchange server accounts whose organisation's address list can be searched (#1262).

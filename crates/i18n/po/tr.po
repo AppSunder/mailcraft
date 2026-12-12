@@ -10575,6 +10575,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "MailCraft, {account} hesabının takvim sunucusundan alabildiği kadarını tutuyor: bazı takvimler veya etkinlikler dışarıda bırakıldı."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft, {account} hesabının kişi sunucusundan alabildiği kadarını tutuyor: bazı kişiler dışarıda bırakıldı."
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12591,6 +12597,18 @@ msgstr "Henüz tamamlanmış görev yok."
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "Bu hesaptan henüz kişi yok"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "{account} için kayıtlı adreste kişi bulunamadı. Ne yapılacağı Dosya › Bilgi içinde yazıyor."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "Kişiler adresinde kişi bulunamadı: adres defterlerinin klasörü olmayabilir. Değiştir… içinde kontrol edin."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -20737,6 +20755,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "\"{name}\" kişiler klasörü yalnızca okunabilir: bu kişi burada değiştirilemez veya silinemez."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "{account} hesabının kişi sunucusu hatalarla yanıt verdi, bu yüzden bazı kişiler güncel olmayabilir. MailCraft daha sonra yeniden deneyecek."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "{account} hesabının kişi sunucusunda güvenilir olmayan bir sertifika var, bu yüzden sunucuya hiçbir şey gönderilmedi."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "{account} hesabının kişi sunucusunda oturum açılamadı. MailCraft daha sonra veya parola değiştiğinde yeniden deneyecek."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -27312,6 +27348,12 @@ msgid "no account has a calendar server"
 msgstr "hiçbir hesabın takvim sunucusu yok"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "hiçbir hesabın kişi sunucusu yok"
+
+#. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "no account has a folder of that kind"
@@ -29852,6 +29894,12 @@ msgstr "bu hesabın kendi takvim ve kişiler sunucusu yok: Microsoft hesabı tak
 #, fuzzy
 msgid "this account has no calendar server"
 msgstr "bu hesabın takvim sunucusu yok"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "bu hesabın kişi sunucusu yok"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

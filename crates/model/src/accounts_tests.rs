@@ -619,7 +619,7 @@ fn a_calendar_is_kept_whichever_server_keeps_it() {
 
 /// A JMAP account's contacts are kept in step with its server once the server has listed an
 /// address book of it; before that it has nowhere to put a contact. An address book of an account
-/// of another kind isn't enough, and a contacts server (CardDAV) isn't read yet.
+/// of another kind isn't enough, unless it has a contacts server (CardDAV), which is the same.
 #[test]
 fn a_jmap_accounts_contacts_are_kept_once_it_has_an_address_book() {
     let mut mb = Mailbox::default();
@@ -630,7 +630,12 @@ fn a_jmap_accounts_contacts_are_kept_once_it_has_an_address_book() {
     assert!(mb.account_row(jmap).unwrap().can_sync_contacts());
     assert!(mb.add_contact_folder(crate::contact_sync::ContactFolder { account: other, remote: "book-2".into(), ..Default::default() }).is_some());
     assert!(!mb.account_row(other).unwrap().can_sync_contacts());
-    assert!(alone_with(AccountKind::Imap, |a| a.dav = contacts_server()).is_empty());
+    mb.account_mut(other).unwrap().dav = contacts_server();
+    assert!(mb.account_row(other).unwrap().can_sync_contacts());
+    // (An account whose own server keeps its contacts has them there alone.)
+    mb.account_mut(jmap).unwrap().dav = contacts_server();
+    assert!(!mb.account(jmap).unwrap().contacts_in_dav());
+    assert!(alone_with(AccountKind::Imap, |a| a.dav = contacts_server()).is_empty(), "no address book yet");
 }
 
 /// An account linked through GNOME Online Accounts doesn't sign in with Microsoft here, whatever

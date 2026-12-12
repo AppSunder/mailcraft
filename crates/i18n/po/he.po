@@ -10572,6 +10572,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "MailCraft שומר משרת לוח השנה של {account} ככל שניתן: חלק מלוחות השנה או האירועים הושמטו."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft שומר משרת אנשי הקשר של {account} ככל שניתן: חלק מאנשי הקשר הושמטו."
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12588,6 +12594,18 @@ msgstr "עדיין אין משימות שהושלמו."
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "עדיין אין אנשי קשר מחשבון זה"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "לא נמצאו אנשי קשר בכתובת השמורה עבור {account}. ההסבר מה לעשות נמצא בקובץ › מידע."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "לא נמצאו אנשי קשר בכתובת אנשי הקשר: ייתכן שזו אינה התיקייה של פנקסי הכתובות. בדוק אותה בשינוי…."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -20734,6 +20752,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "תיקיית אנשי הקשר \"{name}\" ניתנת לקריאה בלבד: לא ניתן לשנות או למחוק מכאן איש קשר זה."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "שרת אנשי הקשר של {account} החזיר שגיאות, ולכן ייתכן שחלק מאנשי הקשר אינם מעודכנים. MailCraft ינסה שוב מאוחר יותר."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "לשרת אנשי הקשר של {account} יש תעודה שאינה מהימנה, ולכן דבר לא נשלח אליו."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "ההתחברות אל שרת אנשי הקשר של {account} נכשלה. MailCraft ינסה שוב מאוחר יותר, או כאשר הסיסמה תשתנה."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -27311,6 +27347,12 @@ msgid "no account has a calendar server"
 msgstr "לאף חשבון אין שרת לוח שנה"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "לאף חשבון אין שרת אנשי קשר"
+
+#. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "no account has a folder of that kind"
@@ -29851,6 +29893,12 @@ msgstr "לחשבון זה אין שרת לוח שנה ואנשי קשר משלו
 #, fuzzy
 msgid "this account has no calendar server"
 msgstr "לחשבון זה אין שרת לוח שנה"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "לחשבון זה אין שרת אנשי קשר"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

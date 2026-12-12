@@ -434,6 +434,7 @@ impl DavSettings {
         // ones is not theirs.)
         app.dav.shown.remove(&self.account);
         app.dav.trouble.remove(&self.account);
+        app.dav.contacts.afresh(self.account);
         app.dav.next = 0.0;
         true
     }
@@ -447,7 +448,18 @@ fn hint(ui: &mut Ui, t: &Tokens, text: &str) {
 /// What the account's last read of its calendar servers came to, in words; `None` before any did.
 pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
     let server = a.dav.as_ref()?;
-    let said = match app.dav_trouble(a.id) {
+    // (The calendars' trouble first: the contacts' may be the same one.)
+    let trouble = app.dav_trouble(a.id).or_else(|| {
+        app.dav.contacts.shown.get(&a.id).copied().filter(|p| {
+            // (What is said of an address without calendars is of the calendars' folder.)
+            *p != DavProblem::NotCalendarServer
+        })
+    });
+    let contacts_missing = app.dav.contacts.shown.get(&a.id) == Some(&DavProblem::NotCalendarServer);
+    let said = match trouble {
+        None if contacts_missing => {
+            tl!("No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change….")
+        }
         // (File › Info's own line asks for a password nothing here has.)
         Some(DavProblem::NeedsPassword) if !app.dav_origins_wanting_password(a.id).is_empty() => return None,
         Some(DavProblem::NeedsPassword | DavProblem::WrongPassword | DavProblem::UnsupportedSignIn) => tl!("The server wouldn't sign in."),

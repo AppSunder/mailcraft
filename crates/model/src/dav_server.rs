@@ -40,7 +40,8 @@ pub struct DavCollectionState {
     /// The owner may not change what is in it (`current-user-privilege-set`, or not known yet).
     pub read_only: bool,
     /// The kinds of component it holds (`VEVENT`, `VTODO`), as `supported-calendar-component-set`
-    /// said; empty when it didn't say.
+    /// said; empty when it didn't say. Of an address book: the vCard versions it takes
+    /// (`supported-address-data`).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub components: Vec<String>,
     /// Where the collection's changes go on from (RFC 6578), opaque; empty before the first read.
@@ -355,6 +356,16 @@ impl crate::Account {
         !self.is_shared()
             && !self.is_archive()
             && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Jmap | crate::AccountKind::Exchange)
+    }
+
+    /// Whether the account's contacts are kept on a contacts server (CardDAV) its settings name.
+    /// Not those of an account whose own server keeps them (Exchange server, JMAP): each contacts
+    /// folder belongs to one server, and what waits to be sent for the account goes to that one.
+    pub fn contacts_in_dav(&self) -> bool {
+        self.may_have_dav()
+            && self.kind == crate::AccountKind::Imap
+            && !self.keeps_contacts()
+            && self.dav.as_ref().is_some_and(|d| !d.contact_homes.is_empty())
     }
 
     /// Whether the account's mail secret never goes to a calendar or contacts server, whatever a

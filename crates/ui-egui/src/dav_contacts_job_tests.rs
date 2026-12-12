@@ -1,0 +1,126 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The contacts' turn of the calendars and contacts server job (#209 D8): one job at a time, by
+//! turns, and one server's trouble holding up only its own.
+
+use std::sync::{Arc, Mutex};
+
+use mailcraft_engine::Session;
+use mailcraft_model::{DavCalendar, DavChange, DavDownload, DavListing, DavProblem, DavRead, DavReadState, Id};
+use serde_json::json;
+
+use crate::{DavDone, DavJob, MailApp, Services};
+
+const NOW: i64 = 1_791_993_600;
+const CALENDARS: &str = "https://cal.example.org";
+const CONTACTS: &str = "https://cards.example.org";
+
+/// The jobs a host was given: whether each was the contacts'.
+type Jobs = Arc<Mutex<Vec<bool>>>;
+
+fn app(contacts: &str, problem: DavProblem) -> (MailApp, Id, Jobs) {
+    let session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+    let mut a = MailApp::new(session, Services::default());
+    a.autosave = false;
+    a.session.dav_enabled = true;
+    let id = a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{CALENDARS}/ada/")], "contactHomes": [format!("{contacts}/ada/")]}))
+        .unwrap();
+    a.passwords.insert(id, "mail".into());
+    let jobs: Jobs = Arc::default();
+    let seen = jobs.clone();
+    a.services.dav = Some(Box::new(move |job: DavJob| {
+        seen.lock().unwrap().push(job.ask.contacts);
+        let (send, receive) = std::sync::mpsc::channel();
+        let mut download = DavDownload {
+            account: job.ask.account,
+            email: job.ask.email.clone(),
+            server: job.ask.server.clone(),
+            generation: job.ask.generation,
+            contacts: job.ask.contacts,
+            ..Default::default()
+        };
+        if job.ask.contacts {
+            download.problem = problem;
+            if problem == DavProblem::None {
+                let book = format!("{}people/", job.ask.homes[0]);
+                let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Grace Example\r\nEND:VCARD\r\n";
+                download.listing = Some(DavListing {
+                    calendars: vec![DavCalendar { href: book.clone(), name: "People".into(), ..Default::default() }],
+                    complete: true,
+                    capped: false,
+                });
+                download.collections = vec![DavRead {
+                    href: book.clone(),
+                    state: DavReadState::Read,
+                    complete: true,
+                    changes: vec![DavChange { href: format!("{book}g.vcf"), etag: "\"1\"".into(), raw: Some(card.into()), gone: false }],
+                    members: Some(vec![format!("{book}g.vcf")]),
+                    ..Default::default()
+                }];
+            }
+        }
+        send.send(DavDone { download }).unwrap();
+        receive
+    }));
+    (a, id, jobs)
+}
+
+/// The next job's start, and its answer.
+fn turn(a: &mut MailApp) {
+    a.dav.next = 0.0;
+    a.dav_tick();
+    a.dav_tick();
+}
+
+#[test]
+fn contacts_and_calendars_take_turns_and_contacts_are_read_every_quarter_of_an_hour() {
+    let (mut a, id, jobs) = app(CONTACTS, DavProblem::None);
+    for _ in 0..4 {
+        turn(&mut a);
+    }
+    assert_eq!(*jobs.lock().unwrap(), [true, false, false, false]);
+    assert!(a.session.mailbox.contacts.values().any(|c| c.name() == "Grace Example" && c.origin.account == id));
+}
+
+#[test]
+fn a_contacts_server_in_trouble_holds_up_its_own_reads_alone_and_is_said_once() {
+    let (mut a, id, jobs) = app(CONTACTS, DavProblem::Unreachable);
+    for _ in 0..3 {
+        turn(&mut a);
+        a.session.dav_contacts = Default::default();
+    }
+    assert_eq!(*jobs.lock().unwrap(), [true, false, false]);
+    assert!(a.dav.trouble.is_empty() && a.dav.contacts.trouble.contains_key(&id));
+    assert_eq!(a.dav_trouble(id), None);
+    let account = a.session.mailbox.account(id).unwrap().clone();
+    assert_eq!(crate::dav_settings::status(&a, &account).as_deref(), Some("The server couldn't be reached. MailCraft tries again later."));
+    // New settings are tried at once.
+    a.execute("account.davSet", json!({"id": id, "username": "ada"})).unwrap();
+    turn(&mut a);
+    assert_eq!(jobs.lock().unwrap().last(), Some(&true));
+}
+
+#[test]
+fn a_refused_password_isnt_sent_again_to_the_same_server_by_either_turn() {
+    let (mut a, _, jobs) = app(CALENDARS, DavProblem::WrongPassword);
+    for _ in 0..3 {
+        turn(&mut a);
+        a.session.dav_contacts = Default::default();
+    }
+    assert_eq!(*jobs.lock().unwrap(), [true], "one server for both");
+    let (mut a, _, jobs) = app(CONTACTS, DavProblem::WrongPassword);
+    for _ in 0..3 {
+        turn(&mut a);
+        a.session.dav_contacts = Default::default();
+    }
+    assert_eq!(*jobs.lock().unwrap(), [true, false, false], "the calendars' own server took no refusal");
+}
+
+#[test]
+fn a_contacts_job_that_ended_without_an_answer_is_the_contacts_trouble() {
+    let (mut a, id, _) = app(CONTACTS, DavProblem::None);
+    a.services.dav = Some(Box::new(|_| std::sync::mpsc::channel().1));
+    turn(&mut a);
+    assert!(a.dav.trouble.is_empty() && a.dav.contacts.trouble.contains_key(&id));
+}

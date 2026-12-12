@@ -86,11 +86,11 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("sync.davRequest", "Send/Receive Calendars and Contacts Server", "Send / Receive", request)
             .pure()
-            .params(r#"{"account"?: number, "skip"?: [number] (accounts to pass over), "relist"?: bool (look for calendars that came or went now)} — answers what a host should read from an account's calendar server: its homes, the calendars known with their sync token, change tag and what is here (by address and ETag), and the settings the read is made under (`server`, handed back in the download). Answers {"ask": DavAsk} or {"ask": null} when no account has one."#)
+            .params(r#"{"account"?: number, "skip"?: [number] (accounts to pass over), "relist"?: bool (look for calendars that came or went now), "contacts"?: bool (the account's contacts server, its address books, in place of its calendars: one read in the last quarter of an hour is passed over unless `account` names it)} — answers what a host should read from an account's calendar server: its homes, the calendars known with their sync token, change tag and what is here (by address and ETag), and the settings the read is made under (`server`, handed back in the download). Answers {"ask": DavAsk} or {"ask": null} when no account has one."#)
             .when(available),
         CommandSpec::new("sync.applyDav", "Apply Calendars and Contacts Server", "Send / Receive", apply)
             .pure()
-            .params(r#"{"result": DavDownload} — takes in what a host read from a calendar server: the calendars its homes list, and each collection's changed or gone resources. Refused, and nothing taken in, when the download was read under settings that have changed since. Answers {"added", "updated", "removed", "calendars", "skipped", "problem", "wait"}."#)
+            .params(r#"{"result": DavDownload} — takes in what a host read from a calendar server: the calendars its homes list, and each collection's changed or gone resources. Refused, and nothing taken in, when the download was read under settings that have changed since. Answers {"added", "updated", "removed", "calendars", "skipped", "problem", "wait", "messages": [string]}."#)
             .when(super::dav_account::switched_on),
         CommandSpec::new("sync.davChanges", "Calendar and Contacts Changes to Send", "Send / Receive", changes)
             .pure()
@@ -166,7 +166,8 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         c.rights = Rights::default();
     }
     s.mailbox.calendars.retain(|c| !followed_set.contains(&c.id) || stays.contains(&c.id));
-    if !followed.is_empty() {
+    let books = super::dav_contacts::forget_books(s, account, &hrefs);
+    if !followed.is_empty() || books {
         s.dirty = true;
         s.mailbox_changed();
     }
@@ -182,6 +183,7 @@ pub(super) fn forget_server(s: &mut Session, account: Id) {
     s.dav_listed.remove(&account);
     s.dav_asked.remove(&account);
     s.dav_seen.remove(&account);
+    s.dav_contacts.forget(account);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(file) = s.path.clone() {
         crate::dav_raw::drop_all(&file, account);
@@ -196,6 +198,9 @@ fn resource_of(key: &str) -> &str {
 // ---- asking ---------------------------------------------------------------------------------
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
+    if v.get("contacts").and_then(Value::as_bool).unwrap_or(false) {
+        return super::dav_contacts::request(s, v);
+    }
     let wanted = v.get("account").and_then(Value::as_u64);
     // Accounts the host is not to be asked about now (waiting out a back-off, or refused).
     let skip: HashSet<u64> =
@@ -271,6 +276,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         username: if server.username.trim().is_empty() { account.email.trim().to_string() } else { server.username.trim().to_string() },
         trusted: server.trusted.clone(),
         homes: server.calendar_homes.clone(),
+        contacts: false,
         list_homes,
         server: server.identity(&account.email),
         collections,
@@ -287,14 +293,16 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
 
 /// What a download came to.
 #[derive(Default)]
-struct Took {
-    added: usize,
-    updated: usize,
-    removed: usize,
-    calendars: usize,
-    skipped: usize,
+pub(super) struct Took {
+    pub added: usize,
+    pub updated: usize,
+    pub removed: usize,
+    pub calendars: usize,
+    pub skipped: usize,
     /// Something found no room here (events, their text, or a calendar).
-    full: bool,
+    pub full: bool,
+    /// What the owner should hear, a line each.
+    pub messages: Vec<String>,
 }
 
 /// Whether `href` is a resource inside `collection` on the same origin: the collection's address
@@ -329,14 +337,14 @@ fn apply(s: &mut Session, v: &Value) -> CmdResult {
     let download = v.get("result").cloned().ok_or_else(|| bad("`result` is required"))?;
     // (Nothing of the parameter in the error: it is the server's text, and may be logged.)
     let download: DavDownload = serde_json::from_value(download).map_err(|_| bad("`result` is not what a calendar server's read brings"))?;
-    let took = take_in(s, &download)?;
+    let took = if download.contacts { super::dav_contacts::take_in(s, &download)? } else { take_in(s, &download)? };
     // (What the engine found full is said, unless the host has something worse to say.)
     let problem = if took.full && matches!(download.problem, DavProblem::None | DavProblem::Limits) { DavProblem::Full } else { download.problem };
     Ok(json!({
         "added": took.added, "updated": took.updated, "removed": took.removed, "calendars": took.calendars,
         "skipped": took.skipped.saturating_add(download.skipped as usize),
         "problem": serde_json::to_value(problem).unwrap_or(Value::Null),
-        "wait": download.wait.min(600),
+        "wait": download.wait.min(600), "messages": took.messages,
     }))
 }
 
@@ -355,7 +363,8 @@ impl Docs<'_> {
     }
 }
 
-fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
+/// The account a download is for and its servers' settings, when it was read under those it has.
+pub(super) fn settings_of(s: &Session, download: &DavDownload) -> Result<(Id, DavServer), CmdError> {
     let owner = super::remote::owner(&s.mailbox, download.account, &download.email)?;
     let account = owner.id;
     let server = owner.dav.clone().ok_or_else(|| fail("this account has no calendar server"))?;
@@ -369,6 +378,11 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     if download.generation != s.dav_generation.get(&account).copied().unwrap_or(0) {
         return Err(fail("this read was made under the calendar server's earlier settings"));
     }
+    Ok((account, server))
+}
+
+fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
+    let (account, server) = settings_of(s, download)?;
     let mut took = Took::default();
     let offset_at = super::remote::offset_of(s);
     let now = s.now();

@@ -6236,6 +6236,15 @@ impl Mailbox {
             events.insert(e.id);
             Arc::make_mut(e).origin = crate::Origin::default();
         }
+        // Its address books' contacts likewise, on this computer.
+        let books: HashSet<Id> =
+            self.contact_folders.iter().filter(|f| f.account == account && collections.contains(&f.remote)).map(|f| f.id).collect();
+        for c in self.contacts.values_mut().filter(|c| books.contains(&c.folder)) {
+            let c = Arc::make_mut(c);
+            (c.folder, c.origin, c.moved_from) = (0, crate::Origin::default(), 0);
+        }
+        self.contact_changes.retain(|c| !books.contains(&c.folder));
+        self.contact_folders.retain(|f| !books.contains(&f.id));
         // (A deletion names the event by its address alone: the event is gone.)
         let at = |remote: &str| collections.iter().any(|href| !href.is_empty() && remote.starts_with(href.as_str()));
         self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote))));

@@ -8770,6 +8770,11 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/software.rs
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
 msgstr ""
@@ -10431,6 +10436,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/people_view.rs
 msgid "No contacts from this account yet"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
 msgstr ""
 
 #. interface
@@ -17181,6 +17196,21 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 msgid "The contacts you picked"
 msgstr ""
@@ -22651,6 +22681,11 @@ msgid "no account has a calendar server"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+msgid "no account has a contacts server"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/view.rs
 msgid "no account has a folder of that kind"
 msgstr ""
@@ -24767,6 +24802,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
 msgid "this account has no calendar server"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+msgid "this account has no contacts server"
 msgstr ""
 
 #. what a command says

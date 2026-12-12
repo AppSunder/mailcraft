@@ -10553,6 +10553,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "MailCraft conserva dal server dei calendari di {account} quanto può: alcuni calendari o eventi sono stati tralasciati."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft conserva dal server dei contatti di {account} quanto può: alcuni contatti sono stati tralasciati."
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12567,6 +12573,18 @@ msgstr "Ancora nessuna attività completata."
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "Ancora nessun contatto da questo account"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "Nessun contatto trovato all'indirizzo salvato per {account}. File › Informazioni spiega che cosa fare."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "Nessun contatto trovato all’indirizzo dei contatti: potrebbe non essere la cartella delle rubriche. Controllalo in Modifica…."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -20687,6 +20705,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "La cartella contatti \"{name}\" è di sola lettura: questo contatto non può essere modificato né eliminato qui."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "Il server dei contatti di {account} ha risposto con errori, quindi alcuni contatti potrebbero non essere aggiornati. MailCraft riproverà più tardi."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "Il server dei contatti di {account} ha un certificato non attendibile, quindi non gli è stato inviato nulla."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "Il server dei contatti di {account} non ha accettato l’accesso. MailCraft riproverà più tardi, o quando la password cambierà."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -27251,6 +27287,12 @@ msgid "no account has a calendar server"
 msgstr "nessun account ha un server di calendario"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "nessun account ha un server dei contatti"
+
+#. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "no account has a folder of that kind"
@@ -29790,6 +29832,12 @@ msgstr "questo account non ha un server di calendari e contatti proprio: un acco
 #, fuzzy
 msgid "this account has no calendar server"
 msgstr "questo account non ha un server di calendario"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "questo account non ha un server dei contatti"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

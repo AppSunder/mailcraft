@@ -1309,3 +1309,53 @@ fn r6_the_generation_asked_under_comes_back_with_the_download() {
     let x = Scripted::new(|_| multistatus(""));
     assert_eq!(run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default()).generation, 3);
 }
+
+// ---- address books (D8) ---------------------------------------------------------------------
+
+fn card(uid: &str) -> String {
+    format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:{uid}\r\nN:{uid};;;;\r\nEND:VCARD\r\n")
+}
+
+fn ask_contacts(list: bool, collections: Vec<DavAskCollection>) -> DavAsk {
+    DavAsk {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        homes: vec![format!("{ORIGIN}/dav/card/owner/")],
+        contacts: true,
+        list_homes: list,
+        collections,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_contacts_read_lists_address_books_and_reads_their_cards() {
+    for quirks in [Quirks::default(), Quirks { no_sync_collection: true, ..Quirks::default() }] {
+        let s = server();
+        s.set_quirks(quirks);
+        s.add_address_book("team", "Team", true);
+        s.put_directly("people", "a.vcf", &card("a")).unwrap();
+        s.put_directly("people", "b.vcf", &card("b")).unwrap();
+        let out = read(&s, &ask_contacts(true, Vec::new()));
+        assert_eq!((out.problem, out.contacts), (DavProblem::None, true));
+        let listing = out.listing.as_ref().unwrap();
+        let mut listed: Vec<(&str, bool)> = listing.calendars.iter().map(|c| (c.name.as_str(), c.read_only)).collect();
+        listed.sort();
+        assert_eq!(listed, [("People", false), ("Team", true)], "address books alone");
+        assert!(listing.complete && !listing.capped);
+        assert_eq!(listing.calendars[0].components, ["3.0", "4.0"]);
+        let people = out.collections.iter().find(|c| c.href == s.collection_url("people")).unwrap();
+        assert_eq!(names(people), ["a.vcf", "b.vcf"]);
+        assert!(people.complete && people.members.as_ref().is_some_and(|m| m.len() == 2));
+        assert!(people.changes.iter().all(|c| c.raw.as_deref().is_some_and(|r| r.contains("BEGIN:VCARD")) && !c.etag.is_empty()));
+        // What changed since.
+        let a = format!("{}a.vcf", s.collection_url("people"));
+        let etag = s.etag_of("people", "a.vcf").unwrap();
+        let state = next(people, &[(a.as_str(), etag.as_str())]);
+        s.remove_directly("people", "b.vcf");
+        s.put_directly("people", "c.vcf", &card("c")).unwrap();
+        let second = read(&s, &ask_contacts(false, vec![state]));
+        assert_eq!(names(&second.collections[0]), ["c.vcf"]);
+    }
+}

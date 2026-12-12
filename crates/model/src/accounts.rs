@@ -63,7 +63,7 @@ pub struct AccountRow<'a> {
     reader: Option<&'a Account>,
     /// Whether it is a shared mailbox with one of its calendars ticked.
     has_ticked_calendar: bool,
-    /// Whether it is a JMAP account whose server has listed an address book of it.
+    /// Whether its JMAP or contacts server (CardDAV) has listed an address book of it.
     has_address_book: bool,
 }
 
@@ -155,7 +155,8 @@ impl<'a> AccountRow<'a> {
         // (Each is worked out only for an account whose check asks, so that the row of any other
         // account doesn't go through every calendar and address book.)
         let has_ticked_calendar = account.is_shared() && mailbox.calendars.iter().any(|c| c.origin.account == account.id && c.visible);
-        let has_address_book = account.kind == AccountKind::Jmap && mailbox.contact_folders.iter().any(|f| f.account == account.id);
+        let has_address_book =
+            (account.kind == AccountKind::Jmap || account.contacts_in_dav()) && mailbox.contact_folders.iter().any(|f| f.account == account.id);
         AccountRow { account, is_default, reader, has_ticked_calendar, has_address_book }
     }
 
@@ -268,11 +269,10 @@ impl<'a> AccountRow<'a> {
     /// Whether its contacts can be kept in step with a server ([`Account::keeps_contacts`]):
     /// through Microsoft, of an account that signs in with Microsoft; through its Exchange server, one
     /// that can be used (#962);
-    /// or its JMAP server once that has listed an address book of it (one that keeps none has
-    /// nowhere to put a contact). A contacts server (CardDAV) set for it isn't read in this version.
+    /// or its JMAP server or contacts server (CardDAV) once that has listed an address book of it
+    /// (one that keeps none has nowhere to put a contact).
     pub fn can_sync_contacts(&self) -> bool {
-        (self.account.keeps_contacts() && (self.signs_in() || has_calendar_on_exchange_server(self.account)))
-            || (self.account.kind == AccountKind::Jmap && self.has_address_book)
+        (self.account.keeps_contacts() && (self.signs_in() || has_calendar_on_exchange_server(self.account))) || self.has_address_book
     }
 
     /// Whether the Favorites of its owner's Outlook can be read from its server. Whether they are

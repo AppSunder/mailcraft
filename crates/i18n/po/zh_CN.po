@@ -10547,6 +10547,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "MailCraft 已尽可能保存 {account} 的日历服务器中的内容：部分日历或事件未被保存。"
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft 已尽可能保存 {account} 的联系人服务器中的内容：部分联系人未被保存。"
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12558,6 +12564,18 @@ msgstr "还没有完成的任务。"
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "该账户还没有联系人"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "在为 {account} 保存的地址未找到联系人。请在“文件 › 信息”中查看处理方法。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "在联系人地址未找到联系人：它可能不是通讯簿所在的文件夹。请在“更改…”中检查。"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -20688,6 +20706,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "联系人文件夹“{name}”为只读：无法在此更改或删除此联系人。"
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "{account} 的联系人服务器返回了错误，因此部分联系人可能不是最新的。MailCraft 稍后会重试。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "{account} 的联系人服务器的证书不受信任，因此未向其发送任何内容。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "{account} 的联系人服务器未接受登录。MailCraft 稍后会重试，或在密码更改后重试。"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -27239,6 +27275,12 @@ msgid "no account has a calendar server"
 msgstr "没有任何账户有日历服务器"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "没有任何账户有联系人服务器"
+
+#. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "no account has a folder of that kind"
@@ -29779,6 +29821,12 @@ msgstr "此账户没有自己的日历和联系人服务器：Microsoft 账户�
 #, fuzzy
 msgid "this account has no calendar server"
 msgstr "此账户没有日历服务器"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "此账户没有联系人服务器"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

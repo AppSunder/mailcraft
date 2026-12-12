@@ -10553,6 +10553,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "A MailCraft annyit tárol {account} naptárkiszolgálójáról, amennyit tud: néhány naptár vagy esemény kimaradt."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "A MailCraft annyit tárol {account} névjegykiszolgálójáról, amennyit tud: néhány névjegy kimaradt."
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12565,6 +12571,18 @@ msgstr "Még nincs kész feladat."
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "Ebben a fiókban még nincs névjegy"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "A(z) {account} fiókhoz tárolt címen nem találhatók névjegyek. A teendőket a Fájl › Info írja le."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "A névjegyek címén nem találhatók névjegyek: lehet, hogy nem a címjegyzékek mappája. Ellenőrizze a Változás… alatt."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -20700,6 +20718,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "A(z) „{name}” névjegymappa csak olvasható: ez a névjegy itt nem módosítható és nem törölhető."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "{account} névjegykiszolgálója hibákkal válaszolt, ezért egyes névjegyek elavultak lehetnek. A MailCraft később újra próbálkozik."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "A(z) {account} névjegykiszolgálójának tanúsítványa nem megbízható, ezért semmi sem lett elküldve neki."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "A(z) {account} névjegykiszolgálója nem fogadta el a bejelentkezést. A MailCraft később újra próbálkozik, vagy amikor a jelszó megváltozik."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -27271,6 +27307,12 @@ msgid "no account has a calendar server"
 msgstr "egyik fióknak sincs naptárkiszolgálója"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "egyik fióknak sincs névjegykiszolgálója"
+
+#. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "no account has a folder of that kind"
@@ -29811,6 +29853,12 @@ msgstr "ennek a fióknak nincs saját naptár- és névjegykiszolgálója: a Mic
 #, fuzzy
 msgid "this account has no calendar server"
 msgstr "ennek a fióknak nincs naptárkiszolgálója"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "ennek a fióknak nincs névjegykiszolgálója"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

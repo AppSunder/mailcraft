@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The host's half of reading an account's calendars from a CalDAV server (#209, spec C5 and C9):
+//! The host's half of reading an account's calendars from a CalDAV server, and its contacts from a
+//! CardDAV one ([`DavAsk::contacts`]: the same read of address books) (#209):
 //! `PROPFIND`, `REPORT` and `GET` over the crate's TLS (`https`), the requests and answers
 //! of `mailcraft-dav`, and the decisions of `sync.davRequest` (what to ask) carried out; what came
 //! back is a [`DavDownload`], which the engine takes in (`sync.applyDav`).
@@ -249,13 +250,21 @@ struct Run<'a> {
     /// Something couldn't be read for an error of the server's (a home, a collection, a
     /// document): said as [`DavProblem::ServerErrors`] when nothing worse ended the run.
     errors: bool,
+    /// What the collections hold ([`DavAsk::contacts`]).
+    kind: Kind,
 }
 
 /// Read what `ask` says through `x`. The passwords are asked for by origin, and only when that
 /// origin challenges ([`Passwords`]). `now` is Unix seconds (for a `Retry-After` date).
 pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i64, limits: &Limits) -> DavDownload {
-    let mut out =
-        DavDownload { account: ask.account, email: ask.email.clone(), server: ask.server.clone(), generation: ask.generation, ..Default::default() };
+    let mut out = DavDownload {
+        account: ask.account,
+        email: ask.email.clone(),
+        server: ask.server.clone(),
+        generation: ask.generation,
+        contacts: ask.contacts,
+        ..Default::default()
+    };
     let mut run = Run {
         x,
         user: ask.username.clone(),
@@ -271,6 +280,7 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         wait: 0,
         redirected: false,
         errors: false,
+        kind: if ask.contacts { Kind::AddressBook } else { Kind::Calendar },
     };
     // A site for each origin a home of the settings is on, and for none else.
     let mut homes: Vec<&String> = Vec::new();
@@ -549,7 +559,8 @@ impl Run<'_> {
         }
         let listed = Collections::from_listing(ms);
         whole &= !listed.capped && listed.skipped == 0;
-        Ok(Listed { found: listed.calendars.iter().map(found_of).collect(), whole, no_home: false })
+        let found = if self.kind == Kind::AddressBook { &listed.address_books } else { &listed.calendars };
+        Ok(Listed { found: found.iter().map(found_of).collect(), whole, no_home: false })
     }
 
     // ---- one collection -------------------------------------------------------------------
@@ -773,7 +784,8 @@ impl Run<'_> {
                 return Ok(Fetched::Partly);
             }
             let hrefs: Vec<&str> = batch.iter().map(|(h, _)| h.as_str()).collect();
-            let ms = match self.call(site, collection, &|ep, url| ep.multiget(Kind::Calendar, url, &hrefs)) {
+            let kind = self.kind;
+            let ms = match self.call(site, collection, &|ep, url| ep.multiget(kind, url, &hrefs)) {
                 Ok(response) if !self.redirected => self.multistatus(site, &response, collection).ok(),
                 Ok(_) | Err(Fail::Skip | Fail::TooLarge) => None,
                 Err(stop) => return Err(stop),
@@ -909,6 +921,17 @@ struct Listed {
     no_home: bool,
 }
 
+/// The vCard versions among an address book's `supported-address-data`, each once.
+fn versions_of(data: &[String]) -> Vec<String> {
+    let mut versions: Vec<String> = Vec::new();
+    for version in data.iter().filter_map(|d| d.split_once(';')).filter(|(kind, _)| kind.eq_ignore_ascii_case("text/vcard")).map(|(_, v)| v.trim()) {
+        if matches!(version, "3.0" | "4.0") && !versions.iter().any(|v| v == version) {
+            versions.push(version.to_string());
+        }
+    }
+    versions
+}
+
 fn found_of(entry: &Entry) -> Found {
     Found {
         calendar: DavCalendar {
@@ -917,7 +940,7 @@ fn found_of(entry: &Entry) -> Found {
             color: entry.color.map(|[r, g, b]| Rgb(r, g, b)),
             // (A server that says nothing of the owner's rights is taken as read-only.)
             read_only: entry.read_only.unwrap_or(true),
-            components: entry.components.clone().unwrap_or_default(),
+            components: if entry.is_addressbook { versions_of(&entry.address_data) } else { entry.components.clone().unwrap_or_default() },
         },
         ctag: entry.ctag.clone(),
         token: entry.sync_token.clone(),

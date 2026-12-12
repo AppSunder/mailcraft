@@ -302,6 +302,11 @@ pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
             },
         },
     };
+    // A contacts server (CardDAV) has no main address book: the first by name that may be written.
+    if s.mailbox.account(account).is_some_and(mailcraft_model::Account::contacts_in_dav) {
+        let books = s.mailbox.contact_folders.iter().filter(|f| f.account == account && f.writable);
+        return Ok(books.min_by_key(|f| (f.name.to_lowercase(), f.id)).map_or(0, |f| f.id));
+    }
     match s.mailbox.main_contact_folder(account) {
         Some(main) => Ok(if usable(main) { main } else { 0 }),
         None => Err(account),

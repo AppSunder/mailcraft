@@ -10617,6 +10617,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "MailCraft hrani toliko, kolikor lahko, s koledarskega strežnika računa {account}: nekateri koledarji ali dogodki so bili izpuščeni."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft hrani toliko, kolikor lahko, s strežnika stikov računa {account}: nekateri stiki so bili izpuščeni."
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12639,6 +12645,18 @@ msgstr "Še ni dokončanih opravil."
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "S tega računa še ni stikov"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "Na naslovu, shranjenem za račun {account}, ni bilo najdenih stikov. Kaj storiti, piše v Datoteka › Informacije."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "Na naslovu stikov ni bilo najdenih stikov: morda to ni mapa imenikov. Preverite ga v Spremeni…."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -20803,6 +20821,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "Mapa stikov „{name}“ je samo za branje: tega stika tukaj ni mogoče spremeniti ali izbrisati."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "Strežnik stikov računa {account} je odgovoril z napakami, zato so nekateri stiki morda zastareli. MailCraft bo poskusil znova pozneje."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "Strežnik stikov računa {account} ima potrdilo, ki mu ni zaupano, zato mu ni bilo nič poslano."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "Strežnik stikov računa {account} ni sprejel prijave. MailCraft bo poskusil znova pozneje ali ko se geslo spremeni."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -27436,6 +27472,12 @@ msgid "no account has a calendar server"
 msgstr "noben račun nima koledarskega strežnika"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "noben račun nima strežnika stikov"
+
+#. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "no account has a folder of that kind"
@@ -29976,6 +30018,12 @@ msgstr "ta račun nima lastnega strežnika koledarjev in stikov: račun Microsof
 #, fuzzy
 msgid "this account has no calendar server"
 msgstr "ta račun nima koledarskega strežnika"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "ta račun nima strežnika stikov"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

@@ -10551,6 +10551,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "MailCraft は {account}の予定表サーバーから保持できる分だけを保持しています。一部の予定表またはイベントは含まれていません。"
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft は {account}の連絡先サーバーから保持できる分だけを保持しています。一部の連絡先は含まれていません。"
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12564,6 +12570,18 @@ msgstr "完了したタスクはまだありません。"
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "このアカウントの連絡先はまだありません"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "{account} に保存されているアドレスに連絡先は見つかりませんでした。対処方法は ファイル › 情報 に表示されます。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "連絡先のアドレスに連絡先は見つかりませんでした。アドレス帳のフォルダーではない可能性があります。変更… で確認してください。"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -20701,6 +20719,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "連絡先フォルダー「{name}」は読み取り専用です。この連絡先をここで変更または削除することはできません。"
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "{account}の連絡先サーバーからエラーが返されたため、一部の連絡先が最新でない可能性があります。MailCraft は後で再試行します。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "{account}の連絡先サーバーの証明書が信頼されていないため、何も送信していません。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "{account}の連絡先サーバーにサインインできませんでした。MailCraft は後で、またはパスワードが変更された時に再試行します。"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -27244,6 +27280,12 @@ msgid "no account has a calendar server"
 msgstr "予定表サーバーを持つアカウントがありません"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "連絡先サーバーを持つアカウントがありません"
+
+#. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "no account has a folder of that kind"
@@ -29784,6 +29826,12 @@ msgstr "このアカウントには専用の予定表・連絡先サーバーが
 #, fuzzy
 msgid "this account has no calendar server"
 msgstr "このアカウントには予定表サーバーがありません"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "このアカウントには連絡先サーバーがありません"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

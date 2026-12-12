@@ -83,6 +83,7 @@ impl DavPasswordAsk {
         }
         if given {
             app.dav.trouble.remove(&self.account);
+            app.dav.contacts.afresh(self.account);
             app.dav.next = 0.0;
         }
         self.waiting = !all;
