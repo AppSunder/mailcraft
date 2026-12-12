@@ -98,6 +98,10 @@ pub struct DavAsk {
     /// Events changed here: each document put over the resource only while it still has the
     /// ETag it was read with (`If-Match`), after the creates and before the read.
     pub updates: Vec<DavUpdate>,
+    /// The owner's answers to meetings (#209): each document put over its resource as an update
+    /// is, after the updates. The server tells the organizer, so each is here once: one whose
+    /// outcome isn't known is not given again until its resource was read.
+    pub answers: Vec<DavUpdate>,
 }
 
 /// A resource to put `body` over, only while it still has the ETag `etag`. Its `Debug` shows
@@ -262,6 +266,11 @@ pub struct DavCalendar {
     pub read_only: bool,
     /// What it holds (`VEVENT`), when it said.
     pub components: Vec<String>,
+    /// Whether the server sends the organizer the owner's answer to a meeting in it
+    /// (`calendar-auto-schedule` in the `DAV` header of an `OPTIONS` answer, RFC 6638 section 2).
+    /// `None` when it wasn't asked, or gave no answer to go by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schedules: Option<bool>,
 }
 
 /// The calendars found in the homes.
@@ -392,6 +401,8 @@ pub struct DavDownload {
     pub deleted: Vec<DavDeleted>,
     /// What became of the documents the request gave to be put over ([`DavAsk::updates`]).
     pub updated: Vec<DavUpdated>,
+    /// What became of the answers to meetings the request gave ([`DavAsk::answers`]).
+    pub answered: Vec<DavUpdated>,
 }
 
 impl std::fmt::Debug for DavDownload {

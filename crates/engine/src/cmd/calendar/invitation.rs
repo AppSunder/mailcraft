@@ -439,6 +439,18 @@ fn on_server(s: &Session, id: Id) -> bool {
     s.mailbox.event(id).is_some_and(|event| answered_there(s, &event.origin))
 }
 
+/// Whether an invitation about `about` is answered on the server that keeps the meeting: an
+/// account's server, or a calendar server that tells the organizer itself (#209). Nothing is
+/// mailed from here then.
+fn through_server(s: &Session, about: About) -> bool {
+    on_calendar_server(s, about) || about.event().is_some_and(|id| on_server(s, id))
+}
+
+/// Whether the meeting is on a calendar server that takes the answer and tells the organizer.
+fn on_calendar_server(s: &Session, about: About) -> bool {
+    matches!(about, About::Event(id) if s.mailbox.event(id).is_some_and(|e| super::super::dav_answers::takes(s, e)))
+}
+
 /// Whether what comes from `origin` is kept by a server that an invitation is answered on: an
 /// account's server, but not a JMAP account's, whose calendars are only read here (#1072). Its
 /// meetings are answered by mail, as they were before its calendars were read.
@@ -627,7 +639,7 @@ fn blocked(s: &Session, invitation: &Invitation, about: About, event: &Event) ->
     }
     let on_calendar = about.event().and_then(|id| s.mailbox.event(id));
     // (One shown from a calendar that is only read is answered by mail, as one here is.)
-    let kept = on_calendar.filter(|event| answered_there(s, &event.origin));
+    let kept = on_calendar.filter(|_| through_server(s, about));
     if event.organizer.as_ref().is_some_and(|who| is_mine(s, who)) || kept.is_some_and(|event| !event.origin.guest) {
         return Some("organizer");
     }
@@ -643,6 +655,7 @@ fn blocked(s: &Session, invitation: &Invitation, about: About, event: &Event) ->
         return Some("past");
     }
     match kept {
+        Some(_) if on_calendar_server(s, about) => None,
         Some(kept) if kept.origin.id.is_empty() || remote::writable(&s.mailbox, kept.calendar).is_err() => Some("readOnly"),
         Some(_) => None,
         // An account whose server keeps its calendar gets its meetings from there.
@@ -724,7 +737,7 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     let listed_answer = on_calendar.and_then(|on_calendar| listed_answer(s, on_calendar));
     // One shown from a calendar that is only read (#1072) is not changed by an answer from here:
     // what it lists may be from before, so the note says what the owner answered.
-    let only_shown = on_calendar.is_some_and(|on_calendar| only_read(s, on_calendar));
+    let only_shown = on_calendar.is_some_and(|on_calendar| only_read(s, on_calendar)) && !through_server(s, about);
     let answer = match (listed_answer, noted) {
         (_, Some((noted, at))) if only_shown => Some((noted, Some(at))),
         (Some(Response::None), _) => None,
@@ -735,7 +748,8 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     };
     let is_request = invitation.method == "REQUEST";
     let why = if is_request { blocked(s, &invitation, about, event) } else { None };
-    let kept = found.is_some_and(|id| on_server(s, id));
+    let kept = through_server(s, about);
+    let server_tells = on_calendar_server(s, about);
     let organizer = on_calendar.and_then(|on_calendar| on_calendar.organizer.as_ref()).or(event.organizer.as_ref());
     let from_organizer = match (message, organizer) {
         (Some(message), Some(organizer)) => {
@@ -770,6 +784,7 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     // the calendar says of that, else what the message does), and the answer can be sent.
     let can_propose = is_request
         && why.is_none()
+        && !server_tells
         && (kept || can_mail(s, &invitation))
         && on_calendar.filter(|_| kept).map_or(invitation.event.response_options, |there| there.response_options).allow_proposals;
     // How many proposals of another time are known for the meeting, this message's among them.
@@ -827,13 +842,15 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         "removable": removable,
         "fromOrganizer": from_organizer,
         "past": is_over(s, event),
-        "mine": event.organizer.as_ref().is_some_and(|who| is_mine(s, who)) || on_calendar.is_some_and(|c| on_server(s, c.id) && !c.origin.guest),
+        "mine": event.organizer.as_ref().is_some_and(|who| is_mine(s, who)) || on_calendar.is_some_and(|c| kept && !c.origin.guest),
         "reply": reply,
         "conflicts": conflicts,
         "adjacent": adjacent,
         "day": day,
     });
     told["canPropose"] = json!(can_propose);
+    // Its calendar server tells the organizer whatever is answered, without a note.
+    told["serverTells"] = json!(server_tells);
     // For a message that proposes another time: the time it proposes, as the message has it.
     told["proposed"] = json!((kind == "counter").then(|| json!({"start": invitation.event.start.iso(), "end": invitation.event.end.iso()})));
     told["proposals"] = json!(proposals);
@@ -898,13 +915,13 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
     // (Another time that is proposed with the answer goes along: `calendar.propose`.)
     let propose = v.get("propose").cloned().unwrap_or(Value::Null);
     // A meeting a server keeps is answered from a message only when it is its organizer's.
-    if about.event().and_then(|id| s.mailbox.event(id)).is_some_and(|have| on_server(s, have.id) && !from_its_organizer(s, &invitation, have)) {
+    if about.event().and_then(|id| s.mailbox.event(id)).is_some_and(|have| through_server(s, about) && !from_its_organizer(s, &invitation, have)) {
         return Err(fail(
             "This invitation has the ID of a meeting on your calendar but isn't from its organizer, so it can't change that meeting. To answer, open the meeting on your calendar and answer there.",
         ));
     }
     let through = match about {
-        About::Event(id) if on_server(s, id) => {
+        About::Event(id) if through_server(s, about) => {
             Some((id, json!({"id": id, "response": response, "send": send, "comment": note, "scope": "series", "propose": propose})))
         }
         About::Occurrence(series, day) if on_server(s, series) => Some((
@@ -914,10 +931,12 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
         _ => None,
     };
     if let Some((id, through)) = through {
-        super::respond(s, &through)?;
+        let done = super::respond(s, &through)?;
         note_answer(s, invitation.message, response);
         let deleted = file_away(s, invitation.message);
-        return Ok(json!({"message": invitation.message, "event": id, "response": response, "sent": send, "onServer": true, "deleted": deleted}));
+        return Ok(
+            json!({"message": invitation.message, "event": id, "response": response, "sent": done["sent"], "onServer": true, "deleted": deleted}),
+        );
     }
     // An account whose server keeps its calendar gets its meetings from there: one that hasn't
     // come down yet is not made up here beside it, to be there twice later.

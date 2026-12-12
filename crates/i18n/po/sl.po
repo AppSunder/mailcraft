@@ -565,6 +565,12 @@ msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Spremembe koledarja še ni bilo mogoče poslati in poskus se bo ponovil: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
+msgstr "Strežnik koledarja pošlje vaš odgovor brez opombe. Nič ni bilo poslano: odgovorite brez nje in raje pišite organizatorju."
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
@@ -1926,6 +1932,12 @@ msgstr "Ta stik je ustvaril ali mu dodal naslov agent. Dokler ga ne uredite, nje
 msgid "An agent wants to {what}."
 msgstr "Agent želi {what}."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "An answer to this meeting is still on its way to the calendar server. Let Send/Receive finish, then answer again."
+msgstr "Odgovor na to srečanje je še na poti na strežnik koledarja. Počakajte, da se Pošlji/prejmi konča, in nato odgovorite znova."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -2055,6 +2067,12 @@ msgid "Another time can be proposed for a meeting that the account's server keep
 msgstr "Drug čas je mogoče predlagati za srečanje, ki ga hrani strežnik računa, ali iz vabila v pošti."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "Another time can't be proposed through a calendar server: write to the organizer instead."
+msgstr "Prek strežnika koledarja ni mogoče predlagati drugega časa: raje pišite organizatorju."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "Another time is proposed with a tentative answer or with a decline."
@@ -2083,6 +2101,12 @@ msgstr "Odprto je drugo okno: poročilo ni bilo izpolnjeno."
 #, fuzzy
 msgid "Answer the invitation in your calendar. The organizer can't be written to from this account."
 msgstr "Odgovorite na vabilo v svojem koledarju. Organizatorju s tega računa ni mogoče pisati."
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Answer the invitation. You are asked first: the calendar server tells the organizer."
+msgstr "Odgovorite na povabilo. Najprej se prikaže vprašanje: organizatorja obvesti strežnik koledarja."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -9287,6 +9311,12 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "Stisnjeno je z bzip2, ki ga MailCraft še ne zna odpreti."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the entire series."
+msgstr "Velja za celotno serijo."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -13821,6 +13851,12 @@ msgstr "Ko uspe, shramba poverilnic sistema to obdrži za naslednjič. V nabiral
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "Ko ga strežnik sprejme, ga MailCraft hrani v shrambi poverilnic sistema, kot to dovoli Datoteka › Možnosti."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
+msgstr "Na en dan serije na strežniku koledarja lahko od tod odgovorite le, če je bil ta dan spremenjen posebej. Odgovorite na celotno serijo ali na ta dan na strežniku."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -20617,6 +20653,22 @@ msgstr[1] ""
 msgstr[2] ""
 msgstr[3] ""
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server doesn't send your answer to the organizer of this meeting, so it can't be answered from the calendar: answer it on the server."
+msgstr "Strežnik koledarja vašega odgovora ne pošlje organizatorju tega srečanja, zato nanj ni mogoče odgovoriti iz koledarja: odgovorite na strežniku."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
+msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
+msgstr[0] "Strežnik koledarja ne prikazuje vaših odgovorov na {n} srečanje: tam je bilo spremenjeno ali pa odgovor ni bil sprejet. Oglejte si ga in po potrebi odgovorite znova."
+msgstr[1] "Strežnik koledarja ne prikazuje vaših odgovorov na {n} srečanji: tam sta bili spremenjeni ali pa odgovora nista bila sprejeta. Oglejte si ju in po potrebi odgovorite znova."
+msgstr[2] "Strežnik koledarja ne prikazuje vaših odgovorov na {n} srečanja: tam so bila spremenjena ali pa odgovori niso bili sprejeti. Oglejte si jih in po potrebi odgovorite znova."
+msgstr[3] "Strežnik koledarja ne prikazuje vaših odgovorov na {n} srečanj: tam so bila spremenjena ali pa odgovori niso bili sprejeti. Oglejte si jih in po potrebi odgovorite znova."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
@@ -20649,6 +20701,18 @@ msgstr "Koledarski strežnik računa {account} ima potrdilo, ki mu ni zaupano, z
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "Koledarski strežnik računa {account} se ni hotel prijaviti. MailCraft bo poskusil znova pozneje ali ko se geslo spremeni."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server tells the organizer your answer by itself. Nothing was changed or sent. Say that this is meant with \"send\": true."
+msgstr "Strežnik koledarja organizatorju sam sporoči vaš odgovor. Nič ni bilo spremenjeno ali poslano. Potrdite, da to želite, z \"send\": true."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server's document of this meeting doesn't say plainly which answer is yours, so it can't be answered from here: answer it on the server."
+msgstr "Dokument tega srečanja na strežniku koledarja ne pove jasno, kateri odgovor je vaš, zato od tod ni mogoče odgovoriti: odgovorite na strežniku."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23459,6 +23523,12 @@ msgid "This meeting"
 msgstr "To srečanje"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "This meeting hasn't been read whole from the calendar server yet. Let Send/Receive finish, then answer it."
+msgstr "To srečanje še ni v celoti prebrano s strežnika koledarja. Počakajte, da se Pošlji/prejmi konča, in nato odgovorite."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This meeting hasn't reached the server of {who} yet."
@@ -25666,7 +25736,7 @@ msgid "You organize this meeting, so there is nobody to propose another time to.
 msgstr "To srečanje organizirate, zato ni nikogar, ki bi mu predlagali drug čas."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/dav_answers.rs
 #, fuzzy
 msgid "You organize this meeting, so there is nobody to send an answer to."
 msgstr "To srečanje organizirate, zato ni nikogar, ki bi mu poslali odgovor."
@@ -25712,6 +25782,18 @@ msgstr "To srečanje je pogojno sprejeto."
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Delate brez povezave. Če se želite povezati, izklopite Delo brez povezave (Pošlji/prejmi)."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "Your address isn't among the people invited to this meeting, so it can't be answered from here."
+msgstr "Vašega naslova ni med povabljenimi na to srečanje, zato od tod ni mogoče odgovoriti."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Your answer is saved on the calendar server, and the server tells the organizer."
+msgstr "Vaš odgovor se shrani na strežnik koledarja, strežnik pa ga sporoči organizatorju."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -28538,7 +28620,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "račun nima uporabniškega imena ali e-poštnega naslova za prijavo"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/dav_answers.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "računa ni več"

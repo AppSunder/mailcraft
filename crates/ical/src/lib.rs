@@ -22,6 +22,7 @@
 //! component that makes no sense is skipped.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod answer;
 mod lines;
 mod patch;
 mod read;
@@ -39,6 +40,7 @@ mod zones;
 use mailcraft_model::{Event, Task};
 use mailcraft_time::Timestamp;
 
+pub use answer::{AnswerError, answer, answered};
 pub use patch::{Shape, TIMES, patch_event, shape};
 pub use read::{parse, parse_events};
 pub use rrule::{format_rrule, parse_rrule};

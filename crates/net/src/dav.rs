@@ -469,6 +469,7 @@ impl Run<'_> {
         self.put_creates(ask, out);
         self.deletes(ask, out);
         self.updates(ask, out);
+        self.answers(ask, out);
         // The calendars of the homes, when they are to be listed.
         let mut found: Vec<Found> = Vec::new();
         let mut stopped = None;
@@ -541,6 +542,7 @@ impl Run<'_> {
                 return Err(Fail::Stop(problem));
             }
         }
+        self.ask_scheduling(out);
         self.write_stop.map_or(Ok(()), |problem| Err(Fail::Stop(problem)))
     }
 
@@ -1060,12 +1062,16 @@ fn found_of(entry: &Entry) -> Found {
             // (A server that says nothing of the owner's rights is taken as read-only.)
             read_only: entry.read_only.unwrap_or(true),
             components: entry.components.clone().unwrap_or_default(),
+            schedules: None,
         },
         ctag: entry.ctag.clone(),
         token: entry.sync_token.clone(),
         sync: (!entry.reports.is_empty()).then(|| entry.supports_sync()),
     }
 }
+
+#[path = "dav_answers.rs"]
+mod answers;
 
 #[cfg(test)]
 #[path = "dav_tests.rs"]

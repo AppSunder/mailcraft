@@ -559,6 +559,12 @@ msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "日历更改尚无法发送，将重试：{error}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
+msgstr "日历服务器发送您的答复时不附说明。未发送任何内容：请不附说明进行答复，并另外写信给组织者。"
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
@@ -1915,6 +1921,12 @@ msgstr "此联系人由代理创建，或由代理为其添加了地址。在您
 msgid "An agent wants to {what}."
 msgstr "智能体请求执行：{what}。"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "An answer to this meeting is still on its way to the calendar server. Let Send/Receive finish, then answer again."
+msgstr "对此会议的答复仍在发往日历服务器的途中。请等待“发送/接收”完成，然后再次答复。"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -2038,6 +2050,12 @@ msgid "Another time can be proposed for a meeting that the account's server keep
 msgstr "可为账户服务器上的会议或邮件邀请提议其他时间。"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "Another time can't be proposed through a calendar server: write to the organizer instead."
+msgstr "无法通过日历服务器建议其他时间：请改为写信给组织者。"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "Another time is proposed with a tentative answer or with a decline."
@@ -2066,6 +2084,12 @@ msgstr "另一个窗口已打开，未能填写报告。"
 #, fuzzy
 msgid "Answer the invitation in your calendar. The organizer can't be written to from this account."
 msgstr "请在日历中回复邀请。此账户无法向组织者发送邮件。"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Answer the invitation. You are asked first: the calendar server tells the organizer."
+msgstr "答复邀请。会先询问您：日历服务器会告知组织者。"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -9220,6 +9244,12 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "它使用 bzip2 压缩，MailCraft 暂时还无法打开。"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the entire series."
+msgstr "它适用于整个系列。"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -13740,6 +13770,12 @@ msgstr "成功后，系统凭据存储会保存它以供下次使用；它不会
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "服务器接受后，MailCraft 会按“文件 › 选项”的设置，将其保存在系统的凭据存储中。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
+msgstr "对于日历服务器上的系列，只有当某一天被单独更改过时，才能从这里答复该天。请答复整个系列，或在服务器上答复该天。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -20505,6 +20541,19 @@ msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on 
 msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
 msgstr[0] ""
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server doesn't send your answer to the organizer of this meeting, so it can't be answered from the calendar: answer it on the server."
+msgstr "日历服务器不会将您的答复发送给此会议的组织者，因此无法从日历中答复：请在服务器上答复。"
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
+msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
+msgstr[0] "日历服务器未显示您对 {n} 个会议的答复：会议在服务器上已被更改，或答复未被接受。请查看会议，如有需要请再次答复。"
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
@@ -20534,6 +20583,18 @@ msgstr "{account} 的日历服务器的证书不受信任，因此未向其发�
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "{account} 的日历服务器未接受登录。MailCraft 稍后会重试，或在密码更改后重试。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server tells the organizer your answer by itself. Nothing was changed or sent. Say that this is meant with \"send\": true."
+msgstr "日历服务器会自行将您的答复告知组织者。未更改或发送任何内容。请用 \"send\": true 表明这是您的本意。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server's document of this meeting doesn't say plainly which answer is yours, so it can't be answered from here: answer it on the server."
+msgstr "日历服务器上此会议的文档没有清楚说明哪个答复是您的，因此无法从这里答复：请在服务器上答复。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23290,6 +23351,12 @@ msgid "This meeting"
 msgstr "这次会议"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "This meeting hasn't been read whole from the calendar server yet. Let Send/Receive finish, then answer it."
+msgstr "此会议尚未从日历服务器完整读取。请等待“发送/接收”完成，然后再答复。"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This meeting hasn't reached the server of {who} yet."
@@ -25474,7 +25541,7 @@ msgid "You organize this meeting, so there is nobody to propose another time to.
 msgstr "您是会议组织者，因此没有其他人可供您向其提议新时间。"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/dav_answers.rs
 #, fuzzy
 msgid "You organize this meeting, so there is nobody to send an answer to."
 msgstr "您是此会议的组织者，无需向他人发送回复。"
@@ -25520,6 +25587,18 @@ msgstr "您已暂定接受此会议。"
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "您正在离线工作。请在“发送/接收”中关闭“离线工作”以连接。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "Your address isn't among the people invited to this meeting, so it can't be answered from here."
+msgstr "您的地址不在此会议的受邀者之中，因此无法从这里答复。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Your answer is saved on the calendar server, and the server tells the organizer."
+msgstr "您的答复将保存在日历服务器上，并由服务器告知组织者。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -28335,7 +28414,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "此账户没有可用于登录的用户名或电子邮件地址"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/dav_answers.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "此账户已不存在"

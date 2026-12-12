@@ -622,6 +622,11 @@ pub struct EventChange {
     /// within one account.
     #[serde(skip_serializing_if = "is_no_id")]
     pub copy_account: Id,
+    /// For an answer to a meeting on a calendar server (#209): it was given to the server, and
+    /// this is what the server said (`NotNow`: nothing). It
+    /// is not given again before the meeting was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out: Option<crate::DavPutOver>,
 }
 
 fn is_no_id(id: &Id) -> bool {

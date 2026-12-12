@@ -96,11 +96,11 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("sync.davRequest", "Send/Receive Calendars and Contacts Server", "Send / Receive", request)
             .pure()
-            .params(r#"{"account"?: number, "skip"?: [number] (accounts to pass over), "relist"?: bool (look for calendars that came or went now)} — answers what a host should read from an account's calendar server: its homes, the calendars known with their sync token, change tag and what is here (by address and ETag), and the settings the read is made under (`server`, handed back in the download); and what to write there: `creates` (put only where nothing is, If-None-Match: *), `updates` (put over the ETag given, If-Match) and `deletes` (delete only with the ETag given), whose outcomes go back in the download. Answers {"ask": DavAsk} or {"ask": null} when no account has one."#)
+            .params(r#"{"account"?: number, "skip"?: [number] (accounts to pass over), "relist"?: bool (look for calendars that came or went now)} — answers what a host should read from an account's calendar server: its homes, the calendars known with their sync token, change tag and what is here (by address and ETag), and the settings the read is made under (`server`, handed back in the download); and what to write there: `creates` (put only where nothing is, If-None-Match: *), `updates` (put over the ETag given, If-Match) and `deletes` (delete only with the ETag given), and `answers` (the owner's answers to meetings, put over the ETag given, once: each counts as given with this answer), whose outcomes go back in the download. Answers {"ask": DavAsk} or {"ask": null} when no account has one."#)
             .when(available),
         CommandSpec::new("sync.applyDav", "Apply Calendars and Contacts Server", "Send / Receive", apply)
             .pure()
-            .params(r#"{"result": DavDownload} — takes in what a host read from a calendar server: the calendars its homes list, each collection's changed or gone resources, and what the server made of the request's `creates`, `updates` and `deletes` (`created`, `updated`, `deleted`). Refused, and nothing taken in, when the download was read under settings that have changed since. Answers {"added", "updated", "removed", "calendars", "sent", "refused": [title] (kept on this computer), "kept": [title] (the server kept its own), "skipped", "problem", "wait"}."#)
+            .params(r#"{"result": DavDownload} — takes in what a host read from a calendar server: the calendars its homes list, each collection's changed or gone resources, and what the server made of the request's `creates`, `updates`, `deletes` and `answers` (`created`, `updated`, `deleted`, `answered`). Refused, and nothing taken in, when the download was read under settings that have changed since. Answers {"added", "updated", "removed", "calendars", "sent", "refused": [title] (kept on this computer), "kept": [title] (the server kept its own), "unanswered": [title] (meetings whose answer the server doesn't show), "skipped", "problem", "wait"}."#)
             .when(super::dav_account::switched_on),
         CommandSpec::new("sync.davChanges", "Calendar and Contacts Changes to Send", "Send / Receive", changes)
             .pure()
@@ -709,7 +709,7 @@ pub(super) fn forget_server(s: &mut Session, account: Id) {
 }
 
 /// The part of an item's key that is its resource's address.
-fn resource_of(key: &str) -> &str {
+pub(super) fn resource_of(key: &str) -> &str {
     key.split('#').next().unwrap_or(key)
 }
 
@@ -788,6 +788,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let creates = creates(s, account.id, &collections);
     let deletes = deletes(s, account.id, &collections);
     let updates = updates(s, account.id, &collections);
+    let answers = super::dav_answers::asked(s, account.id, &mut collections);
     // What each event is as it goes, for its answer to be taken against. A new one sent before
     // whose answer didn't say it was made keeps what that first try sent as well: the server may
     // have made it from that one ([`take_created`]).
@@ -828,7 +829,9 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         creates,
         deletes,
         updates,
+        answers,
     };
+    super::dav_answers::handed_out(s, &ask);
     // (After every other, even within one second.)
     let turn = now.max(s.dav_asked.values().copied().max().map_or(i64::MIN, |last| last.saturating_add(1)));
     s.dav_asked.insert(ask.account, turn);
@@ -839,7 +842,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
 
 /// What a download came to.
 #[derive(Default)]
-struct Took {
+pub(super) struct Took {
     added: usize,
     updated: usize,
     removed: usize,
@@ -848,17 +851,19 @@ struct Took {
     /// Something found no room here (events, their text, or a calendar).
     full: bool,
     /// Events made here that the server took ([`DavDownload::created`]).
-    sent: usize,
+    pub(super) sent: usize,
     /// A change made here was settled with the server. The undo history goes, as it does for mail
     /// and Microsoft's calendars: what was before is not what the server has.
-    told: bool,
+    pub(super) told: bool,
     /// The titles of those it wouldn't take, kept on this computer instead.
     refused: Vec<String>,
     /// The titles of events changed or deleted here that the server kept (changed there, or refused).
     kept: Vec<String>,
     /// Resources whose collection is to be read whole at the next run: what the server kept of a
     /// change or a deletion made here. Done once the run's reads are taken in, which move the token.
-    reread: Vec<String>,
+    pub(super) reread: Vec<String>,
+    /// The titles of meetings whose answer the server doesn't show ([`super::dav_answers`]).
+    pub(super) unanswered: Vec<String>,
 }
 
 /// Whether `href` is a resource inside `collection` on the same origin: the collection's address
@@ -898,7 +903,7 @@ fn apply(s: &mut Session, v: &Value) -> CmdResult {
     let problem = if took.full && matches!(download.problem, DavProblem::None | DavProblem::Limits) { DavProblem::Full } else { download.problem };
     Ok(json!({
         "added": took.added, "updated": took.updated, "removed": took.removed, "calendars": took.calendars,
-        "sent": took.sent, "refused": took.refused, "kept": took.kept,
+        "sent": took.sent, "refused": took.refused, "kept": took.kept, "unanswered": took.unanswered,
         "skipped": took.skipped.saturating_add(download.skipped as usize),
         "problem": serde_json::to_value(problem).unwrap_or(Value::Null),
         "wait": download.wait.min(600),
@@ -953,6 +958,7 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     changed |= take_deleted(s, account, &download.deleted, &mut took);
     changed |= take_updated(s, account, &download.updated, &offset_at, &mut took);
     changed |= without_document(s, account, &server, file.as_deref(), &mut took);
+    changed |= super::dav_answers::settle(s, account, download, &mut took);
     // (Counted once: each read adds to it. What waits to be sent is looked at once, too.)
     let mut room = s
         .mailbox
@@ -1145,6 +1151,13 @@ fn take_listing(
                 took.skipped += 1;
                 continue;
             }
+        }
+        // (Whether its server tells an organizer the owner's answers (#209); not said, as known.)
+        if let Some(schedules) = item.schedules.or(item.read_only.then_some(false))
+            && let Some(c) = d.collections.iter_mut().find(|c| c.href == item.href && c.schedules != schedules)
+        {
+            c.schedules = schedules;
+            changed = true;
         }
         // The calendar here. Read-only for now: nothing is sent up yet.
         let mailbox = &mut s.mailbox;

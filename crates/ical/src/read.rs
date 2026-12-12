@@ -414,7 +414,8 @@ fn person(line: &ContentLine) -> Option<Address> {
     let mailto = value.get(..7).filter(|scheme| scheme.eq_ignore_ascii_case("mailto:")).and_then(|_| value.get(7..));
     let email = match mailto {
         Some(rest) => rest,
-        None if value.contains(':') => "",
+        // (A calendar server may write a person as the path of a principal on it, #209.)
+        None if value.contains(':') || value.starts_with('/') => "",
         None => value,
     };
     let email = if email.trim().is_empty() { line.param("EMAIL").unwrap_or("") } else { email };

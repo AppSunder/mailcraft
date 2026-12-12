@@ -31,6 +31,10 @@ use crate::xml::{self, CALDAV, CARDDAV, DAV, Node};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
+#[path = "standin_scheduling.rs"]
+mod scheduling;
+pub use scheduling::Reply;
+
 /// The `DAV` header of a server that does CalDAV and CardDAV.
 pub const DAV_HEADER: &str = "1, 2, 3, calendar-access, addressbook, extended-mkcol";
 
@@ -97,6 +101,10 @@ struct State {
     violations: Vec<String>,
     seen: Vec<Seen>,
     writes: usize,
+    /// It sends answers to meetings by itself ([`StandIn::set_scheduling`]).
+    scheduling: bool,
+    /// The answers it would have sent to organizers.
+    replies: Vec<Reply>,
 }
 
 /// The server. Share it by reference; it locks inside.
@@ -142,6 +150,8 @@ impl StandIn {
             violations: Vec::new(),
             seen: Vec::new(),
             writes: 0,
+            scheduling: false,
+            replies: Vec::new(),
         };
         Ok(Self { origin: parsed, trusted, state: Mutex::new(state) })
     }
@@ -328,9 +338,9 @@ impl StandIn {
             return r;
         }
         match request.method() {
-            Method::Options => {
-                HttpResponse::new(200, Vec::new()).with_field("DAV", DAV_HEADER).with_field("Allow", "OPTIONS, GET, PUT, DELETE, PROPFIND, REPORT")
-            }
+            Method::Options => HttpResponse::new(200, Vec::new())
+                .with_field("DAV", &scheduling::classes(&s))
+                .with_field("Allow", "OPTIONS, GET, PUT, DELETE, PROPFIND, REPORT"),
             Method::Propfind => propfind(&mut s, &layout, request, &path),
             Method::Report => report(&mut s, &layout, request, &path),
             Method::Get => match locate(&s, &layout, &path) {
@@ -840,6 +850,9 @@ fn put(s: &mut State, layout: &Layout, request: &HttpRequest, path: &str) -> Htt
     if !exists && none_match.as_deref() != Some("*") {
         s.violations.push("PUT that creates without If-None-Match: *".into());
         return HttpResponse::new(428, Vec::new());
+    }
+    if let Some(refused) = scheduling::put(s, index, &name, &data) {
+        return refused;
     }
     let etag = format!("\"{}\"", s.next_etag);
     s.next_etag += 1;

@@ -39,6 +39,10 @@ pub struct DavCollectionState {
     pub color: Option<Rgb>,
     /// The owner may not change what is in it (`current-user-privilege-set`, or not known yet).
     pub read_only: bool,
+    /// The server said that it tells a meeting's organizer what the owner answers in this
+    /// calendar (`calendar-auto-schedule`, RFC 6638); false until it has.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub schedules: bool,
     /// The kinds of component it holds (`VEVENT`, `VTODO`), as `supported-calendar-component-set`
     /// said; empty when it didn't say.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
@@ -61,6 +65,7 @@ impl Default for DavCollectionState {
             contacts: false,
             color: None,
             read_only: true,
+            schedules: false,
             components: Vec::new(),
             sync_token: String::new(),
             ctag: String::new(),

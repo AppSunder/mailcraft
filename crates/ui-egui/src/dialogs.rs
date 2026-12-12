@@ -2031,6 +2031,17 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     // nothing about an occurrence left selected (by a reminder that was opened, #1152).
     let named = if opening { Some(params.get("event").and_then(Value::as_u64)?) } else { mailcraft_engine::p::id_strict(params, "id").ok()? };
     let e = mb.event(named.or(app.session.sel.event)?)?;
+    // Somebody else's meeting on a calendar server (#209): that server tells the organizer, whatever
+    // is answered, so there is one question, and no to it is no answer. (What the command refuses
+    // it refuses in words, and nothing is asked.)
+    if id == "calendar.respond" && mailcraft_engine::cmd::dav_answers::is_theirs(&app.session, e) {
+        let day = e.recurrence.is_some() && params.get("scope").and_then(Value::as_str) == Some("occurrence");
+        if has("send") || day || !mailcraft_engine::cmd::dav_answers::takes(&app.session, e) {
+            return None;
+        }
+        let who = e.organizer.as_ref().map(|who| who.display().trim().chars().take(80).collect::<String>()).unwrap_or_default();
+        return Some(server_tells_question(&who, e.recurrence.is_some()));
+    }
     // 1. Just this one, or the entire series? Asked of the occurrence that is selected (the
     // grid selects the one it acts on); nothing is asked about what is the same for both.
     // (An occurrence is named by the day it starts on here, whatever zone its series repeats in.)
@@ -2129,6 +2140,18 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
         }
         _ => None,
     }
+}
+
+/// The question before an answer to a meeting on a calendar server (#209), which tells the organizer
+/// (`who`) by itself: for the whole series, when it is one.
+pub(crate) fn server_tells_question(who: &str, series: bool) -> Question {
+    let who = if who.is_empty() { tl!("Somebody else") } else { who };
+    let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", who)]);
+    let mut text = format!("{lead} {}", tl!("Your answer is saved on the calendar server, and the server tells the organizer."));
+    if series {
+        text = format!("{text} {}", tl!("It is for the entire series."));
+    }
+    Question::new(tl!("Send a Response?"), text, tl!("Send the Response Now"), json!({"send": true}))
 }
 
 /// Whether a command is what an appointment's form saves: `calendar.edit` with everything the

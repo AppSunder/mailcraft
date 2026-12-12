@@ -1215,6 +1215,8 @@ fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
             // that was deleted is; any other is here.
             match (change.response, here.contains(&(change.account, change.remote.as_str()))) {
                 (Response::None, _) => Some(NO_NAME),
+                // (A calendar server keeps a declined meeting, and so does the calendar here, #209.)
+                (Response::Declined, true) if mailbox.event(change.event).is_some_and(|e| super::dav_answers::on_calendar_server(mailbox, e)) => None,
                 (Response::Declined, true) => Some(STILL_HERE),
                 (Response::Declined, false) => None,
                 (_, true) => None,
@@ -1620,7 +1622,7 @@ pub fn retry_event_changes(s: &mut Session, account: Id) {
 }
 
 /// How long a change waits after failing `failures` times in a row (seconds).
-fn wait_after(failures: u32, asked: Option<u32>) -> i64 {
+pub(super) fn wait_after(failures: u32, asked: Option<u32>) -> i64 {
     let own = FIRST_WAIT.saturating_mul(1i64 << failures.saturating_sub(1).min(10)).min(LONGEST_WAIT);
     own.max(i64::from(asked.unwrap_or(0)).min(86_400))
 }

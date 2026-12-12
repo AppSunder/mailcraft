@@ -132,6 +132,8 @@ pub(crate) struct Info {
     /// Another time may be proposed with an answer: the organizer takes proposals, and the
     /// answer can be sent.
     can_propose: bool,
+    /// The calendar server the meeting is on tells the organizer, whatever is answered (#209).
+    server_tells: bool,
     /// For a message that proposes another time: the time it proposes.
     proposed: Option<Proposed>,
     /// How many proposals of another time are known for the meeting, this message's among them.
@@ -415,6 +417,9 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
     // Who the answer goes to, by name and by address: the name is anything the sender wrote.
     let organizer = info.people.organizer.as_ref().map(person_text).filter(|who| !who.is_empty());
     let who = organizer.unwrap_or_else(|| tl!("Somebody else").to_string());
+    if info.server_tells {
+        return Some(Some(crate::dialogs::server_tells_question(&who, info.repeats.is_some())));
+    }
     let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", &who)]);
     let mut text = format!("{lead} {}", tl!("Send your answer to the organizer? You can write a note to go with it."));
     if !info.from_organizer {
@@ -695,7 +700,9 @@ fn answers(app: &mut MailApp, ui: &mut Ui, t: &Tokens, message: Id, info: &Info,
         (Said::Declined, "decline", "Decline", "decline"),
     ] {
         let (main, more) = button(ui, t, icon, tl!(label), given == Some(said), true);
-        let tip = if info.can_send {
+        let tip = if info.server_tells {
+            tl!("Answer the invitation. You are asked first: the calendar server tells the organizer.")
+        } else if info.can_send {
             tl!("Answer the invitation. You are asked whether to tell the organizer.")
         } else {
             tl!("Answer the invitation in your calendar. The organizer can't be written to from this account.")
@@ -720,9 +727,9 @@ fn answers(app: &mut MailApp, ui: &mut Ui, t: &Tokens, message: Id, info: &Info,
                     ui.close();
                 }
             };
-            item(ui, tl_later!("Write a Note with the Response…"), info.can_send, json!({}));
+            item(ui, tl_later!("Write a Note with the Response…"), info.can_send && !info.server_tells, json!({}));
             item(ui, tl_later!("Send the Response Now"), info.can_send, json!({"send": true}));
-            item(ui, tl_later!("Don't Send a Response"), true, json!({"send": false}));
+            item(ui, tl_later!("Don't Send a Response"), !info.server_tells, json!({"send": false}));
         });
         if let Some(with) = chosen {
             let mut params = json!({"message": message, "response": code});

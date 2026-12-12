@@ -564,6 +564,12 @@ msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "A naptárváltást még nem lehetett elküldeni, és újra meg kell próbálni: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
+msgstr "A naptárkiszolgáló megjegyzés nélkül küldi el a válaszát. Semmi sem lett elküldve: válaszoljon megjegyzés nélkül, és írjon inkább a szervezőnek."
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
@@ -1921,6 +1927,12 @@ msgstr "Ezt a névjegyet egy ügynök hozta létre vagy adott hozzá címet. Am�
 msgid "An agent wants to {what}."
 msgstr "Egy ügynök ezt a műveletet kéri: {what}."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "An answer to this meeting is still on its way to the calendar server. Let Send/Receive finish, then answer again."
+msgstr "Egy válasz erre a találkozóra még úton van a naptárkiszolgálóhoz. Várja meg, amíg a Küldés/fogadás befejeződik, majd válaszoljon újra."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -2046,6 +2058,12 @@ msgid "Another time can be proposed for a meeting that the account's server keep
 msgstr "Másik időpontot a kiszolgálón tárolt értekezlethez vagy az e-mailben kapott meghívóból javasolhat."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "Another time can't be proposed through a calendar server: write to the organizer instead."
+msgstr "Naptárkiszolgálón keresztül nem lehet másik időpontot javasolni: írjon inkább a szervezőnek."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "Another time is proposed with a tentative answer or with a decline."
@@ -2074,6 +2092,12 @@ msgstr "Egy másik ablak nyitva van: a jelentés nem volt kitöltve."
 #, fuzzy
 msgid "Answer the invitation in your calendar. The organizer can't be written to from this account."
 msgstr "A meghívóra a naptárban válaszolhat. Ebből a fiókból nem lehet írni a szervezőnek."
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Answer the invitation. You are asked first: the calendar server tells the organizer."
+msgstr "Válasz a meghívásra. Előbb kérdést kap: a naptárkiszolgáló értesíti a szervezőt."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -9225,6 +9249,12 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "bzip2-vel van tömörítve, amelyet a MailCraft még nem tud megnyitni."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the entire series."
+msgstr "Az egész sorozatra vonatkozik."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -13747,6 +13777,12 @@ msgstr "Ha már működött, a rendszer hiteles boltja legközelebb megtartja."
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "Miután a kiszolgáló elfogadta, a MailCraft a rendszer hitelesítőadat-tárolójában őrzi, ahogy a Fájl › Beállítások engedi."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
+msgstr "Egy naptárkiszolgálón lévő sorozat egyetlen napjára innen csak akkor lehet válaszolni, ha azt a napot külön módosították. Válaszoljon a teljes sorozatra, vagy arra a napra a kiszolgálón."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -20516,6 +20552,20 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] ""
 msgstr[1] ""
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server doesn't send your answer to the organizer of this meeting, so it can't be answered from the calendar: answer it on the server."
+msgstr "A naptárkiszolgáló nem küldi el a válaszát a találkozó szervezőjének, ezért a naptárból nem lehet rá válaszolni: válaszoljon a kiszolgálón."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
+msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
+msgstr[0] "A naptárkiszolgáló nem mutatja a válaszát erre: „{title}”. A találkozót ott módosították, vagy a kiszolgáló nem fogadta el a választ. Nézze meg a találkozót, és szükség esetén válaszoljon újra."
+msgstr[1] "A naptárkiszolgáló nem mutatja a válaszait {n} találkozóra: ott módosították őket, vagy a kiszolgáló nem fogadta el a válaszokat. Nézze meg őket, és szükség esetén válaszoljon újra."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
@@ -20546,6 +20596,18 @@ msgstr "A(z) {account} naptárkiszolgálójának tanúsítványa nem megbízhat�
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "A(z) {account} naptárkiszolgálója nem fogadta el a bejelentkezést. A MailCraft később újra próbálkozik, vagy amikor a jelszó megváltozik."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server tells the organizer your answer by itself. Nothing was changed or sent. Say that this is meant with \"send\": true."
+msgstr "A naptárkiszolgáló maga közli a válaszát a szervezővel. Semmi sem változott és semmi sem lett elküldve. Erősítse meg a szándékát ezzel: \"send\": true."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server's document of this meeting doesn't say plainly which answer is yours, so it can't be answered from here: answer it on the server."
+msgstr "A találkozó dokumentuma a naptárkiszolgálón nem mondja meg egyértelműen, melyik válasz az Öné, ezért innen nem lehet rá válaszolni: válaszoljon a kiszolgálón."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23320,6 +23382,12 @@ msgid "This meeting"
 msgstr "Ez az ülés"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "This meeting hasn't been read whole from the calendar server yet. Let Send/Receive finish, then answer it."
+msgstr "Ez a találkozó még nem lett teljesen beolvasva a naptárkiszolgálóról. Várja meg, amíg a Küldés/fogadás befejeződik, majd válaszoljon."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This meeting hasn't reached the server of {who} yet."
@@ -25504,7 +25572,7 @@ msgid "You organize this meeting, so there is nobody to propose another time to.
 msgstr "Te szervezed meg ezt a találkozót, úgyhogy nincs senki, aki máskor javasoljon."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/dav_answers.rs
 #, fuzzy
 msgid "You organize this meeting, so there is nobody to send an answer to."
 msgstr "Te szervezed meg ezt a találkozót, így nincs senki, akire választ küldhetnél."
@@ -25550,6 +25618,18 @@ msgstr "Feltételesen elfogadta ezt az értekezletet."
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Kapcsold ki a munka offline (Küld / Fogadja) kapcsolódni."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "Your address isn't among the people invited to this meeting, so it can't be answered from here."
+msgstr "Az Ön címe nincs a találkozóra meghívottak között, ezért innen nem lehet rá válaszolni."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Your answer is saved on the calendar server, and the server tells the organizer."
+msgstr "A válasza a naptárkiszolgálóra kerül, és a kiszolgáló közli a szervezővel."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -28369,7 +28449,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "a fiókhoz nincs bejelentkezésre használható felhasználónév vagy e-mail-cím"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/dav_answers.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "a fiók már nincs meg"

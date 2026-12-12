@@ -561,6 +561,12 @@ msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Aún no se pudo enviar un cambio del calendario; se volverá a intentar: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
+msgstr "Un servidor de calendario envía su respuesta sin nota. No se ha enviado nada: responda sin ella y escriba al organizador."
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
@@ -1919,6 +1925,12 @@ msgstr "Un agente creó este contacto o le añadió una dirección. Hasta que ed
 msgid "An agent wants to {what}."
 msgstr "Un agente quiere {what}."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "An answer to this meeting is still on its way to the calendar server. Let Send/Receive finish, then answer again."
+msgstr "Una respuesta a esta reunión todavía va de camino al servidor de calendario. Deje que Enviar y recibir termine y responda de nuevo."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -2044,6 +2056,12 @@ msgid "Another time can be proposed for a meeting that the account's server keep
 msgstr "Se puede proponer otra hora para una reunión que guarda el servidor de la cuenta, o desde la invitación en el correo."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "Another time can't be proposed through a calendar server: write to the organizer instead."
+msgstr "No se puede proponer otra hora a través de un servidor de calendario: escriba al organizador."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "Another time is proposed with a tentative answer or with a decline."
@@ -2072,6 +2090,12 @@ msgstr "Hay otra ventana abierta: no se rellenó el informe."
 #, fuzzy
 msgid "Answer the invitation in your calendar. The organizer can't be written to from this account."
 msgstr "Responda a la invitación en su calendario. No se puede escribir al organizador desde esta cuenta."
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+#, fuzzy
+msgid "Answer the invitation. You are asked first: the calendar server tells the organizer."
+msgstr "Responder a la invitación. Primero se le pregunta: el servidor de calendario se lo comunica al organizador."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -9230,6 +9254,12 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "Está comprimido con bzip2, que MailCraft aún no puede abrir."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the entire series."
+msgstr "Es para toda la serie."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -13755,6 +13785,12 @@ msgstr "Cuando haya funcionado, el almacén de credenciales de su sistema la gua
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "Cuando el servidor la acepte, MailCraft la guarda en el almacén de credenciales del sistema, según lo permita Archivo › Opciones."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
+msgstr "Un día de una serie en un servidor de calendario solo se puede responder desde aquí si ese día se cambió por separado. Responda a toda la serie, o a ese día en el servidor."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -20523,6 +20559,20 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] ""
 msgstr[1] ""
 
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server doesn't send your answer to the organizer of this meeting, so it can't be answered from the calendar: answer it on the server."
+msgstr "El servidor de calendario no envía su respuesta al organizador de esta reunión, así que no se puede responder desde el calendario: respóndala en el servidor."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
+msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
+msgstr[0] "El servidor de calendario no muestra su respuesta a «{title}»: la reunión se cambió allí, o la respuesta no se aceptó. Mire la reunión y respóndala de nuevo si hace falta."
+msgstr[1] "El servidor de calendario no muestra sus respuestas a {n} reuniones: se cambiaron allí, o las respuestas no se aceptaron. Mírelas y respóndalas de nuevo si hace falta."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
@@ -20553,6 +20603,18 @@ msgstr "El servidor de calendario de {account} tiene un certificado que no es de
 #, fuzzy
 msgid "The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
 msgstr "El servidor de calendario de {account} no aceptó el inicio de sesión. MailCraft lo intentará de nuevo más tarde o cuando cambie la contraseña."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server tells the organizer your answer by itself. Nothing was changed or sent. Say that this is meant with \"send\": true."
+msgstr "El servidor de calendario comunica él mismo su respuesta al organizador. No se ha cambiado ni enviado nada. Confirme que es lo que quiere con \"send\": true."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "The calendar server's document of this meeting doesn't say plainly which answer is yours, so it can't be answered from here: answer it on the server."
+msgstr "El documento de esta reunión en el servidor de calendario no indica con claridad qué respuesta es la suya, así que no se puede responder desde aquí: respóndala en el servidor."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23326,6 +23388,12 @@ msgid "This meeting"
 msgstr "Esta reunión"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "This meeting hasn't been read whole from the calendar server yet. Let Send/Receive finish, then answer it."
+msgstr "Esta reunión aún no se ha leído por completo del servidor de calendario. Deje que Enviar y recibir termine y respóndala después."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This meeting hasn't reached the server of {who} yet."
@@ -25511,7 +25579,7 @@ msgid "You organize this meeting, so there is nobody to propose another time to.
 msgstr "Usted organiza esta reunión, así que no hay nadie a quien proponer otra hora."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/dav_answers.rs
 #, fuzzy
 msgid "You organize this meeting, so there is nobody to send an answer to."
 msgstr "Usted organiza esta reunión, así que no hay nadie a quien enviar una respuesta."
@@ -25557,6 +25625,18 @@ msgstr "Ha aceptado provisionalmente esta reunión."
 #, fuzzy
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Está trabajando sin conexión. Desactive Trabajar sin conexión (Enviar y recibir) para conectarse."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_answers.rs
+#, fuzzy
+msgid "Your address isn't among the people invited to this meeting, so it can't be answered from here."
+msgstr "Su dirección no está entre las personas invitadas a esta reunión, así que no se puede responder desde aquí."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Your answer is saved on the calendar server, and the server tells the organizer."
+msgstr "Su respuesta se guarda en el servidor de calendario, y el servidor se la comunica al organizador."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -28374,7 +28454,7 @@ msgid "the account has no user name or e-mail address to sign in with"
 msgstr "la cuenta no tiene nombre de usuario ni dirección de correo para iniciar sesión"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
+#: crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/dav_answers.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "the account is gone"
 msgstr "la cuenta ya no existe"

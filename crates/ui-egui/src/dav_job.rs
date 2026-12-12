@@ -354,6 +354,17 @@ impl MailApp {
             );
             self.status(crate::i18n::fmt(&text, &[("title", first)]));
         }
+        // Answers to meetings that the server doesn't show (#209): given up, and the owner is told.
+        let unanswered: Vec<&str> =
+            applied.get("unanswered").and_then(Value::as_array).map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        if let Some(first) = unanswered.first() {
+            let text = tln!(
+                unanswered.len(),
+                "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to.",
+                "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
+            );
+            self.status(crate::i18n::fmt(&text, &[("title", first)]));
+        }
         // A password the server took is held for the session (the one that was sent, not what
         // would be found now), and remembered when the owner lets it be, unless it is the mail
         // password: that one is looked up at every job, by the rule as it stands.
