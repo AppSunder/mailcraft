@@ -21636,6 +21636,18 @@ msgstr "Die Anmeldedaten dieses Kontos werden nie an diese Server gesendet: Sie 
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Das Dokument dieses Termins vom Kalenderserver ist auf diesem Computer nicht gespeichert, daher kann er hier nicht geändert werden: Ändern Sie ihn auf dem Server."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Das Dokument dieses Termins vom Kalenderserver ist auf diesem Computer nicht gespeichert, daher kann er hier nicht gelöscht werden: Löschen Sie ihn auf dem Server."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Das Dokument dieses Termins auf dem Kalenderserver enthält mehr, als MailCraft davon zeigt (weitere Tage, Personen oder mehr als einen Termin), daher kann er hier weder geändert noch gelöscht werden: Erledigen Sie das auf dem Server."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 msgid "This attachment could not be previewed."

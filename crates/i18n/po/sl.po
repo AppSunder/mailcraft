@@ -22902,6 +22902,18 @@ msgstr "Prijavni podatki tega računa nikoli ne gredo na te strežnike: potrebuj
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Dokument tega sestanka s strežnika koledarja ni shranjen v tem računalniku, zato ga od tu ni mogoče spremeniti: spremenite ga na strežniku."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Dokument tega sestanka s strežnika koledarja ni shranjen v tem računalniku, zato ga od tu ni mogoče izbrisati: izbrišite ga na strežniku."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Dokument tega sestanka na strežniku koledarja vsebuje več, kot od njega prikazuje MailCraft (druge dni, osebe ali več kot en sestanek), zato ga od tu ni mogoče spremeniti ali izbrisati: to storite na strežniku."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

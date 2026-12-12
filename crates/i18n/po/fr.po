@@ -22197,6 +22197,18 @@ msgstr "L'identification de ce compte n'est jamais envoyée à ces serveurs : il
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Le document de ce rendez-vous provenant du serveur de calendrier n'est pas conservé sur cet ordinateur ; il ne peut donc pas être modifié d'ici : modifiez-le sur le serveur."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Le document de ce rendez-vous provenant du serveur de calendrier n'est pas conservé sur cet ordinateur ; il ne peut donc pas être supprimé d'ici : supprimez-le sur le serveur."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Le document de ce rendez-vous sur le serveur de calendrier contient plus que ce que MailCraft en affiche (d'autres jours, des personnes ou plus d'un rendez-vous) ; il ne peut donc être ni modifié ni supprimé d'ici : faites-le sur le serveur."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

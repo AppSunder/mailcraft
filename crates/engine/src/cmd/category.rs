@@ -256,7 +256,10 @@ fn tell_events(s: &mut Session, before: &[mailcraft_model::Event]) -> Result<(),
 pub(crate) fn told(s: &Session, e: &mailcraft_model::Event) -> bool {
     let mb = &s.mailbox;
     let shared = mb.calendar(e.calendar).and_then(|c| mb.account(c.origin.account)).is_some_and(|a| a.is_shared());
-    let dav = s.dav_enabled && super::remote::dav_addable(mb, e.calendar) && super::remote::dav_changeable(e, e).is_ok();
+    let dav = s.dav_enabled
+        && super::remote::dav_addable(mb, e.calendar)
+        && super::remote::dav_changeable(e, e).is_ok()
+        && super::remote::dav_shown(s, e).is_ok();
     !shared && (super::remote::writable(mb, e.calendar).is_ok() || dav)
 }
 

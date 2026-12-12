@@ -22783,6 +22783,18 @@ msgstr "El inicio de sesión de esta cuenta nunca se envía a estos servidores: 
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "El documento de esta cita del servidor de calendario no se guarda en este equipo, así que no se puede cambiar desde aquí: cámbiela en el servidor."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "El documento de esta cita del servidor de calendario no se guarda en este equipo, así que no se puede eliminar desde aquí: elimínela en el servidor."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "El documento de esta cita en el servidor de calendario contiene más de lo que MailCraft muestra (más días, personas o más de una cita), así que no se puede cambiar ni eliminar desde aquí: hágalo en el servidor."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

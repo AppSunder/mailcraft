@@ -22851,6 +22851,18 @@ msgstr "Datele de conectare ale acestui cont nu ajung niciodată la aceste serve
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Documentul acestei programări de pe serverul de calendar nu este păstrat pe acest computer, deci nu poate fi modificat de aici: modificați-l pe server."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Documentul acestei programări de pe serverul de calendar nu este păstrat pe acest computer, deci nu poate fi ștearsă de aici: ștergeți-o pe server."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Documentul acestei programări de pe serverul de calendar conține mai mult decât arată MailCraft din el (alte zile, persoane sau mai mult de o programare), deci nu poate fi modificată sau ștearsă de aici: faceți acest lucru pe server."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

@@ -124,9 +124,32 @@ fn a_changed_reminder_leaves_the_other_alarms() {
 proptest! {
     #[test]
     fn any_text_never_panics(raw in ".{0,400}", fresh in ".{0,400}") {
-        let _ = patch_event(&raw, &fresh, &[]);
+        let _ = (patch_event(&raw, &fresh, &[]), shape(&raw), shape(&RAW.replace("SUMMARY:Alt", &raw)));
         let _ = patch_event(&raw, FRESH, &[]);
         let _ = patch_event(RAW, &fresh, &["VALARM"]);
         let _ = patch_event(&RAW.replace("TRIGGER:-PT15M", &raw), FRESH, &["VALARM", "DTSTART"]);
     }
+}
+
+/// What decides whether an event read from a document shows all of it (#209 D6): the events, the
+/// people and the days of its own the document has, not what a reader makes of them.
+#[test]
+fn a_documents_shape_is_what_it_says_not_what_is_read_of_it() {
+    let with = |extra: &str| RAW.replace("SUMMARY:Alt\r\n", &format!("SUMMARY:Alt\r\n{extra}"));
+    let one = Shape { events: 1, ..Shape::default() };
+    assert_eq!(shape(RAW), Some(one.clone()));
+    // An organizer alone counts, and so does a person named by no address.
+    for people in ["ORGANIZER:urn:uuid:77aa\r\n", "ATTENDEE;PARTSTAT=ACCEPTED:urn:uuid:5f0c\r\n"] {
+        assert_eq!(shape(&with(people)), Some(Shape { people: true, ..one.clone() }), "{people}");
+    }
+    // Somebody an alarm writes to is not a person of the event.
+    let mail = "BEGIN:VALARM\r\nACTION:EMAIL\r\nATTENDEE:mailto:ada@example.org\r\nTRIGGER:-PT1H\r\nEND:VALARM\r\nEND:VEVENT";
+    assert_eq!(shape(&RAW.replace("END:VEVENT", mail)), Some(one.clone()));
+    for days in ["RDATE:20261203T090000Z\r\n", "EXRULE:FREQ=DAILY;COUNT=2\r\n", "recurrence-id:20261201T090000Z\r\n"] {
+        assert_eq!(shape(&with(days)), Some(Shape { own_days: true, ..one.clone() }), "{days}");
+    }
+    assert_eq!(shape(&with("RRULE:FREQ=HOURLY\r\nRRULE:FREQ=DAILY\r\n")), Some(Shape { rules: 2, ..one.clone() }));
+    let second = "BEGIN:VEVENT\r\nUID:abc-2\r\nEND:VEVENT\r\nEND:VCALENDAR";
+    assert_eq!(shape(&RAW.replace("END:VCALENDAR", second)), Some(Shape { events: 2, ..one }));
+    assert_eq!(shape(&RAW.replace("END:VEVENT\r\n", "")), None, "a component left open");
 }

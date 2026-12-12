@@ -1548,8 +1548,8 @@ pub(crate) fn text_size(e: &Event) -> usize {
 /// The kept documents, where there is a place to keep them.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod raw {
-    pub(in crate::cmd) use crate::dav_raw::has;
-    pub(super) use crate::dav_raw::{Store, name_of, read, sweep};
+    pub(super) use crate::dav_raw::{Store, name_of, sweep};
+    pub(in crate::cmd) use crate::dav_raw::{has, read};
 }
 
 /// Without a folder to keep them in (the browser): none is kept.
@@ -1571,7 +1571,7 @@ pub(super) mod raw {
         }
     }
     pub(super) fn sweep(_: &Path, _: u64, _: &HashSet<String>) {}
-    pub(super) fn read(_: &Path, _: mailcraft_model::Id, _: &str) -> Option<String> {
+    pub(in crate::cmd) fn read(_: &Path, _: mailcraft_model::Id, _: &str) -> Option<String> {
         None
     }
     pub(in crate::cmd) fn has(_: &Path, _: mailcraft_model::Id, _: &str) -> bool {

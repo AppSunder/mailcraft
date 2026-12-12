@@ -22206,6 +22206,18 @@ msgstr "De aanmeldgegevens van dit account gaan nooit naar deze servers: ze hebb
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Het document van deze afspraak van de agendaserver wordt niet op deze computer bewaard, dus het kan hier niet worden gewijzigd: wijzig het op de server."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Het document van deze afspraak van de agendaserver wordt niet op deze computer bewaard, dus hij kan hier niet worden verwijderd: verwijder hem op de server."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Het document van deze afspraak op de agendaserver bevat meer dan MailCraft ervan toont (meer dagen, personen of meer dan één afspraak), dus hij kan hier niet worden gewijzigd of verwijderd: doe dat op de server."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

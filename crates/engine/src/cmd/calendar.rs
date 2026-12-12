@@ -116,20 +116,26 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
     let id = target(s, v)?;
     let e = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
     may_alter(s, &e)?;
-    document_kept(s, &e)?;
+    document_kept(s, &e, false)?;
     Ok(e)
 }
 
 /// A calendar server's event is changed in the document the server sent (#209 D6): without that
 /// document kept here (no mailbox file, too large, let go of for room, or cleared), a change could
 /// never go up, so it is refused. One just made here, waiting for the read that brings its document
-/// and its ETag, is not: its change waits for that read. (Deleting needs no document.)
-fn document_kept(s: &Session, e: &Event) -> Result<(), CmdError> {
+/// and its ETag, is not: its change waits for that read. Nor is it deleted (`deleting`): only the
+/// document tells whether it holds more than the event shows ([`remote::dav_shown`]).
+pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<(), CmdError> {
     if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
         return Ok(());
     }
     if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::has(file, e.origin.account, &e.origin.id)) {
         return Ok(());
+    }
+    if deleting {
+        return Err(fail(
+            "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server.",
+        ));
     }
     Err(fail(
         "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server.",
@@ -146,6 +152,7 @@ fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
         remote::writable_for_new(s, e.calendar)?;
         if remote::dav_addable(&s.mailbox, e.calendar) && !e.origin.id.is_empty() {
             remote::dav_changeable(e, e)?;
+            remote::dav_shown(s, e)?;
         }
     }
     Ok(())
@@ -166,6 +173,8 @@ fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
     if !e.attendees.is_empty() || e.origin.guest {
         return Err(fail("A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."));
     }
+    remote::dav_shown(s, &e)?;
+    document_kept(s, &e, true)?;
     Ok(Some(e))
 }
 

@@ -22754,6 +22754,18 @@ msgstr "此账户的登录凭据绝不会发送到这些服务器：它们需要
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "此约会来自日历服务器的文档未保存在这台计算机上，因此无法在此处更改：请在服务器上更改。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "此约会来自日历服务器的文档未保存在这台计算机上，因此无法在此处删除：请在服务器上删除。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "日历服务器上此约会的文档包含的内容多于 MailCraft 所显示的内容（其他日期、人员或多个约会），因此无法在此处更改或删除：请在服务器上操作。"
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

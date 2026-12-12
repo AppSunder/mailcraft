@@ -22767,6 +22767,18 @@ msgstr "このアカウントのサインイン情報がこれらのサーバー
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "この予定のカレンダー サーバーのドキュメントはこのコンピューターに保持されていません。そのため、ここからは変更できません。サーバーで変更してください。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "この予定のカレンダー サーバーのドキュメントはこのコンピューターに保持されていません。そのため、ここからは削除できません。サーバーで削除してください。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "カレンダー サーバー上のこの予定のドキュメントには、MailCraft が表示している以上の内容 (ほかの日、参加者、または複数の予定) が含まれています。そのため、ここからは変更も削除もできません。サーバーで行ってください。"
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

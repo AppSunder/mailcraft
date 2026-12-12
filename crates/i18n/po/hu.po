@@ -22777,6 +22777,18 @@ msgstr "A fiók bejelentkezési adatai sosem jutnak el ezekhez a kiszolgálókho
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Ennek a találkozónak a naptárkiszolgálóról származó dokumentuma nincs tárolva ezen a számítógépen, ezért innen nem módosítható: módosítsa a kiszolgálón."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Ennek a találkozónak a naptárkiszolgálóról származó dokumentuma nincs tárolva ezen a számítógépen, ezért innen nem törölhető: törölje a kiszolgálón."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Ennek a találkozónak a naptárkiszolgálón lévő dokumentuma többet tartalmaz, mint amennyit a MailCraft megjelenít belőle (további napok, személyek vagy egynél több találkozó), ezért innen nem módosítható és nem törölhető: tegye meg a kiszolgálón."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

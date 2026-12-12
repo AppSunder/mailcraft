@@ -22814,6 +22814,18 @@ msgstr "Bu hesabın oturum açma bilgileri bu sunuculara asla gönderilmez: kend
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Bu randevunun takvim sunucusundaki belgesi bu bilgisayarda tutulmuyor, bu yüzden buradan değiştirilemez: sunucuda değiştirin."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Bu randevunun takvim sunucusundaki belgesi bu bilgisayarda tutulmuyor, bu yüzden buradan silinemez: sunucuda silin."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Bu randevunun takvim sunucusundaki belgesi, MailCraft'ın gösterdiğinden fazlasını içeriyor (başka günler, kişiler veya birden fazla randevu), bu yüzden buradan değiştirilemez veya silinemez: bunu sunucuda yapın."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

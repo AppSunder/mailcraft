@@ -22853,6 +22853,18 @@ msgstr "Přihlašovací údaje tohoto účtu se na tyto servery nikdy neposílaj
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Dokument této schůzky ze serveru kalendáře není v tomto počítači uložen, proto ji odsud nelze změnit: změňte ji na serveru."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Dokument této schůzky ze serveru kalendáře není v tomto počítači uložen, proto ji odsud nelze smazat: smažte ji na serveru."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Dokument této schůzky na serveru kalendáře obsahuje víc, než z něj MailCraft zobrazuje (další dny, osoby nebo více než jednu schůzku), proto ji odsud nelze změnit ani smazat: udělejte to na serveru."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

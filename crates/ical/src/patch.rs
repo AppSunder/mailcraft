@@ -146,6 +146,40 @@ fn reminder_alarm(groups: &[Group<'_>], paths: &[Vec<String>]) -> Option<std::op
     })
 }
 
+/// What a calendar server's document of one event holds that decides whether the event read from
+/// it shows all of it (#209 D6): a reader keeps what it knows and skips the rest, so a meeting
+/// whose people it can't name, or days it doesn't read, would otherwise look like one appointment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shape {
+    /// How many events (`VEVENT`) the document has, a day of a series changed on its own included.
+    pub events: usize,
+    /// Whether people are in it (`ORGANIZER`, `ATTENDEE`), however they are named.
+    pub people: bool,
+    /// Whether it gives days of its own: `RDATE`, `EXRULE`, `RECURRENCE-ID`.
+    pub own_days: bool,
+    /// How many rules (`RRULE`) it has.
+    pub rules: usize,
+}
+
+/// The [`Shape`] of `raw`; `None` when it is no calendar whose components open and close in turn.
+pub fn shape(raw: &str) -> Option<Shape> {
+    let groups = groups(raw)?;
+    let paths = paths(&groups)?;
+    let mut out = Shape { events: events(&groups), ..Shape::default() };
+    for (g, path) in groups.iter().zip(&paths) {
+        if !is_event(path) {
+            continue;
+        }
+        match g.name.as_str() {
+            "ORGANIZER" | "ATTENDEE" => out.people = true,
+            "RDATE" | "EXRULE" | "RECURRENCE-ID" => out.own_days = true,
+            "RRULE" => out.rules = out.rules.saturating_add(1),
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
 /// The properties that say when the event is: named together in what changed, or not at all.
 pub const TIMES: [&str; 3] = ["DTSTART", "DTEND", "DURATION"];
 

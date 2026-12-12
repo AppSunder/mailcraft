@@ -22810,6 +22810,18 @@ msgstr "O login desta conta nunca vai para esses servidores: eles precisam de um
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "O documento deste compromisso do servidor de calendário não é mantido neste computador, então não pode ser alterado daqui: altere-o no servidor."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "O documento deste compromisso do servidor de calendário não é mantido neste computador, então não pode ser excluído daqui: exclua-o no servidor."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "O documento deste compromisso no servidor de calendário contém mais do que o MailCraft mostra dele (outros dias, pessoas ou mais de um compromisso), então não pode ser alterado nem excluído daqui: faça isso no servidor."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy

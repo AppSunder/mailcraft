@@ -844,6 +844,7 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
         // (As a single delete asks it: a calendar the account may only read, or a copy of one on
         // the web, #209.)
         super::may_alter(s, &r.event)?;
+        super::document_kept(s, &r.event, true)?;
         if let Some(day) = r.item.day {
             // Every day of this series that the batch takes, not just this one, has to fit.
             let more = resolved.iter().filter(|other| other.event.id == r.event.id && other.item.day.is_some()).count();

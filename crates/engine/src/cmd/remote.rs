@@ -967,6 +967,27 @@ pub(crate) fn dav_changeable(before: &Event, after: &Event) -> Result<(), CmdErr
     Ok(())
 }
 
+/// Whether a calendar server's document of `e` holds no more than `e` shows (#209 D6): one
+/// event, nobody in it (however the people are named), no days of its own (`RDATE`, `EXRULE`,
+/// `RECURRENCE-ID`), and a rule only for a series MailCraft read as one. Decided from the document
+/// kept here, not from the event: a reader skips what it doesn't know, and changing or deleting
+/// what it skipped would lose it on the server. An event with no document kept here passes: one
+/// made here and not read back has nothing more in it, and for any other the caller asks that its
+/// document is kept.
+pub(crate) fn dav_shown(s: &Session, e: &Event) -> Result<(), CmdError> {
+    if e.origin.id.is_empty() || !dav_addable(&s.mailbox, e.calendar) {
+        return Ok(());
+    }
+    let Some(raw) = s.path.as_deref().and_then(|file| super::dav_sync::raw::read(file, e.origin.account, &e.origin.id)) else { return Ok(()) };
+    let rules = usize::from(e.recurrence.is_some());
+    if mailcraft_ical::shape(&raw).is_some_and(|d| d.events == 1 && !d.people && !d.own_days && d.rules == rules) {
+        return Ok(());
+    }
+    Err(fail(
+        "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server.",
+    ))
+}
+
 /// [`writable`] for an event about to be made in `calendar`: also a CalDAV calendar new events
 /// may go into ([`dav_addable`]), while the feature is switched on (`Session::dav_enabled`):
 /// switched off, nothing would send the change, so it is refused as before.
