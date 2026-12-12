@@ -10,8 +10,8 @@
 //! never a setting: the window holds it, per origin ([`DavServer::origins`]), and never lends one
 //! origin's to another.
 //!
-//! Everything here ships switched off ([`Session::dav_enabled`], read by the host from
-//! `MAILCRAFT_DAV=1`) until the feature is ready.
+//! A preview ([`Session::dav_enabled`]): on in the desktop app unless it is started with
+//! `MAILCRAFT_DAV=0`, off everywhere else. Calendars are only read ([`Session::dav_writes_on`]).
 
 use mailcraft_model::{Account, DavServer};
 use serde_json::{Value, json};
@@ -29,7 +29,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// Why the feature is out of reach, when it is: it ships switched off.
+/// Why the feature is out of reach, when it is: the host didn't switch it on.
 pub(super) fn switched_on(s: &Session) -> Option<&'static str> {
     if s.dav_enabled { None } else { Some("isn't switched on yet") }
 }

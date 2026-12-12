@@ -6989,8 +6989,8 @@ msgstr "次のスペル ミスを検索"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にするか、保存してから ファイル › 情報 で各サーバーのパスワードを入力してください。"
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にしてください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -15080,6 +15080,12 @@ msgstr "差出人を信頼できる場合のみ、ファイルをプレビュー
 msgid "Preview lines in the message list"
 msgstr "メッセージ一覧のプレビュー行数"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr "プレビュー版: 予定表は今のところ読み取り専用で、連絡先はまだ読み取りません。"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -16957,8 +16963,8 @@ msgstr "切り替える前にメールボックスのコピーを保存してい
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。"
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動で予定表を読み取ります。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20667,8 +20673,8 @@ msgstr "連絡先のフォームが閉じられました。鍵を追加するに
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "連絡先は別のサーバーにあります。ファイル › 情報でそのパスワードを入力します。"
+msgid "The contacts are on another server. Its password isn't needed yet."
+msgstr "連絡先は別のサーバーにあります。そのパスワードはまだ必要ありません。"
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -26793,6 +26799,12 @@ msgstr "時間"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud には Apple Account のパスワードではなく、アプリ用パスワードが必要です。"
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -31203,9 +31215,9 @@ msgstr[0] "予定表アイテムを{n} 件選択中"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
-msgstr[0] "予定表またはアドレス帳 {n} 件を読み取り済み"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
+msgstr[0] "予定表 {n} 件を読み取り済み"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32468,6 +32480,23 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にするか、保存してから ファイル › 情報 で各サーバーのパスワードを入力してください。"
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。"
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "連絡先は別のサーバーにあります。ファイル › 情報でそのパスワードを入力します。"
+
+#, fuzzy
+#~ msgid "{n} calendar or address book read"
+#~ msgid_plural "{n} calendars and address books read"
+#~ msgstr[0] "予定表またはアドレス帳 {n} 件を読み取り済み"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

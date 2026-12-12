@@ -6777,8 +6777,8 @@ msgstr "Volgende spelfout zoeken"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "Zoeken meldt zich bij één server tegelijk aan: laat een van de twee adressen leeg, of sla op en geef elke server zijn wachtwoord in Bestand › Info."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+msgstr "Zoeken meldt zich bij één server tegelijk aan: laat een van de twee adressen leeg."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -14667,6 +14667,12 @@ msgstr "Bekijk alleen voorbeelden van bestanden als u de afzender vertrouwt."
 msgid "Preview lines in the message list"
 msgstr "Voorbeeldregels in de berichtenlijst"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr "Proefversie: agenda's zijn voorlopig alleen-lezen en contactpersonen worden nog niet gelezen."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -16469,8 +16475,8 @@ msgstr "Bezig met opslaan van een kopie van uw postvak vóór de overstap…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "Opslaan verstuurt zelf niets. MailCraft leest de servers daarna zelf."
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr "Opslaan verstuurt zelf niets. MailCraft leest de agenda's daarna zelf."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20103,8 +20109,8 @@ msgstr "Het formulier van de contactpersoon is gesloten: open het opnieuw om de 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "De contactpersonen staan op een andere server: Bestand › Info vraagt om het wachtwoord ervan."
+msgid "The contacts are on another server. Its password isn't needed yet."
+msgstr "De contactpersonen staan op een andere server. Het wachtwoord daarvan is nog niet nodig."
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -26203,6 +26209,12 @@ msgstr "uur"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud heeft een app-specifiek wachtwoord nodig, niet het wachtwoord van uw Apple Account."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -30620,10 +30632,10 @@ msgstr[1] "{n} agenda-items geselecteerd"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
-msgstr[0] "{n} agenda of adresboek gelezen"
-msgstr[1] "{n} agenda's en adresboeken gelezen"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
+msgstr[0] "{n} agenda gelezen"
+msgstr[1] "{n} agenda's gelezen"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32013,6 +32025,24 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "Zoeken meldt zich bij één server tegelijk aan: laat een van de twee adressen leeg, of sla op en geef elke server zijn wachtwoord in Bestand › Info."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "Opslaan verstuurt zelf niets. MailCraft leest de servers daarna zelf."
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "De contactpersonen staan op een andere server: Bestand › Info vraagt om het wachtwoord ervan."
+
+#, fuzzy
+#~ msgid "{n} calendar or address book read"
+#~ msgid_plural "{n} calendars and address books read"
+#~ msgstr[0] "{n} agenda of adresboek gelezen"
+#~ msgstr[1] "{n} agenda's en adresboeken gelezen"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

@@ -85,7 +85,19 @@ fn a_password_of_their_own_is_held_for_the_origin_the_field_names_and_no_other()
     assert!(d.save(&mut a));
     assert_eq!(a.dav_password(id, CAL).as_deref(), Some("own"));
     assert_eq!(a.dav_password(id, CARD), None, "never lent to another origin");
-    assert_eq!(a.dav_origins_wanting_password(id), vec![CARD.to_string()], "File › Info asks for the contacts' own");
+    assert!(a.dav_origins_wanting_password(id).is_empty(), "contacts aren't read yet: their password isn't asked for");
+}
+
+#[test]
+fn icloud_is_said_to_need_an_app_specific_password() {
+    let (mut a, id) = app();
+    let says = |a: &MailApp, origin| crate::dav_settings::icloud_password(a.session.mailbox.account(id).unwrap(), origin).is_some();
+    assert!(!says(&a, None) && !says(&a, Some(CAL)));
+    assert!(says(&a, Some("https://caldav.icloud.com")) && says(&a, Some("https://p07-caldav.icloud.com")));
+    assert!(!says(&a, Some("https://caldav.icloud.com.example.net")));
+    a.session.mailbox.account_mut(id).unwrap().email = "ada@icloud.com".into();
+    assert!(says(&a, None));
+    assert!(!says(&a, Some(CAL)), "an iCloud mail account whose calendars are elsewhere");
 }
 
 #[test]

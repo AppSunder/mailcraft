@@ -5814,7 +5814,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 msgstr ""
 
 #. interface
@@ -12526,6 +12526,11 @@ msgstr ""
 msgid "Preview lines in the message list"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 msgid "Previous"
@@ -14073,7 +14078,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
 msgstr ""
 
 #. interface
@@ -17152,7 +17157,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "The contacts are on another server: File › Info asks for its password."
+msgid "The contacts are on another server. Its password isn't needed yet."
 msgstr ""
 
 #. interface, what a command says
@@ -22275,6 +22280,11 @@ msgstr ""
 msgid "iCloud"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "icloud.com, me.com and mac.com"
@@ -25974,8 +25984,8 @@ msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
 msgstr[0] ""
 msgstr[1] ""
 

@@ -7007,8 +7007,8 @@ msgstr "Sonraki yazım hatasını bul"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "Bul her seferinde tek bir sunucuda oturum açar: iki adresten birini boş bırakın ya da kaydedip her sunucunun parolasını Dosya › Bilgi'de verin."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+msgstr "Bul her seferinde tek bir sunucuda oturum açar: iki adresten birini boş bırakın."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -15108,6 +15108,12 @@ msgstr "Dosyaları yalnızca gönderene güvendiğinizde önizleyin."
 msgid "Preview lines in the message list"
 msgstr "İleti listesindeki önizleme satırları"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr "Önizleme sürümü: takvimler şimdilik salt okunur, kişiler ise henüz okunmuyor."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -16989,8 +16995,8 @@ msgstr "Geçiş öncesinde posta kutunuzun bir kopyası kaydediliyor…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "Kaydetmek kendi başına hiçbir şey göndermez. MailCraft ardından sunucuları kendisi okur."
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr "Kaydetmek kendi başına hiçbir şey göndermez. MailCraft ardından takvimleri kendisi okur."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20703,8 +20709,8 @@ msgstr "Kişinin formu kapatılmış: anahtarı eklemek için formu yeniden aç�
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "Kişiler başka bir sunucuda: Dosya › Bilgi onun parolasını sorar."
+msgid "The contacts are on another server. Its password isn't needed yet."
+msgstr "Kişiler başka bir sunucuda. Onun parolası henüz gerekmiyor."
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -26861,6 +26867,12 @@ msgstr "saat"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud, Apple Hesabınızın parolasını değil, uygulamaya özel bir parola ister."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -31290,10 +31302,10 @@ msgstr[1] "{n} takvim öğesi seçili"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
-msgstr[0] "{n} takvim veya adres defteri okundu"
-msgstr[1] "{n} takvim ve adres defteri okundu"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
+msgstr[0] "{n} takvim okundu"
+msgstr[1] "{n} takvim okundu"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32683,6 +32695,24 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "Bul her seferinde tek bir sunucuda oturum açar: iki adresten birini boş bırakın ya da kaydedip her sunucunun parolasını Dosya › Bilgi'de verin."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "Kaydetmek kendi başına hiçbir şey göndermez. MailCraft ardından sunucuları kendisi okur."
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "Kişiler başka bir sunucuda: Dosya › Bilgi onun parolasını sorar."
+
+#, fuzzy
+#~ msgid "{n} calendar or address book read"
+#~ msgid_plural "{n} calendars and address books read"
+#~ msgstr[0] "{n} takvim veya adres defteri okundu"
+#~ msgstr[1] "{n} takvim ve adres defteri okundu"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

@@ -7005,8 +7005,8 @@ msgstr "Localizar próximo erro ortográfico"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "Localizar entra em um servidor por vez: deixe um dos dois endereços vazio, ou salve e informe a senha de cada servidor em Arquivo › Informações."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+msgstr "Localizar entra em um servidor por vez: deixe um dos dois endereços vazio."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -15104,6 +15104,12 @@ msgstr "Pré-visualizar arquivos só quando confiar no remetente."
 msgid "Preview lines in the message list"
 msgstr "Linhas de prévia na lista de mensagens"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr "Versão prévia: por enquanto os calendários são somente leitura, e os contatos ainda não são lidos."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -16985,8 +16991,8 @@ msgstr "Salvando uma cópia da sua caixa antes da troca…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "Salvar não envia nada. O MailCraft lê os servidores depois, por conta própria."
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr "Salvar não envia nada. O MailCraft lê os calendários depois, por conta própria."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20699,8 +20705,8 @@ msgstr "O formulário do contato foi fechado: abra de novo para adicionar a chav
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "Os contatos estão em outro servidor: Arquivo › Informações pede a senha dele."
+msgid "The contacts are on another server. Its password isn't needed yet."
+msgstr "Os contatos estão em outro servidor. A senha dele ainda não é necessária."
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -26857,6 +26863,12 @@ msgstr "horas"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "O iCloud precisa de uma senha específica do app, não da senha da sua Conta Apple."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -31286,10 +31298,10 @@ msgstr[1] "{n} itens do calendário selecionados"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
-msgstr[0] "{n} calendário ou catálogo de endereços lido"
-msgstr[1] "{n} calendários e catálogos de endereços lidos"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
+msgstr[0] "{n} calendário lido"
+msgstr[1] "{n} calendários lidos"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32680,6 +32692,24 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "Localizar entra em um servidor por vez: deixe um dos dois endereços vazio, ou salve e informe a senha de cada servidor em Arquivo › Informações."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "Salvar não envia nada. O MailCraft lê os servidores depois, por conta própria."
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "Os contatos estão em outro servidor: Arquivo › Informações pede a senha dele."
+
+#, fuzzy
+#~ msgid "{n} calendar or address book read"
+#~ msgid_plural "{n} calendars and address books read"
+#~ msgstr[0] "{n} calendário ou catálogo de endereços lido"
+#~ msgstr[1] "{n} calendários e catálogos de endereços lidos"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

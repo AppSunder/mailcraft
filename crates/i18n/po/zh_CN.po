@@ -6987,8 +6987,8 @@ msgstr "查找下一个拼写错误"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "查找一次只登录一台服务器：请将两个地址之一留空，或先保存，再在“文件 › 信息”中为每台服务器输入其密码。"
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+msgstr "查找一次只登录一台服务器：请将两个地址之一留空。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -15072,6 +15072,12 @@ msgstr "仅预览来自可信发件人的文件。"
 msgid "Preview lines in the message list"
 msgstr "邮件列表中的预览行数"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr "预览版：日历目前为只读，联系人尚不读取。"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -16948,8 +16954,8 @@ msgstr "正在切换前保存邮箱副本…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取日历。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20654,8 +20660,8 @@ msgstr "联系人的表单已关闭：再次打开以添加密钥"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "联系人在另一台服务器上：“文件 › 信息”会要求输入其密码。"
+msgid "The contacts are on another server. Its password isn't needed yet."
+msgstr "联系人在另一台服务器上。目前还不需要它的密码。"
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -26788,6 +26794,12 @@ msgstr "小时"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud 需要 App 专用密码，而不是您的 Apple 账户密码。"
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -31198,9 +31210,9 @@ msgstr[0] "已选择 {n} 个日历项目"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
-msgstr[0] "已读取 {n} 个日历或通讯录"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
+msgstr[0] "已读取 {n} 个日历"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32463,6 +32475,23 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "查找一次只登录一台服务器：请将两个地址之一留空，或先保存，再在“文件 › 信息”中为每台服务器输入其密码。"
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "联系人在另一台服务器上：“文件 › 信息”会要求输入其密码。"
+
+#, fuzzy
+#~ msgid "{n} calendar or address book read"
+#~ msgid_plural "{n} calendars and address books read"
+#~ msgstr[0] "已读取 {n} 个日历或通讯录"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

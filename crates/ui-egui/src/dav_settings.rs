@@ -19,7 +19,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use egui::Ui;
 use mailcraft_engine::cmd::dav_account::may_have;
-use mailcraft_model::{Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, origin_of};
+use mailcraft_model::{Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, origin_of, provider};
 use serde_json::json;
 
 use crate::dav_find::{DavFindEvent, DavFindJob};
@@ -439,6 +439,26 @@ impl DavSettings {
     }
 }
 
+/// What the preview does and doesn't do (#209).
+fn preview() -> &'static str {
+    tl!("Preview: calendars are read-only for now, and contacts aren't read yet.")
+}
+
+/// What iCloud wants for a password, when the server at `origin` is iCloud's, or, before there is
+/// an address, when the account `a` is.
+pub(crate) fn icloud_password(a: &Account, origin: Option<&str>) -> Option<&'static str> {
+    let icloud = match origin {
+        Some(origin) => provider::is_icloud_dav(origin.strip_prefix("https://").unwrap_or(origin)),
+        None => {
+            let domain = a.email.rsplit('@').next().unwrap_or_default();
+            provider::dav_by_domain(domain)
+                .or_else(|| provider::dav_by_imap_host(a.incoming.as_ref().map(|s| s.host.as_str()).unwrap_or_default()))
+                .is_some_and(|p| p.service == "iCloud")
+        }
+    };
+    icloud.then(|| tl!("iCloud needs an app-specific password, not your Apple Account password."))
+}
+
 /// A small dim line under a field.
 fn hint(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.label(egui::RichText::new(text).color(t.text_dim).size(11.0));
@@ -468,7 +488,7 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
             if n == 0 {
                 return None;
             }
-            return Some(tln!(n, "{n} calendar or address book read", "{n} calendars and address books read"));
+            return Some(tln!(n, "{n} calendar read", "{n} calendars read"));
         }
     };
     Some(said.to_string())
@@ -490,6 +510,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     let (mut submit, mut close, mut stop, mut find, mut answer) = (false, false, false, false, None);
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
         ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", &who)]));
+        hint(ui, t, preview());
         ui.label(tl!("Calendars"));
         crate::text_menu::field(
             ui.add(egui::TextEdit::singleline(&mut d.calendars).hint_text("https://dav.example.org/calendars/ada/").desired_width(f32::INFINITY)),
@@ -526,7 +547,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                 d.password_typed();
             }
             if d.contacts_elsewhere() {
-                hint(ui, t, tl!("The contacts are on another server: File › Info asks for its password."));
+                hint(ui, t, tl!("The contacts are on another server. Its password isn't needed yet."));
             }
             let said = if remember {
                 tl!("Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it.")
@@ -544,12 +565,15 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                 );
             }
         }
+        if let Some(line) = icloud_password(&account, d.password_origin().as_deref()) {
+            hint(ui, t, line);
+        }
         if app.services.dav_find.is_some() {
             ui.horizontal(|ui| {
                 let tip = if app.unconfirmed {
                     tl!("This mailbox was opened from a file: confirm its servers first")
                 } else if d.own_password() && d.contacts_elsewhere() {
-                    tl!("Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info.")
+                    tl!("Find signs in to one server at a time: leave one of the two addresses empty.")
                 } else if d.find_password(app).is_none() {
                     tl!("Give the password first.")
                 } else {
@@ -632,7 +656,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                 .on_hover_text(tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."))
                 .clicked();
         }
-        hint(ui, t, tl!("Saving sends nothing itself. MailCraft then reads the servers on its own."));
+        hint(ui, t, tl!("Saving sends nothing itself. MailCraft then reads the calendars on its own."));
         let ready = !(d.calendars.trim().is_empty() && d.contacts.trim().is_empty());
         let (ok, cancel) = buttons(ui, tl!("Save"), ready);
         submit = ok || (enter && ready);
@@ -683,10 +707,10 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
             let _ = app.run("ui.dialog", json!({"name": "davSettings", "id": a.id}));
         }
     });
-    if let Some(status) = status {
+    for line in [Some(preview().to_string()), status].into_iter().flatten() {
         ui.horizontal(|ui| {
             ui.add_space(36.0);
-            ui.label(egui::RichText::new(status).font(regular(11.5)).color(t.text_dim));
+            ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
         });
     }
     ui.add_space(4.0);

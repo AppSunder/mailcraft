@@ -7018,8 +7018,8 @@ msgstr "Najít další pravopisnou chybu"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "Hledání se přihlašuje vždy jen k jednomu serveru: jednu z obou adres nechte prázdnou, nebo nastavení uložte a heslo každého serveru zadejte v Soubor › Informace."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+msgstr "Hledání se přihlašuje vždy jen k jednomu serveru: jednu z obou adres nechte prázdnou."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -15129,6 +15129,12 @@ msgstr "Náhledy souborů zobrazujte pouze tehdy, pokud důvěřujete odesílate
 msgid "Preview lines in the message list"
 msgstr "Řádky náhledu v seznamu zpráv"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr "Zkušební verze: kalendáře jsou zatím jen pro čtení a kontakty se ještě nenačítají."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -17013,8 +17019,8 @@ msgstr "Před přepnutím ukládám kopii vaší poštovní schránky…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "Samotné uložení nic neodesílá. MailCraft potom servery čte sám."
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr "Samotné uložení nic neodesílá. MailCraft potom kalendáře čte sám."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20731,8 +20737,8 @@ msgstr "Formulář kontaktu byl zavřen: otevřete ho znovu a přidejte klíč"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "Kontakty jsou na jiném serveru: Soubor › Informace se zeptá na jeho heslo."
+msgid "The contacts are on another server. Its password isn't needed yet."
+msgstr "Kontakty jsou na jiném serveru. Jeho heslo zatím není potřeba."
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -26921,6 +26927,12 @@ msgstr "hodin"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud vyžaduje heslo pro konkrétní aplikaci, ne heslo k vašemu účtu Apple."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -31369,11 +31381,11 @@ msgstr[2] "Vybráno {n} položek kalendáře"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
-msgstr[0] "{n} kalendář nebo adresář načten"
-msgstr[1] "{n} kalendáře nebo adresáře načteny"
-msgstr[2] "{n} kalendářů a adresářů načteno"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
+msgstr[0] "{n} kalendář načten"
+msgstr[1] "{n} kalendáře načteny"
+msgstr[2] "{n} kalendářů načteno"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32892,6 +32904,25 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "Hledání se přihlašuje vždy jen k jednomu serveru: jednu z obou adres nechte prázdnou, nebo nastavení uložte a heslo každého serveru zadejte v Soubor › Informace."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "Samotné uložení nic neodesílá. MailCraft potom servery čte sám."
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "Kontakty jsou na jiném serveru: Soubor › Informace se zeptá na jeho heslo."
+
+#, fuzzy
+#~ msgid "{n} calendar or address book read"
+#~ msgid_plural "{n} calendars and address books read"
+#~ msgstr[0] "{n} kalendář nebo adresář načten"
+#~ msgstr[1] "{n} kalendáře nebo adresáře načteny"
+#~ msgstr[2] "{n} kalendářů a adresářů načteno"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
