@@ -641,6 +641,11 @@ impl PlaceState {
         self.dragging == Some(Zone::Body)
     }
 
+    /// A link was followed: the click on it selects nothing, however long it took.
+    pub(super) fn unselect(&mut self) {
+        (self.selection, self.pressed, self.dragging) = (None, None, None);
+    }
+
     pub(super) fn menu_link(&self) -> Option<Arc<str>> {
         self.menu_link.clone()
     }

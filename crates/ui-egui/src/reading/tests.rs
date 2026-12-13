@@ -5211,3 +5211,70 @@ fn a_stand_in_writes_even_a_narrow_word() {
         }
     });
 }
+
+/// Where the first link of message `id` is in the reading pane, and its address.
+fn first_link(harness: &Window, id: u64) -> (egui::Pos2, String) {
+    let (start, at, url) = super::view::kept(&harness.ctx, id, |laid, _| {
+        let item = laid.items.iter().find(|i| matches!(&i.kind, ItemKind::Text(t) if !t.links.is_empty())).unwrap();
+        let ItemKind::Text(text) = &item.kind else { panic!() };
+        let link = text.links.first().unwrap();
+        (text.job.text.clone(), link.range.start, link.url.to_string())
+    })
+    .unwrap();
+    (gap(harness, id, &start, at + 1) + egui::vec2(1.0, 0.0), url)
+}
+
+/// #2050: a window busy with mail takes a click in slow frames, and egui counts a press that
+/// lasts over 0.8 s as a drag. On a link it is a click all the same, if the pointer stayed put.
+#[test]
+fn a_slow_click_on_a_link_opens_it_and_a_slow_drag_does_not() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, url) = first_link(&harness, id);
+    let press = |harness: &mut Window, to: egui::Pos2, modifiers: egui::Modifiers| {
+        harness.event(egui::Event::PointerMoved(on));
+        harness.run_steps(2);
+        harness.event(button(on, egui::PointerButton::Primary, true, modifiers));
+        harness.step();
+        let late = harness.ctx.input(|i| i.time) + 2.0;
+        harness.input_mut().time = Some(late);
+        harness.run_steps(2);
+        harness.event(egui::Event::PointerMoved(to));
+        harness.event(button(to, egui::PointerButton::Primary, false, modifiers));
+        harness.step();
+        let asked = harness.output().platform_output.commands.clone();
+        harness.run_steps(2);
+        asked
+    };
+    let asked = press(&mut harness, on + egui::vec2(2.0, 0.0), egui::Modifiers::NONE);
+    assert!(matches!(asked.as_slice(), [egui::OutputCommand::OpenUrl(open)] if open.url == url), "{asked:?}");
+    assert_eq!(opened(&press(&mut harness, on + egui::vec2(30.0, 0.0), egui::Modifiers::NONE)), 0);
+    assert_eq!(opened(&press(&mut harness, on, egui::Modifiers::SHIFT)), 0);
+}
+
+/// #2050: in a slow frame the pointer can be off the link again before the click is seen.
+#[test]
+fn a_click_opens_the_link_it_was_on_though_the_pointer_has_moved_on() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, url) = first_link(&harness, id);
+    let off = gap(&harness, id, "Hi Priya", 3);
+    for (from, to, expected) in [(on, off, Some(url)), (off, on, None)] {
+        harness.event(egui::Event::PointerMoved(from));
+        harness.run_steps(2);
+        harness.event(button(from, egui::PointerButton::Primary, true, egui::Modifiers::NONE));
+        harness.step();
+        // (Both in one frame: the harness gives each `event` a frame of its own.)
+        let up = button(from, egui::PointerButton::Primary, false, egui::Modifiers::NONE);
+        harness.input_mut().events.extend([up, egui::Event::PointerMoved(to)]);
+        harness.step();
+        let asked = harness.output().platform_output.commands.clone();
+        let urls: Vec<_> =
+            asked.iter().filter_map(|c| if let egui::OutputCommand::OpenUrl(open) = c { Some(open.url.clone()) } else { None }).collect();
+        assert_eq!(urls, Vec::from_iter(expected));
+    }
+}
