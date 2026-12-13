@@ -794,9 +794,9 @@ impl Run<'_> {
             // goes makes room for what comes: those of what is here before any other, as they are
             // not here at the next run, should it ask for this page again. But half a run's worth
             // at most: the documents come then too, and once each of them is here, the rest fits.
-            // (An address that also changed is read, and not taken for gone after that.)
-            let changing: HashSet<&str> = wanted.iter().map(|(href, _)| href.as_str()).collect();
-            gone.retain(|href| !changing.contains(href.as_str()));
+            // (An address the page also names as there is there, and not taken for gone.)
+            let there: HashSet<&str> = ms.entries.iter().filter(|e| !e.is_gone()).map(|e| e.href.as_str()).collect();
+            gone.retain(|href| !there.contains(href.as_str()));
             gone.sort_by_key(|href| !known.contains_key(href.as_str()));
             let rest = gone.split_off(gone.len().min(self.limits.changes / 2));
             self.push_gone(out, gone)?;

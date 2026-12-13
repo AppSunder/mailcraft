@@ -539,8 +539,12 @@ fn an_address_that_is_both_deleted_and_changed_is_read() {
         "state" => multistatus(""),
         _ => documents(request),
     });
-    let out = run(&from_token(&[]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits { changes: 10, ..Limits::default() });
-    assert!(out.collections[0].complete && out.collections[0].changes.iter().all(|c| !c.gone));
+    // Also once it is here as it is there, so that nothing of it is asked for.
+    let here: Vec<String> = (0..9).map(|n| format!("{n}.ics")).collect();
+    for known in [Vec::new(), here.iter().map(String::as_str).collect()] {
+        let out = run(&from_token(&known), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits { changes: 10, ..Limits::default() });
+        assert!(out.collections[0].complete && out.collections[0].changes.iter().all(|c| !c.gone), "{known:?}");
+    }
 }
 
 /// What a later page fails with doesn't throw away the pages before it: the next run goes on from
