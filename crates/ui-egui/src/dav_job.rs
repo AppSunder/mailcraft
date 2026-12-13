@@ -82,6 +82,9 @@ pub(crate) struct DavSync {
     /// (nothing is sent again, so no lockout) until it has other passwords or settings, or for
     /// [`REFUSED_FOR`].
     pub(crate) refused: HashMap<Id, (u64, f64)>,
+    /// For each account whose last job needed a password it wasn't given: such a hash of what it was
+    /// given. Its back-off ends as soon as the account has other passwords.
+    needed: HashMap<Id, u64>,
     /// The key of those hashes: this window's own, never written anywhere.
     key: RandomState,
     /// The settings the job in flight was asked under ([`mailcraft_model::DavServer::identity`]).
@@ -272,7 +275,8 @@ impl MailApp {
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
         let mut skip: Vec<Id> = Vec::new();
         for id in ids {
-            if self.dav.trouble.get(&id).is_some_and(|(_, next)| now < *next) {
+            let given = |needed: &u64| self.dav.mark(&self.dav_identity(id), &self.dav_passwords_of(id)) != *needed;
+            if self.dav.trouble.get(&id).is_some_and(|(_, next)| now < *next) && !self.dav.needed.get(&id).is_some_and(given) {
                 skip.push(id);
                 continue;
             }
@@ -362,6 +366,11 @@ impl MailApp {
             }
         }
         let now = now_ms();
+        self.dav.needed.remove(&account);
+        if problem == DavProblem::NeedsPassword {
+            let mark = self.dav.mark(&sent_under, &sent);
+            self.dav.needed.insert(account, mark);
+        }
         if problem == DavProblem::WrongPassword {
             // Not held, not sent again (at every back-off: a lockout) until the owner gives
             // another, or for hours (a password changed on the server, a mistaken refusal). Only

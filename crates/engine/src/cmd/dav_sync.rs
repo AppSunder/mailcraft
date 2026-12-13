@@ -73,7 +73,7 @@ pub struct Seen {
 /// Most events one resource is taken to hold (a series with its changed occurrences).
 const MAX_PER_RESOURCE: usize = 1_000;
 /// Most calendars a mailbox has (as for those made elsewhere).
-const MAX_CALENDARS: usize = 200;
+pub(crate) const MAX_CALENDARS: usize = 200;
 /// Longest line (a title, a place, a name, a category) and note kept of a server's event, and
 /// most categories, attendees and skipped days: as for a subscribed calendar.
 const MAX_LINE: usize = 500;
@@ -578,6 +578,14 @@ fn take_listing(
                 }
             }
             None if mailbox.calendars.len() < MAX_CALENDARS => {
+                // (Read from the start, whatever one before it was read up to: its state may have
+                // been kept when that calendar went, as 0.17.1 could.)
+                if let Some(d) = mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut())
+                    && let Some(c) = d.collections.iter_mut().find(|c| c.href == item.href)
+                {
+                    c.sync_token.clear();
+                    c.ctag.clear();
+                }
                 let color = item.color.unwrap_or_else(|| super::calendar::next_color(mailbox));
                 let id = mailbox.alloc_id();
                 let origin = Origin { account, id: item.href.clone(), ..Default::default() };

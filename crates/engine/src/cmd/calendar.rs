@@ -143,6 +143,12 @@ fn kept_by(s: &Session, e: &Event) -> Option<String> {
     remote::keeper(&s.mailbox, &e.origin).map(|a| remote::who(a).to_string())
 }
 
+/// Whether the calendar can only be read here, so that every command that would change what is in it
+/// is refused: whoever asks the owner something first asks nothing about one.
+pub fn only_read(s: &Session, calendar: Id) -> bool {
+    writable(s, calendar).is_err()
+}
+
 /// Whether a calendar is one that an account's server keeps.
 pub(crate) fn served(s: &Session, calendar: Id) -> bool {
     s.mailbox.calendar(calendar).is_some_and(|c| remote::keeper(&s.mailbox, &c.origin).is_some())
@@ -502,6 +508,9 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
     // says so; with nothing said, nothing is made.
     let people = if served(s, e.calendar) { e.attendees.len() } else { 0 };
     let kept_here = people > 0 && p::bool(v, "send") == Some(false);
+    if !kept_here {
+        writable(s, e.calendar)?;
+    }
     if kept_here {
         e.calendar = own_calendar_or_new(s)?;
     } else if people > 0 && p::bool(v, "send") != Some(true) {
@@ -804,6 +813,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     } else if moved && served(s, e.calendar) {
         // One of the mailbox's own that goes into a server's calendar: a meeting is then one
         // the server sends invitations for.
+        writable(s, e.calendar)?;
         fits_server(s, &e)?;
         send = may_send(v, e.attendees.len(), TELLS_INVITE)?;
         if send {

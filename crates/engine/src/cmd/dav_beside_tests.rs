@@ -218,3 +218,119 @@ fn a_read_under_way_when_an_undo_crosses_a_change_of_zone_is_not_taken_in() {
     let asked = s.run("sync.davRequest", &json!({"account": id})).unwrap();
     assert_eq!(asked["ask"]["collections"][0]["syncToken"].as_str(), Some("token"));
 }
+
+const SECOND: &str = "https://dav.example.org/cal/ada/trips/";
+
+fn one(uid: &str) -> String {
+    format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20261016T100000Z\r\nDTEND:20261016T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+}
+
+/// The server lists a second calendar, with one event in it.
+fn second_comes(s: &mut Session, id: Id) {
+    let mut both = listing();
+    both.calendars.push(mailcraft_model::DavCalendar { href: SECOND.into(), name: "Trips".into(), ..Default::default() });
+    let mut trips = read(vec![change("t.ics", "\"1\"", &one("trip"))], true, true, "trips-1");
+    trips.href = SECOND.into();
+    for c in &mut trips.changes {
+        c.href = format!("{SECOND}t.ics");
+    }
+    trips.members = Some(vec![format!("{SECOND}t.ics")]);
+    apply(s, id, Some(both), vec![trips]);
+    assert_eq!(second(s), (1, 1, Some("trips-1".into())));
+}
+
+/// How many calendars and events here are the second one's, and what it was read up to.
+fn second(s: &Session) -> (usize, usize, Option<String>) {
+    let of = |id: &str| id.starts_with(SECOND);
+    let state = s.mailbox.accounts.iter().filter_map(|a| a.dav.as_ref()).flat_map(|d| &d.collections).find(|c| c.href == SECOND);
+    (
+        s.mailbox.calendars.iter().filter(|c| of(&c.origin.id)).count(),
+        s.mailbox.events.values().filter(|e| of(&e.origin.id)).count(),
+        state.map(|c| c.sync_token.clone()),
+    )
+}
+
+/// A calendar the server listed after a step isn't the step's to undo (or to redo): it stays, with
+/// its events and where its changes go on from.
+#[test]
+fn a_calendar_that_came_after_a_step_stays_through_its_undo_and_redo() {
+    let (mut s, id) = session(AccountKind::Imap);
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    second_comes(&mut s, id);
+    let trip = s.mailbox.events.values().find(|e| e.uid == "trip").map(|e| e.id).unwrap();
+    assert!(!s.undo_removes(false, trip), "nor is an agent's undo said to take it away");
+    let all = (1, 1, Some("trips-1".to_string()));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!((second(&s), of_dav(&s)), (all.clone(), (1, 1)));
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!((second(&s), of_dav(&s)), (all.clone(), (1, 1)));
+    assert!(s.mailbox.events.values().any(|e| e.title == "Lunch"));
+    // One that came while the step was undone stays through the redo.
+    let (mut s, id) = session(AccountKind::Imap);
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    second_comes(&mut s, id);
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(second(&s), all);
+}
+
+/// What a step took away itself goes again when it is done again, and what the undo can't keep (its
+/// events are by another clock) is read again from the start.
+#[test]
+fn a_step_that_takes_the_calendars_away_still_does_when_redone() {
+    let (mut s, id) = session(AccountKind::Imap);
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (1, 0));
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (0, 0));
+
+    let (mut s, id) = session(AccountKind::Imap);
+    (s.clock.offset, s.clock.zone) = (None, mailcraft_time::Zone::named("Europe/London"));
+    s.settle_zone();
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.clock.zone = mailcraft_time::Zone::named("America/New_York");
+    assert!(s.settle_zone());
+    second_comes(&mut s, id);
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(second(&s), (1, 0, Some(String::new())), "the calendar, to be read from the start");
+    assert!(s.mailbox.clone().repair().is_empty());
+}
+
+/// With no room for it in the mailbox the undo brings back, the calendar is asked for again at once.
+#[test]
+fn a_calendar_an_undo_has_no_room_for_is_listed_again_at_the_next_read() {
+    let (mut s, id) = session(AccountKind::Imap);
+    for n in s.mailbox.calendars.len()..200 {
+        let calendar = Calendar { id: s.mailbox.alloc_id(), name: format!("C{n}"), visible: true, ..Default::default() };
+        s.mailbox.calendars.push(calendar);
+    }
+    let last = s.mailbox.calendars.last().map(|c| c.id).unwrap();
+    s.run("calendar.removeCalendar", &json!({"id": last})).unwrap();
+    second_comes(&mut s, id);
+    let lists = |s: &mut Session| s.run("sync.davRequest", &json!({"account": id})).unwrap()["ask"]["listHomes"].as_bool();
+    assert_ne!(lists(&mut s), Some(true));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!((second(&s).0, s.mailbox.calendars.len()), (0, 200));
+    assert_eq!(lists(&mut s), Some(true));
+}
+
+/// A calendar made again for a collection whose state was kept (MailCraft 0.17.1's complete list
+/// of another kind took the calendar and left the state) is read from the start: should that read
+/// stop short, what is missing is asked for again.
+#[test]
+fn a_calendar_made_again_is_not_read_on_from_where_the_old_one_was() {
+    let (mut s, id) = session(AccountKind::Imap);
+    s.mailbox.calendars.retain(|c| c.origin.id != COLLECTION);
+    s.mailbox.events.retain(|_, e| !e.origin.id.starts_with(COLLECTION));
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("b.ics", "\"1\"", &one("b"))], true, false, "")]);
+    assert_eq!(of_dav(&s), (1, 1));
+    let asked = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    let collection = &asked["ask"]["collections"][0];
+    for key in ["syncToken", "ctag"] {
+        assert!(collection[key].as_str().is_none_or(str::is_empty), "{collection}");
+    }
+}
