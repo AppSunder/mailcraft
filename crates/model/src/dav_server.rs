@@ -349,8 +349,10 @@ impl DavServer {
         let place = |address: &str| {
             let address = address.trim();
             let (_, rest) = address.split_once("://")?;
-            let path = rest.split_once('/').map_or("", |(_, path)| path);
-            Some((origin_of(address)?, plain_path(path)))
+            // (Only the path is a path: dot segments in a query are none.)
+            let (path, query) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
+            let path = path.split_once('/').map_or("", |(_, path)| path);
+            Some((origin_of(address)?, plain_path(path) + query))
         };
         let homes = |s: &DavServer| -> Vec<(String, String)> {
             let homes = if contacts { &s.contact_homes } else { &s.calendar_homes };

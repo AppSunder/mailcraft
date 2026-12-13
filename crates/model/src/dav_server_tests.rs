@@ -467,6 +467,8 @@ fn a_home_written_another_way_is_the_same_home() {
             "https://dav.example.org/Card/ada/",
             "https://cards.example.org/card/ada/",
             "https://dav.example.org/card/ada%2Fpeople/",
+            "https://dav.example.org/other/?x=/../../card/ada/",
+            "https://dav.example.org?x=/card/ada/",
         ] {
             assert_eq!(was(a).left_by(&now(other)), [book], "{a} {other}");
         }
