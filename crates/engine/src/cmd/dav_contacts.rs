@@ -274,8 +274,12 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
         }
         let before = (took.added, took.updated, took.removed);
         let all = take_read(s, Book { account, folder, state: &state, now }, read, &mut cards, &mut room, &mut took)?;
-        changed |= before != (took.added, took.updated, took.removed);
-        more |= !read.complete && !read.changes.is_empty();
+        let altered = before != (took.added, took.updated, took.removed);
+        changed |= altered;
+        // (Beside a card the server fails with every time, the deletions of its page come again at
+        // every read, and are nothing new.)
+        let brought = if download.problem == DavProblem::ServerErrors { altered } else { !read.changes.is_empty() };
+        more |= !read.complete && brought;
         if !all {
             continue;
         }
@@ -451,13 +455,23 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
     let Book { account, folder, state, now } = book;
     let mut all = read.changes.len() <= MAX_CHANGES;
     let mut download = ContactsDownload { read_at: now, ..download_of(account, state) };
-    let mut named: HashSet<&str> = HashSet::new();
-    for change in read.changes.iter().take(MAX_CHANGES) {
-        if !within(&state.href, &change.href) || !named.insert(change.href.as_str()) {
+    // (A later page may name an address again, deleted and there again or the other way round: the
+    // last word stands, so that what is there again is the contact it was, with the owner's change
+    // that waits for it.)
+    let named: HashMap<&str, usize> = read.changes.iter().take(MAX_CHANGES).enumerate().map(|(n, c)| (c.href.as_str(), n)).collect();
+    let mut went: HashSet<&str> = HashSet::new();
+    for (n, change) in read.changes.iter().take(MAX_CHANGES).enumerate() {
+        let href = change.href.as_str();
+        if !within(&state.href, href) {
             took.skipped += 1;
             continue;
         }
-        let href = change.href.as_str();
+        if named.get(href) != Some(&n) {
+            if change.gone {
+                went.insert(href);
+            }
+            continue;
+        }
         if change.gone {
             download.gone.push(change.href.clone());
             room.drop_one(href);
@@ -481,8 +495,12 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
         };
         let (Some((contact, remote)), Some(raw)) = (person, raw) else {
             // Nobody this can show: what is here of it stays, and it isn't read again until it
-            // changes. (An ETag past the cap is none: read again after a day.)
+            // changes. (An ETag past the cap is none: read again after a day.) But for a contact
+            // that was deleted before this came in its place.
             took.skipped += 1;
+            if went.contains(href) {
+                download.gone.push(change.href.clone());
+            }
             let mut seen = seen(true);
             if seen.etag.len() > MAX_KEY {
                 seen.etag.clear();
@@ -503,7 +521,7 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
     // What a whole listing of the address book doesn't name is gone.
     let mut emptied = false;
     if let Some(members) = read.members.as_ref().filter(|m| m.len() <= MAX_RESOURCES) {
-        let present: HashSet<&str> = members.iter().map(String::as_str).chain(named.iter().copied()).collect();
+        let present: HashSet<&str> = members.iter().map(String::as_str).chain(named.keys().copied()).collect();
         let here: Vec<String> =
             s.mailbox.contacts.values().filter(|c| c.folder == folder && c.origin.account == account).map(|c| c.origin.id.clone()).collect();
         let gone: Vec<String> = here.iter().filter(|href| !href.is_empty() && !present.contains(href.as_str())).cloned().collect();
