@@ -316,6 +316,13 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     let account = result.account;
     let name = receiving(&s.mailbox, account, &result.email, &result.session)?;
     let result = jmap_down::bounded(result);
+    // What its server says it stores (#1520), before any of its mail is taken in.
+    if let Some(encrypted) = result.encrypted_bodies
+        && let Some(a) = s.mailbox.account_mut(account).ok().filter(|a| a.encrypted_bodies != encrypted)
+    {
+        a.encrypted_bodies = encrypted;
+        s.mailbox_changed();
+    }
     let mut taken = Taken::default();
     let mut down = Down::of_run(s, account);
     // What became of the changes: the marks before the moves, since a move may give a message a
@@ -569,6 +576,10 @@ pub fn apply_jmap_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult 
 #[cfg(test)]
 #[path = "jmap_mail_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "jmap_encrypted_tests.rs"]
+mod encrypted_tests;
 
 #[cfg(test)]
 #[path = "jmap_up_tests.rs"]

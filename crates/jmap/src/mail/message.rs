@@ -7,17 +7,22 @@
 //! is read from: the few fields a list needs are put in a header block of their own, one line to a field,
 //! and the program's MIME reader (encoded words, address lists, dates) reads that.
 //!
+//! A server that stores every message encrypted can't serve those, and is the exception: it keeps a few
+//! fields readable, already parsed ([`Fields::parsed`]), and the rest is in the message itself. What it lists
+//! so is what it was told of the message, and goes before any raw field it may serve too: those are the
+//! encrypted message's, which may say less.
+//!
 //! Everything here reads hostile JSON: a field of the wrong type is a field that is not there, every list
 //! and string is cut to a size, and nothing is indexed or unwrapped.
 
 use std::collections::HashMap;
 
 use mailcraft_model::sync::{GraphMessage, ServerMessage};
-use mailcraft_model::{Address, FlagStatus};
+use mailcraft_model::{Address, FlagStatus, Listed, SealedListing};
 use mailcraft_time::Timestamp;
 use serde_json::Value;
 
-use crate::Id;
+use crate::{EncryptedBodies, Id};
 
 /// Longest preview kept, in characters (RFC 8621 §4.1.4 allows a server up to 256).
 pub(super) const MAX_PREVIEW: usize = 256;
@@ -119,9 +124,13 @@ pub(super) fn known(id: &str, mailbox: &str, marks: Marks) -> GraphMessage {
     GraphMessage { server: server(id, mailbox, marks, 0), ..Default::default() }
 }
 
-/// An email this mailbox has not: its header fields, size, arrival, preview and marks.
-pub(super) fn whole(id: &str, mailbox: &str, entry: &Value, marks: Marks) -> GraphMessage {
-    let fields = Fields::read(entry.get("headers"));
+/// An email this mailbox has not: its header fields, size, arrival, preview and marks. `encrypted`: what
+/// its server serves of one, when it stores them encrypted.
+pub(super) fn whole(id: &str, mailbox: &str, entry: &Value, marks: Marks, encrypted: Option<&EncryptedBodies>) -> GraphMessage {
+    let fields = match encrypted {
+        Some(server) => Fields::parsed(entry, server),
+        None => Fields::read(entry.get("headers")),
+    };
     let received = entry
         .get("receivedAt")
         .and_then(Value::as_str)
@@ -145,6 +154,7 @@ pub(super) fn whole(id: &str, mailbox: &str, entry: &Value, marks: Marks) -> Gra
         cut: fields.cut,
         // (A JMAP server's keywords are its marks, not categories.)
         categories_cut: false,
+        sealed_listing: fields.listed,
     }
 }
 
@@ -159,6 +169,8 @@ struct Fields {
     date: Option<Timestamp>,
     /// Recipients were left out past what is kept of them (#566).
     cut: bool,
+    /// How much of them a server that stores messages encrypted listed (#1520).
+    listed: SealedListing,
 }
 
 impl Fields {
@@ -182,8 +194,68 @@ impl Fields {
             // (0 is what the reader says of a date that is missing or makes no sense.)
             date: Some(message.date).filter(|date| *date != 0),
             cut,
+            listed: SealedListing::default(),
         }
     }
+}
+
+impl Fields {
+    /// The fields `server` parsed for the client (RFC 8621 §4.1.2), with how much of each it listed: one it
+    /// doesn't serve, or serves as no text or no list, it says nothing of, which isn't that there is none.
+    /// In its place is what the raw fields have, when it serves those. A To and a subject that aren't whole
+    /// are left out (`cut`), as ones past what is kept are.
+    fn parsed(entry: &Value, server: &EncryptedBodies) -> Fields {
+        let served = |property: &str| entry.get(property).filter(|_| server.serves(property));
+        let outer = if server.serves("headers") { Fields::read(entry.get("headers")) } else { Fields::default() };
+        let message_id = served("messageId").and_then(Value::as_array).and_then(|ids| ids.first()).and_then(Value::as_str).unwrap_or_default();
+        let message_id: String = message_id.chars().filter(|c| !c.is_control() && !c.is_whitespace()).take(MAX_TEXT).collect();
+        let (subject, subject_listed) = match served("subject").and_then(Value::as_str) {
+            Some(subject) => (line(subject, MAX_TEXT), if longer_than(subject, MAX_TEXT) { Listed::Part } else { Listed::Whole }),
+            None => (outer.subject, Listed::Nothing),
+        };
+        let people =
+            |property: &str, outer: Vec<Address>| served(property).and_then(Value::as_array).map_or((outer, Listed::Nothing), |list| listed(list));
+        let (from, from_listed) = people("from", vec![outer.from]);
+        // (One sender is kept. An email from nobody isn't one: nothing is said of who it is from.)
+        let from_listed = match from.len() {
+            0 => Listed::Nothing,
+            1 => from_listed,
+            _ => from_listed.min(Listed::Part),
+        };
+        let (to, to_listed) = people("to", outer.to);
+        let (cc, cc_listed) = people("cc", outer.cc);
+        Fields {
+            message_id: if message_id.is_empty() { outer.message_id } else { message_id },
+            subject,
+            from: from.into_iter().next().unwrap_or_default(),
+            to,
+            cc,
+            date: served("sentAt")
+                .and_then(Value::as_str)
+                .filter(|date| date.len() <= MAX_DATE)
+                .and_then(|date| mailcraft_time::iso_to_timestamp(date, 0))
+                .or(outer.date),
+            cut: outer.cut || subject_listed != Listed::Whole || to_listed != Listed::Whole || cc_listed == Listed::Part,
+            listed: SealedListing { from: from_listed, to: to_listed, cc: cc_listed, subject: subject_listed },
+        }
+    }
+}
+
+/// The people a server parsed out of a field, and whether that is all of them: a part, when one was left out
+/// or has no address, or not the whole of it.
+fn listed(list: &[Value]) -> (Vec<Address>, Listed) {
+    fn text<'a>(a: &'a Value, name: &str) -> &'a str {
+        a.get(name).and_then(Value::as_str).unwrap_or_default()
+    }
+    let mut whole = list.len() <= MAX_PEOPLE;
+    let mut people = Vec::new();
+    for a in list.iter().take(MAX_PEOPLE) {
+        let (name, email) = (text(a, "name"), text(a, "email"));
+        let kept = person(Address { name: name.to_string(), email: email.to_string() });
+        whole &= kept.as_ref().is_some_and(|a| !a.email.trim().is_empty()) && !longer_than(email, MAX_EMAIL) && !longer_than(name, MAX_NAME);
+        people.extend(kept);
+    }
+    (people, if whole { Listed::Whole } else { Listed::Part })
 }
 
 fn people(list: Vec<Address>) -> Vec<Address> {

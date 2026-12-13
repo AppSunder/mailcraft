@@ -282,7 +282,7 @@ fn start_with(c: &mut Compose, sig: &Signature, at: usize) -> Result<(), CmdErro
 
 /// Whether `email` is one of the owner's: an account's own address or one of its sender
 /// addresses (#797), whatever its letter case.
-fn is_owners(s: &Session, email: &str) -> bool {
+pub(crate) fn is_owners(s: &Session, email: &str) -> bool {
     s.mailbox.accounts.iter().any(|a| a.sends_as(email))
 }
 
@@ -302,6 +302,13 @@ fn answers_as(s: &Session, account: Id, email: &str) -> bool {
 /// received (#1727).
 fn sent_from(s: &Session, account: Id, email: &str) -> bool {
     s.mailbox.accounts.iter().any(|a| (a.id == account || a.shared_of == Some(account)) && a.sends_as(email))
+}
+
+/// Whether a Reply All to mail from `from`, answered from `account`, leaves `a` out of its recipients: the
+/// addresses the reply is from, not those of the owner's other accounts; mail the owner sent skips every
+/// owner address.
+pub(crate) fn reply_all_skips(s: &Session, account: Id, from: &Address, a: &Address) -> bool {
+    if is_owners(s, &from.email) { is_owners(s, &a.email) } else { answers_as(s, account, &a.email) }
 }
 
 /// An address for an error message: short, and without control characters.
@@ -722,7 +729,7 @@ fn with_window(id: Id, v: &Value) -> Value {
 /// The account a message of `account`'s is answered, forwarded or sent again from: its own, but
 /// for an online archive's, which has no Drafts or Outbox and sends nothing: its owner's, whose
 /// server and sign-in it is (#1834 review).
-fn composing_account(s: &Session, account: Id) -> Id {
+pub(crate) fn composing_account(s: &Session, account: Id) -> Id {
     s.mailbox.archive_owner(account).map_or(account, |owner| owner.id)
 }
 
@@ -784,10 +791,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
             }
             let mut cc = Vec::new();
             if mode == ComposeMode::ReplyAll {
-                // Less the addresses the reply is from, not those of the owner's other accounts;
-                // mail the owner sent skips every owner address, as before.
-                let own_sent = is_mine(&m.from);
-                let skip = |a: &Address| if own_sent { is_mine(a) } else { answers_as(s, m.account, &a.email) };
+                let skip = |a: &Address| reply_all_skips(s, m.account, &m.from, a);
                 for a in m.to.iter().filter(|a| !skip(a)) {
                     add(&mut to, &[], a);
                 }

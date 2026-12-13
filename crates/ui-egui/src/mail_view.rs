@@ -974,6 +974,21 @@ type PreviewOf = (std::sync::Weak<Message>, usize);
 /// Most previews kept: a few screens of rows.
 const MAX_PREVIEWS: usize = 512;
 
+/// What is remembered of the words of messages that are gone, or that `gone` says are, is let go of.
+pub(crate) fn forget_previews(ctx: &egui::Context, gone: impl Fn(&Message) -> bool) {
+    ctx.data_mut(|data| {
+        let kept = data.get_temp_mut_or_default::<Previews>(egui::Id::unique("message_list_previews"));
+        kept.lines.retain(|_, ((of, _), _)| of.upgrade().is_some_and(|m| !gone(&m)));
+    });
+}
+
+/// The line remembered for message `id`.
+#[cfg(test)]
+pub(crate) fn remembered_preview(ctx: &egui::Context, id: Id) -> Option<String> {
+    let kept = ctx.data(|data| data.get_temp::<Previews>(egui::Id::unique("message_list_previews")))?;
+    kept.lines.get(&id).map(|(_, line)| line.to_string())
+}
+
 /// The first words of `m` for its row, as `make` makes them ([`mailcraft_engine::list::row_preview`],
 /// which reads a body kept on disk), remembered.
 fn preview(ui: &Ui, m: &Arc<Message>, max_chars: usize, make: impl FnOnce(&Message, usize) -> String) -> Arc<str> {
@@ -1136,7 +1151,13 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // With tighter spacing a row's lines move up by half of what it gave up (`view.density`), and
     // in a dense look by half of what that takes too.
     let lines = if one { 0 } else { app.session.prefs.preview_lines.min(3) };
-    let said = (lines > 0).then(|| preview(ui, &m, usize::from(lines) * 200, |m, n| mailcraft_engine::list::row_preview(&app.session, m, n)));
+    let opened = app.session.row_view(&m);
+    if opened.is_some() {
+        // (Its line and its paperclip are of an Encrypted message: see `issue_screenshots`.)
+        app.decrypted_drawn = Some(app.epoch);
+    }
+    let words_of = opened.as_ref().unwrap_or(&m);
+    let said = (lines > 0).then(|| preview(ui, words_of, usize::from(lines) * 200, |m, n| mailcraft_engine::list::row_preview(&app.session, m, n)));
     // A message with nothing to preview (one not downloaded yet) has its two lines in the middle
     // of its row, not at the top with the preview's room left blank under them: that blank looked
     // like the gap between messages and put the next sender with this subject (#1657).
@@ -1505,7 +1526,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         marker(seal, t.icon);
     }
     // A meeting that came by mail wears its mark; its calendar part is not one of its files.
-    let (meeting, files) = crate::reading::list_marks(&m);
+    let (meeting, files) = crate::reading::row_marks(&app.session, &m);
     if let Some(meeting) = meeting {
         marker(meeting, t.icon);
     }

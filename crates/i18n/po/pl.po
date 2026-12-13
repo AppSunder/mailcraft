@@ -21310,6 +21310,12 @@ msgid "The message wasn't filed"
 msgstr "Wiadomość nie została przeniesiona do folderu"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "Wiadomość, na którą odpowiadasz, wymienia niektóre osoby tylko wewnątrz szyfrowania, w polu DW lub Odpowiedz do. Nie dodano ich do odpowiedzi: dodaj je samodzielnie, jeśli ma do nich trafić."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."

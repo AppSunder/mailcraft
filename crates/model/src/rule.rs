@@ -17,7 +17,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::time::{Date, DateTime, Timestamp, Zone};
-use crate::{Address, Attachment, FlagStatus, Id, Importance, Message, ModelError, Sensitivity, contains_ci};
+use crate::{Address, Attachment, FlagStatus, Id, Importance, Listed, Message, ModelError, Sensitivity, contains_ci};
 
 /// Most words one condition looks for, any of which is enough.
 pub const MAX_WORDS_EACH: usize = 20;
@@ -265,7 +265,8 @@ pub struct RuleClock {
 /// ([`Message::shown_text`]), never a text part the owner isn't shown.
 /// Worked out once for all the rules ([`Matching::shown`]) when it is given.
 fn own_text<'a>(m: &'a Message, how: &Matching<'a>) -> std::borrow::Cow<'a, str> {
-    if m.not_downloaded > 0 || m.kept.as_deref().is_some_and(|k| k.failed) {
+    // (Nor is the text beside an encrypted message its own, [`Message::parts_sealed`].)
+    if m.parts_sealed || m.not_downloaded > 0 || m.kept.as_deref().is_some_and(|k| k.failed) {
         "".into()
     } else {
         how.shown.map_or_else(|| m.shown_text(), std::borrow::Cow::Borrowed)
@@ -304,21 +305,31 @@ impl Condition {
         let any = |words: &[String], hit: &dyn Fn(&str) -> bool| words.iter().filter(|w| !w.is_empty()).any(|w| hit(w));
         let is = |a: &Address, who: &str| !who.trim().is_empty() && a.email.trim().eq_ignore_ascii_case(who.trim());
         let me = |a: &Address| is(a, how.me);
+        // Of a message its server stores encrypted, what that server listed and nothing else: what is here
+        // in the place of the rest, and the text hidden beside it, is the encrypted message's (#1520).
+        let listed = |field: Listed| !m.parts_sealed || field != Listed::Nothing;
+        let nobody = Address::default();
+        let from = if listed(m.sealed_listing.from) { &m.from } else { &nobody };
+        let to: &[Address] = if listed(m.sealed_listing.to) { &m.to } else { &[] };
+        let cc: &[Address] = if listed(m.sealed_listing.cc) { &m.cc } else { &[] };
+        let subject: &str = if listed(m.sealed_listing.subject) { &m.subject } else { "" };
+        let hidden_text: &str = if m.parts_sealed { "" } else { &m.hidden_text };
         match self {
-            Condition::FromContains(w) => any(w, &|t| person(&m.from, t)),
-            Condition::ToContains(w) => any(w, &|t| m.to.iter().chain(&m.cc).any(|a| person(a, t))),
-            Condition::SubjectContains(w) => any(w, &|t| contains_ci(&m.subject, t)),
-            Condition::BodyContains(w) => any_in(w, &[&own_text(m, how), &m.hidden_text]),
+            Condition::HeaderContains(_) | Condition::MeetingRequest | Condition::AutomaticReply if m.parts_sealed => false,
+            Condition::FromContains(w) => any(w, &|t| person(from, t)),
+            Condition::ToContains(w) => any(w, &|t| to.iter().chain(cc).any(|a| person(a, t))),
+            Condition::SubjectContains(w) => any(w, &|t| contains_ci(subject, t)),
+            Condition::BodyContains(w) => any_in(w, &[&own_text(m, how), hidden_text]),
             Condition::HasAttachment => m.has_attachments(),
             Condition::Importance(i) => m.importance == *i,
-            Condition::From(people) => people.iter().any(|p| is(&m.from, p)),
-            Condition::SentTo(people) => people.iter().any(|p| m.to.iter().chain(&m.cc).any(|a| is(a, p))),
-            Condition::SentOnlyToMe => matches!(m.to.as_slice(), [only] if me(only)) && m.cc.is_empty(),
-            Condition::ToMe => m.to.iter().any(me),
-            Condition::CcMe => m.cc.iter().any(me),
-            Condition::ToOrCcMe => m.to.iter().chain(&m.cc).any(me),
-            Condition::NotToMe => !how.me.trim().is_empty() && !m.to.iter().any(me),
-            Condition::SubjectOrBodyContains(w) => any_in(w, &[&m.subject, &own_text(m, how), &m.hidden_text]),
+            Condition::From(people) => people.iter().any(|p| is(from, p)),
+            Condition::SentTo(people) => people.iter().any(|p| to.iter().chain(cc).any(|a| is(a, p))),
+            Condition::SentOnlyToMe => matches!(to, [only] if me(only)) && cc.is_empty(),
+            Condition::ToMe => to.iter().any(me),
+            Condition::CcMe => cc.iter().any(me),
+            Condition::ToOrCcMe => to.iter().chain(cc).any(me),
+            Condition::NotToMe => !how.me.trim().is_empty() && !to.iter().any(me),
+            Condition::SubjectOrBodyContains(w) => any_in(w, &[subject, &own_text(m, how), hidden_text]),
             Condition::HeaderContains(w) => m.header_contains(w),
             Condition::Sensitivity(s) => m.sensitivity() == *s,
             Condition::SizeBetween { min, max } => m.size_known() && m.list_size().is_some_and(|bytes| (*min..=*max).contains(&(bytes / 1024))),
@@ -438,7 +449,8 @@ impl Condition {
         // me" of a Cc that was cut too.)
         !m.stale
             && self.matches_in(m, how)
-            && !(matches!(self, Condition::Sensitivity(_) | Condition::NotToMe | Condition::SentOnlyToMe) && self.unread_in(m))
+            && !(matches!(self, Condition::Sensitivity(_) | Condition::Importance(_) | Condition::NotToMe | Condition::SentOnlyToMe)
+                && self.unread_in(m))
     }
 
     /// Whether it can't be told of `m` yet: it reads what isn't here, of a message only part of
@@ -447,6 +459,33 @@ impl Condition {
     pub fn unread_in(&self, m: &Message) -> bool {
         if m.stale {
             return true;
+        }
+        // Nor what is inside its encryption, however much of it is here: its server couldn't say, and the
+        // parts and the header it comes as are the encrypted message's (#1520). (A word or a person
+        // found in what was listed holds all the same, [`Condition::holds_in`].)
+        if m.parts_sealed {
+            let part = |field: Listed| field != Listed::Whole;
+            let listed = m.sealed_listing;
+            match self {
+                Condition::HasAttachment
+                | Condition::BodyContains(_)
+                | Condition::SubjectOrBodyContains(_)
+                | Condition::HeaderContains(_)
+                | Condition::MeetingRequest
+                | Condition::AutomaticReply
+                | Condition::Sensitivity(_) => return true,
+                Condition::Importance(_) if m.importance == Importance::Normal => return true,
+                Condition::FromContains(_) | Condition::From(_) if part(listed.from) => return true,
+                Condition::SubjectContains(_) if part(listed.subject) => return true,
+                Condition::ToMe | Condition::NotToMe if part(listed.to) => return true,
+                Condition::CcMe if part(listed.cc) => return true,
+                Condition::ToContains(_) | Condition::SentTo(_) | Condition::SentOnlyToMe | Condition::ToOrCcMe
+                    if part(listed.to) || part(listed.cc) =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
         }
         match self {
             // A server's list says whether there are attachments; the headers of a message too

@@ -103,6 +103,7 @@ fn result() -> JmapMailResult {
             ..Default::default()
         }],
         calendars_read: true,
+        encrypted_bodies: Some(true),
     }
 }
 
@@ -237,6 +238,16 @@ fn the_pieces_of_a_run_come_together() {
     assert_eq!((whole.changes.len(), whole.errors.join(", ").as_str(), whole.listing.map(|l| l.folders.len())), (1, "One, Two", Some(1)));
     // The progress of the piece that had one stays until another says more.
     assert_eq!(whole.progress.map(|p| p.total), Some(2));
+}
+
+/// What the server says it stores (#1520) is what the last piece that says so says, yes or no.
+#[test]
+fn pieces_taken_in_at_once_keep_what_the_server_says_it_stores() {
+    let mut whole = JmapMailResult::default();
+    for (says, then) in [(None, None), (Some(true), Some(true)), (None, Some(true)), (Some(false), Some(false)), (None, Some(false))] {
+        whole.absorb(JmapMailResult { encrypted_bodies: says, ..Default::default() });
+        assert_eq!(whole.encrypted_bodies, then, "{says:?}");
+    }
 }
 
 /// The address of the account is in everything a request and a result are made of, and in

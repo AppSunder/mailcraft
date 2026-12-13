@@ -21228,6 +21228,12 @@ msgid "The message wasn't filed"
 msgstr "Il messaggio non è stato archiviato"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "Il messaggio a cui stai rispondendo nomina alcune persone solo all'interno della crittografia, in Cc o Rispondi a. Non sono state aggiunte alla risposta: aggiungile tu se deve arrivare anche a loro."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."

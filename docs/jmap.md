@@ -18,6 +18,52 @@ to its server, and sends mail through it. The command line has no way to reach a
 - **A message comes whole** when you open it, before Reply, Reply All, Forward, saving it or one of
   its attachments, and in the background for the Inbox's forty newest (one larger than 10 MB waits
   until it is opened).
+- **A server that stores every message encrypted** (#1520) says so in its session, with the
+  capability `urn:mailcraft:params:jmap:encrypted-bodies` and the list of the properties it serves
+  of a message (`emailProperties`). It is asked for those alone: who a message is from and to, its
+  subject, dates, size and marks. (A list that can't be used, or one without the id, the blob, the
+  mailboxes, the marks, the size or the arrival date, stands for `id`, `blobId`, `threadId`,
+  `mailboxIds`, `keywords`, `size`, `receivedAt`, `sentAt`, `subject`, `from`, `to`, `messageId` and
+  `references`.) The rest is in the message, which comes down whole as any other does and is opened
+  as any Encrypted message is: in the desktop app, when you open it, with a key GnuPG has on
+  this computer. Then the list shows its first words and its paperclip, and the message its Cc; all
+  of that is in memory only and goes when the app closes, or sooner when many others are opened
+  after it. Until then its row says neither. With no key at hand the message says that it
+  can't be opened and why, and stays as it is; the browser build has no keys, so there the bar above
+  every such message says so. What the server listed stays, also where the header
+  of the encrypted message says less or something else (raw `headers` it may list too are read only for
+  a field it doesn't list). Only a list of recipients or a subject too long to be kept whole is gone on
+  with from that header, when the header begins with it; a rule on it then does nothing, as for what isn't listed. A sender listed by name without an address stays
+  so: the header's address isn't put to the name, and isn't known to a rule. What the server doesn't list is shown as that
+  header has it, and isn't taken for known.
+  - **A reply goes to who the server lists.** A Cc or a Reply-To known only from inside the
+    encryption is not put into a reply, as a draft is saved and an agent may read it: the window the
+    reply is written in says that people were left out, without naming them, while the message has
+    been open in this run of the app, and no longer once they were all added. (A draft closed and
+    opened again doesn't say it. Nor can it be said of a message that couldn't be opened, with no key at hand or in the browser build: who its Cc
+    names isn't known then.)
+  - **What the server can't say is never taken for "no".** Whether such a message has files, what its
+    text and header say, whether it is a meeting request or an automatic reply, its sensitivity and who
+    its Cc names are not known, downloaded or not. A rule with a condition or an exception on an
+    attachment, on words in the body, on a header, on a meeting request, on an automatic reply or on
+    sensitivity does nothing to these messages. The same goes for "sent only to me", "my name is in the
+    Cc box" and "in the To or Cc box", and for people or words in the recipients unless the To has them;
+    and for importance, unless it is known to be high or low. A sender, a To or a subject that such a server
+    doesn't list, or lists as nothing at all (`null`), isn't known either, whatever the header of the encrypted
+    message says, so a rule on it does nothing; a To or a Cc listed as nobody (an empty list) is known, and
+    with a Cc it does list the rules on the Cc work. (Words in the subject or the body are
+    found in the subject; as an exception, not finding them there settles nothing.) Rules on the sender,
+    the subject, the To alone ("not sent to me" too), the date and the size work; the size is that of the
+    encrypted message. A rule that can't be decided doesn't stop the rules after it either, though it
+    says "stop processing more rules": they run as if it didn't apply, but copy or move nothing into
+    another account. Elsewhere that ends when the message is downloaded; here it lasts, for a rule on
+    the text or on attachments say. (A message such a server hands over unencrypted says itself what it has, once it
+    is downloaded, and rules go by that.)
+  - **A search** runs on this computer, as it does for every JMAP account, and finds such a message by
+    what the server lists of it, not by its encrypted text. So a search for what doesn't have a word
+    (`-word`) finds it unless what is listed has the word, though its text may. Neither `hasattachment:yes` nor
+    `-hasattachment:yes` finds it, the list's filter for attachments leaves it out, and Arrange By
+    Attachments puts it with the messages that show none.
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
   and mail gone from a mailbox small enough to be read whole in a run (no more messages than
   Messages to download per folder, nor than the server takes in one request).

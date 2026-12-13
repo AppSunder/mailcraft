@@ -300,6 +300,12 @@ pub(crate) fn list_marks(m: &Message) -> (Option<&'static str>, bool) {
     (meeting, mailcraft_engine::columns::has_files(m))
 }
 
+/// [`list_marks`] of the message `m` of the list. One whose server stores every message encrypted goes
+/// by what it opened to, and has no marks until it is open (#1520).
+pub(crate) fn row_marks(session: &mailcraft_engine::Session, m: &Message) -> (Option<&'static str>, bool) {
+    session.row_view(m).map_or_else(|| list_marks(m), |opened| list_marks(&opened))
+}
+
 /// Whether an attachment of a message is the calendar part its bar stands for: that one is not
 /// listed with the files.
 pub(super) fn stands_for(info: Option<&Info>, index: usize) -> bool {

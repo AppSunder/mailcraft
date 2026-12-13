@@ -46,7 +46,10 @@
 //! says what changed (`Email/changes`) tells a move from a removal, and this does not ask it. (Where a
 //! server's ids survive a move, a run that reads both mailboxes keeps it as the same message; where they
 //! name the place, it is a removal and an arrival.) The header fields are read from the raw `headers`,
-//! whatever else the server serves.
+//! whatever else the server serves; but from the fields the server parsed, of a server that stores every
+//! message encrypted and says what it serves of one ([`EncryptedBodies`]): no `Email/get` asks such a server
+//! for anything else. (Everything asked for elsewhere, in `changes`, `send` and [`crate::fetch`], is among
+//! what each serves: the id, the blob, the size, the mailboxes and the keywords.)
 //!
 //! **Pieces**, in this order: what became of the changes ([`JmapMailResult::changes`], a piece for each
 //! call that took some up), what became of each message sent ([`JmapMailResult::sent`], a piece for each
@@ -100,6 +103,8 @@ mod changes_tests;
 pub mod contacts;
 #[cfg(test)]
 mod contacts_tests;
+#[cfg(test)]
+mod encrypted_tests;
 mod event;
 #[cfg(test)]
 mod event_tests;
@@ -129,8 +134,8 @@ use serde_json::{Map, Value};
 use self::message::{Marks, claims};
 use crate::connection::{busy_seconds, unusable};
 use crate::{
-    ApiRequest, ApiResponse, BuildError, CAPABILITY_MAIL, CallFailure, CallId, Connection, Error, Failure, HttpExchange, Id, Redactor,
-    TransportError, Unusable,
+    ApiRequest, ApiResponse, BuildError, CAPABILITY_MAIL, CallFailure, CallId, Connection, EncryptedBodies, Error, Failure, HttpExchange, Id,
+    Redactor, TransportError, Unusable,
 };
 
 /// Emails asked for whole in one request.
@@ -165,6 +170,9 @@ const MAILBOX_PROPERTIES: [&str; 6] = ["id", "name", "parentId", "role", "totalE
 const WINDOW_PROPERTIES: [&str; 3] = ["id", "keywords", "mailboxIds"];
 const EMAIL_PROPERTIES: [&str; 10] =
     ["id", "blobId", "keywords", "mailboxIds", "size", "receivedAt", "hasAttachment", "preview", "headers", "threadId"];
+/// What stands in for `headers` with a server that stores messages encrypted and can't serve them: the
+/// fields it keeps readable, as it parsed them.
+const PARSED_PROPERTIES: [&str; 6] = ["messageId", "subject", "from", "to", "cc", "sentAt"];
 /// Most emails one call asks the thread of (#795), and never more than the server's
 /// `maxObjectsInGet`.
 const THREADS_AT_ONCE: usize = 100;
@@ -461,6 +469,8 @@ struct Run<'a, H> {
     two_calls: bool,
     /// The ids the engine has, by mailbox.
     known: HashMap<&'a str, HashSet<&'a str>>,
+    /// The server stores every message encrypted, and serves this much of one.
+    encrypted: Option<&'a EncryptedBodies>,
 }
 
 impl<'a, H: HttpExchange> Run<'a, H> {
@@ -487,6 +497,7 @@ impl<'a, H: HttpExchange> Run<'a, H> {
             chunk: MAX_CHUNK.min(take).max(1),
             two_calls: client.limits().max_calls_in_request() >= 2,
             known,
+            encrypted: client.session().encrypted_bodies(),
         }
     }
 
@@ -497,7 +508,13 @@ impl<'a, H: HttpExchange> Run<'a, H> {
 
     /// A piece of the result, for this run's account.
     fn piece(&self, piece: JmapMailResult) -> JmapMailResult {
-        JmapMailResult { account: self.request.account, email: self.request.email.clone(), session: self.request.session.clone(), ..piece }
+        JmapMailResult {
+            account: self.request.account,
+            email: self.request.email.clone(),
+            session: self.request.session.clone(),
+            encrypted_bodies: Some(self.encrypted.is_some()),
+            ..piece
+        }
     }
 
     /// What `error` says, fit for a line: no credential and no address in it.
@@ -868,6 +885,9 @@ impl<'a, H: HttpExchange> Run<'a, H> {
     /// and why they ended early when the run ends with them: the server busy, or the sign-in refused.
     /// Any other trouble with them is not worth failing the run for.
     async fn threads(&self) -> (Vec<ThreadOf>, Option<Stop>) {
+        if self.encrypted.is_some_and(|server| !server.serves("threadId")) {
+            return (Vec::new(), None);
+        }
         let ids: Vec<&str> = self.request.threads.iter().take(MAX_THREAD_ASKS).map(String::as_str).filter(|id| Id::new(id).is_ok()).collect();
         let at_once = usize::try_from(self.connection.client().limits().max_objects_in_get()).unwrap_or(usize::MAX).clamp(1, THREADS_AT_ONCE);
         let mut out = Vec::new();
@@ -922,7 +942,11 @@ impl<'a, H: HttpExchange> Run<'a, H> {
 
     /// `Email/get` of the emails `ids`, for what a message list shows of them.
     async fn whole(&self, mailbox: &str, ids: &[&str], claimable: Option<&HashMap<String, usize>>) -> Result<Details, Stop> {
-        let got = self.one_call("Email/get", arguments(&get(self.account(), Some(ids), &EMAIL_PROPERTIES))?, DETAILS_BYTES).await?;
+        let properties: Vec<&str> = match self.encrypted {
+            None => EMAIL_PROPERTIES.to_vec(),
+            Some(server) => EMAIL_PROPERTIES.into_iter().chain(PARSED_PROPERTIES).filter(|property| server.serves(property)).collect(),
+        };
+        let got = self.one_call("Email/get", arguments(&get(self.account(), Some(ids), &properties))?, DETAILS_BYTES).await?;
         let list = got.get("list").and_then(Value::as_array).ok_or_else(|| Stop::Failed(unusable("the answer has no list of emails").into()))?;
         let gone: HashSet<&str> =
             got.get("notFound").and_then(Value::as_array).into_iter().flatten().take(ids.len()).filter_map(Value::as_str).collect();
@@ -932,7 +956,7 @@ impl<'a, H: HttpExchange> Run<'a, H> {
             // Only what was asked for, once, and still in this mailbox's name.
             let Some(id) = email.get("id").and_then(Value::as_str).filter(|id| asked.contains(id) && !found.contains_key(*id)) else { continue };
             if claims(mailbox, email.get("mailboxIds"), claimable) {
-                found.insert(id.to_string(), message::whole(id, mailbox, email, Marks::of(email.get("keywords"))));
+                found.insert(id.to_string(), message::whole(id, mailbox, email, Marks::of(email.get("keywords")), self.encrypted));
             }
         }
         // The server says that every email of the call is gone: more likely it could not open the mailbox (it says
