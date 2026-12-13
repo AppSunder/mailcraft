@@ -519,6 +519,8 @@ fn an_answer_whose_calendar_is_never_read_is_given_up_but_not_while_the_server_i
         for round in 1..=super::dav_answers::MAX_UNREAD {
             // (Whatever the owner's address leads to answers, and never as a calendar.)
             let problem = [DavProblem::ServerErrors, DavProblem::Redirected, DavProblem::NotCalendarServer][round as usize % 3];
+            // (A little over a day from the first of them to the last.)
+            s.clock.now = s.clock.now.map(|now| now + 4_600);
             let took = unread(&mut s, account, problem);
             let last = round == super::dav_answers::MAX_UNREAD;
             assert_eq!(took["unanswered"], if last { json!(["Review"]) } else { json!([]) }, "{outcome:?}, run {round}");
@@ -568,4 +570,59 @@ fn runs_that_didnt_read_the_calendar_dont_use_up_the_tries() {
     assert_eq!(took["unanswered"], json!([]));
     s.clock.now = s.clock.now.map(|now| now + 90_000);
     assert_eq!(ask(&mut s, account).answers.len(), 1);
+}
+
+/// `runs` runs `every` seconds apart that didn't read the
+/// calendar; whether the answer still waits after them.
+fn waits_through(s: &mut Session, account: Id, runs: u32, every: i64) -> bool {
+    for _ in 0..runs {
+        s.clock.now = s.clock.now.map(|now| now + every);
+        let told = unread(s, account, DavProblem::ServerErrors)["unanswered"].clone();
+        if told != json!([]) {
+            assert_eq!((told, s.mailbox.event_changes.len()), (json!(["Review"]), 0), "given up with a word");
+            return false;
+        }
+    }
+    s.mailbox.event_changes.len() == 1
+}
+
+fn given(outcome: DavPutOver) -> (Session, Id, Kept) {
+    let (mut s, account, kept) = with(&said("NEEDS-ACTION"));
+    accept(&mut s, "Review");
+    ask(&mut s, account);
+    apply(&mut s, account, None, Some(outcome), vec![]);
+    (s, account, kept)
+}
+
+#[test]
+fn a_short_outage_gives_no_answer_up_however_many_runs_it_takes() {
+    let (mut s, account, _kept) = given(DavPutOver::NotNow);
+    assert!(waits_through(&mut s, account, 59, 60), "an hour of a run a minute");
+    // A day later it is given up.
+    assert!(!waits_through(&mut s, account, 1, 86_400));
+    // A day alone isn't enough: it takes the runs too.
+    let (mut s, account, _kept) = given(DavPutOver::NotNow);
+    assert!(waits_through(&mut s, account, super::dav_answers::MAX_UNREAD - 1, 86_400));
+    assert!(!waits_through(&mut s, account, 1, 60));
+}
+
+#[test]
+fn a_clock_set_back_neither_gives_an_answer_up_nor_keeps_it_for_ever() {
+    for back in [1_000_000_000, i64::MAX] {
+        let (mut s, account, _kept) = given(DavPutOver::NotNow);
+        assert!(waits_through(&mut s, account, 30, 60));
+        s.clock.now = s.clock.now.map(|now| now.saturating_sub(back));
+        assert!(waits_through(&mut s, account, 30, 60));
+        assert!(!waits_through(&mut s, account, 2, 86_400), "a day by the clock as it is now");
+    }
+}
+
+#[test]
+fn a_good_read_starts_the_count_of_unread_runs_again() {
+    let (mut s, account, _kept) = given(DavPutOver::Done);
+    let almost = super::dav_answers::MAX_UNREAD - 1;
+    assert!(waits_through(&mut s, account, almost, 5_400));
+    assert_eq!(apply(&mut s, account, None, None, vec![change("\"1\"", &said("NEEDS-ACTION"))])["unanswered"], json!([]));
+    assert!(waits_through(&mut s, account, almost, 5_400));
+    assert!(!waits_through(&mut s, account, 1, 5_400));
 }

@@ -29,8 +29,11 @@ use crate::{CmdError, CmdResult, Session, p};
 
 /// An answer that still isn't seen on the server after this many tries is given up.
 pub(super) const MAX_TRIES: u32 = 5;
-/// And one whose calendar the server answers for, but never to the end, after this many runs.
+/// And one whose calendar the server answers for, but never to the end, after this many runs and
+/// this long (seconds) since the first of them: a server that is down often answers with errors, and
+/// is asked every minute.
 pub(super) const MAX_UNREAD: u32 = 20;
+const UNREAD_FOR: i64 = 86_400;
 
 /// Whether answers may go to calendar servers: the one look at the switch for all of this.
 // This must ask `Session::dav_writes_on()` once that exists (#2780), where `dav_enabled` comes to
@@ -333,7 +336,7 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
     let me = owner.email.trim().to_string();
     let homes: Vec<String> = owner.dav.iter().flat_map(|d| d.collections.iter()).filter(|c| !c.contacts).map(|c| c.href.clone()).collect();
     let answers: Vec<EventChange> = s.mailbox.event_changes.iter().filter(|c| is_answer(c, account)).cloned().collect();
-    let mut changed = false;
+    let (now, mut changed) = (s.now(), false);
     for mut c in answers {
         let href = resource_of(&c.remote).to_string();
         let Some(home) = homes.iter().find(|home| within(home, &href)) else { continue };
@@ -345,7 +348,7 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
         let base = c.base.as_deref();
         let seen = look(download, home, &href);
         if !matches!(seen, Look::Nothing(false)) {
-            c.unread = 0;
+            (c.unread, c.unread_since) = (0, None);
         }
         let fate = match (c.out, seen) {
             // (A server may take a meeting off its calendar once it has the answer.)
@@ -371,21 +374,27 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             // (Nothing changed there: what was refused isn't in it. Unread, it is looked at first.)
             (Some(DavPutOver::Refused), Look::Nothing(true)) => Fate::Lost,
             (Some(_), Look::Nothing(whole)) => {
-                let count = if whole { &mut c.failures } else { &mut c.unread };
-                *count = count.saturating_add(u32::from(outcome.is_none() && (whole || reached(download.problem))));
+                if outcome.is_none() && whole {
+                    c.failures = c.failures.saturating_add(1);
+                } else if outcome.is_none() && reached(download.problem) {
+                    c.unread = c.unread.saturating_add(1);
+                    // (A clock set back since: the day starts again by the clock as it is now.)
+                    c.unread_since = Some(c.unread_since.map_or(now, |since| since.min(now)));
+                }
                 Fate::Waits
             }
         };
         let fate = match fate {
             Fate::Again => {
                 c.failures = c.failures.saturating_add(1);
-                c.retry_at = s.now().saturating_add(remote::wait_after(c.failures, None));
+                c.retry_at = now.saturating_add(remote::wait_after(c.failures, None));
                 c.out = None;
                 Fate::Waits
             }
             fate => fate,
         };
-        let fate = if (c.failures >= MAX_TRIES || c.unread >= MAX_UNREAD) && matches!(fate, Fate::Waits) { Fate::Lost } else { fate };
+        let never_read = c.unread >= MAX_UNREAD && c.unread_since.is_some_and(|since| now.saturating_sub(since) >= UNREAD_FOR);
+        let fate = if (c.failures >= MAX_TRIES || never_read) && matches!(fate, Fate::Waits) { Fate::Lost } else { fate };
         match fate {
             Fate::Waits | Fate::Again => {
                 if c != was
