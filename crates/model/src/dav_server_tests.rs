@@ -331,7 +331,15 @@ fn repair_keeps_what_dropped_settings_gave_as_the_mailboxs_own() {
     let deeper = crate::remote::EventChange { remote: format!("{WORK}more/gone.ics"), ..mb.event_changes[1].clone() };
     let of_a_series = crate::remote::EventChange { remote: String::new(), series: format!("{WORK}gone.ics"), ..deeper.clone() };
     mb.event_changes.extend([deeper, of_a_series]);
+    // An address book its settings don't list, and Microsoft's own folder.
+    let book = |remote: &str| crate::contact_sync::ContactFolder { account: id, remote: remote.into(), ..Default::default() };
+    let (cards, people) =
+        (mb.add_contact_folder(book("https://dav.example.org/card/ada/")).unwrap(), mb.add_contact_folder(book("AAMkPeople")).unwrap());
+    let in_folder = |folder| crate::Contact { display_name: "Grace".into(), folder, ..Default::default() };
+    let (kept, graphs) = (mb.add_contact(in_folder(cards)), mb.add_contact(in_folder(people)));
     mb.repair();
+    assert_eq!((mb.contact(kept).unwrap().folder, mb.contact(graphs).unwrap().folder), (0, people));
+    assert!(mb.contact_folders.iter().all(|f| f.id != cards) && mb.contact_folders.iter().any(|f| f.id == people));
     assert!(mb.accounts[0].dav.is_none());
     assert!(mb.event_changes.is_empty(), "nothing of it goes to a server");
     let work = mb.calendars.iter().find(|c| c.id == calendar).unwrap();

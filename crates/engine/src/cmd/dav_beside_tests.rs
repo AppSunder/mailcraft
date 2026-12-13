@@ -412,6 +412,33 @@ fn a_calendar_an_undo_brings_back_over_the_cap_goes_with_the_next_listing() {
     assert_eq!(of_dav(&s).0, 1);
 }
 
+/// A calendar that came since a step stays through its undo also when the step had as many collections
+/// as an account holds: a book gone since, or a calendar the server no longer lists, makes room for it.
+#[test]
+fn a_calendar_that_came_since_stays_through_an_undo_to_a_full_list() {
+    for work_goes in [false, true] {
+        let (mut s, id) = session(AccountKind::Imap);
+        s.mailbox.account_mut(id).unwrap().oauth = None;
+        s.run("account.davSet", &json!({"id": id, "contactHomes": [BOOKS]})).unwrap();
+        let most = mailcraft_model::DavServer::MAX_COLLECTIONS;
+        books(&mut s, id, most - 1);
+        let listed = |s: &Session| s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections.len();
+        assert_eq!(listed(&s), most);
+        s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+        books(&mut s, id, most - 2);
+        second_comes(&mut s, id);
+        if work_goes {
+            let mut trips = listing();
+            trips.calendars[0].href = SECOND.into();
+            apply(&mut s, id, Some(trips), Vec::new());
+            books(&mut s, id, most - 1);
+        }
+        let before = second(&s);
+        s.run("edit.undo", &json!({})).unwrap();
+        assert_eq!((second(&s), listed(&s)), (before, most), "{work_goes}");
+    }
+}
+
 /// The account signs in to its own mail servers with a password.
 fn on_imap(s: &mut Session, id: Id) {
     let server = |host: &str| Some(mailcraft_model::Server { host: host.into(), port: 993, ..Default::default() });

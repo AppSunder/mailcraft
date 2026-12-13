@@ -177,6 +177,21 @@ fn address_books_are_counted_where_they_are_read() {
     }
 }
 
+/// What was said of the contacts' address is said no more once another server keeps the contacts.
+#[test]
+fn trouble_with_contacts_is_said_only_while_they_are_read() {
+    let (mut a, id) = app();
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Imap;
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{CAL}/")], "contactHomes": [format!("{CARD}/")]})).unwrap();
+    for problem in [DavProblem::NotCalendarServer, DavProblem::Certificate, DavProblem::WrongPassword] {
+        a.dav.contacts.shown.insert(id, problem);
+        a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Imap;
+        assert!(status(&a, a.session.mailbox.account(id).unwrap()).is_some(), "{problem:?}");
+        a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+        assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()), None, "{problem:?}");
+    }
+}
+
 /// An address with no calendars at it is said to be the trouble, and Find is named; once another is
 /// saved, its first read doesn't wait for the old one's back-off (#2689).
 #[test]
