@@ -35,7 +35,9 @@ to its server, and sends mail through it. The command line has no way to reach a
   - **A reply goes to who the server lists.** A Cc or a Reply-To known only from inside the
     encryption is not put into a reply, as a draft is saved and an agent may read it: the window the
     reply is written in says that people were left out, without naming them, while the message has
-    been open in this run of the app. (A draft closed and opened again doesn't say it.)
+    been open in this run of the app. (A draft closed and opened again doesn't say it. Nor can it be
+    said of a message that couldn't be opened, with no key at hand or in the browser build: who its Cc
+    names isn't known then.)
   - **What the server can't say is never taken for "no".** Whether such a message has files, what its
     text and header say, whether it is a meeting request or an automatic reply, its sensitivity and who
     its Cc names are not known, downloaded or not. A rule with a condition or an exception on an
@@ -45,9 +47,14 @@ to its server, and sends mail through it. The command line has no way to reach a
     and for importance, unless it is known to be high or low. (Words in the subject or the body are
     found in the subject; as an exception, not finding them there settles nothing.) Rules on the sender,
     the subject, the To alone ("not sent to me" too), the date and the size work; the size is that of the
-    encrypted message.
+    encrypted message. A rule that can't be decided doesn't stop the rules after it either, though it
+    says "stop processing more rules": they run as if it didn't apply, but copy or move nothing into
+    another account. Elsewhere that ends when the message is downloaded; here it lasts, for a rule on
+    the text or on attachments say. (A message such a server hands over unencrypted says itself what it has, once it
+    is downloaded, and rules go by that.)
   - **A search** runs on this computer, as it does for every JMAP account, and finds such a message by
-    what the server lists of it, not by its encrypted text. Neither `hasattachment:yes` nor
+    what the server lists of it, not by its encrypted text. So a search for what doesn't have a word
+    (`-word`) finds it unless what is listed has the word, though its text may. Neither `hasattachment:yes` nor
     `-hasattachment:yes` finds it, the list's filter for attachments leaves it out, and Arrange By
     Attachments puts it with the messages that show none.
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
