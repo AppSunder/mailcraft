@@ -869,6 +869,9 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // Its header as it came, only for the mail of an account a rule looks for words in its header
     // for (#566).
     let keeps_header = mb.message(here).is_some_and(|m| mb.keeps_header_as_it_came(m.account));
+    // What a server that stores messages encrypted lists of one is what it was told of it; the header of
+    // the encrypted bytes may say less ("..." for the subject), so what was listed stays (#1520).
+    let keeps_listed = mb.message(here).and_then(|m| mb.account(m.account)).is_some_and(|a| a.encrypted_bodies);
     let m = mb.message_mut(here).ok()?;
     // Check again asked for the bytes it came as alone (#30), or a move asked the copy it came
     // from for them: nothing else of it changes. Unless the server has had another version of it
@@ -892,7 +895,27 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // them the download doesn't give, which stays as the listing said (#566).
     let listed =
         (read.to.is_empty() && !m.to.is_empty()) || (read.cc.is_empty() && !m.cc.is_empty()) || (read.subject.is_empty() && !m.subject.is_empty());
-    let listing_cut = m.headers_cut && listed;
+    // (A server that stores messages encrypted lists no Cc, and its header may name none either: who else
+    // it went to is then known only once it is open, so a rule still can't tell.)
+    let listing_cut = m.headers_cut && (listed || (keeps_listed && read.cc.is_empty()));
+    if keeps_listed {
+        if !m.message_id.is_empty() {
+            read.message_id.clone_from(&m.message_id);
+        }
+        if !m.from.email.is_empty() {
+            read.from = m.from.clone();
+        }
+        // (A listing cut short is not: what it begins, the header has whole.)
+        if m.to.len() >= read.to.len() {
+            read.to.clone_from(&m.to);
+        }
+        if !read.subject.starts_with(&m.subject) {
+            read.subject.clone_from(&m.subject);
+        }
+        if m.date != 0 {
+            read.date = m.date;
+        }
+    }
     m.message_id = read.message_id;
     m.in_reply_to = read.in_reply_to;
     m.references = read.references;

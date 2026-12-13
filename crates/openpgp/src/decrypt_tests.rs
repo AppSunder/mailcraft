@@ -22,7 +22,10 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 
 use crate::decrypt::read;
-use crate::{AgentKey, DecryptError, DecryptionKey, EncryptedMessage, Esk, Plaintext, Recipient, decryption_keys, encrypted_message, session_key};
+use crate::{
+    AgentKey, DecryptError, DecryptionKey, EncryptedMessage, Esk, Plaintext, Recipient, agent_request, decryption_keys, encrypted_message,
+    session_key,
+};
 
 const ALICE: &str = "Alice <alice@example.org>";
 const TEXT: &[u8] = b"Content-Type: text/plain; charset=utf-8\r\n\r\nThe board meets on Friday.\r\n";
@@ -759,4 +762,17 @@ fn signatures_too_large_to_check_are_kept_to_read_as_cant_check() {
     let checked =
         crate::verify_inside(&plain.signatures, &plain.data, "alice@example.org", &crate::KeyRing::new(), 1_700_000_100, true, |_, _| false);
     assert!(matches!(checked.outcome, crate::Outcome::CantCheck { why: crate::CantCheck::Unreadable, .. }), "{:?}", checked.outcome);
+}
+
+/// A message to a post-quantum key alone (RFC 9980's own samples) is read as an Encrypted message with a
+/// recipient that gpg-agent isn't asked about: the app then says that none of the owner's keys opens it.
+#[test]
+fn a_post_quantum_recipient_is_read_and_nothing_is_asked_of_the_agent_for_it() {
+    for armoured in [include_str!("../../keylock/testdata/rfc9980-a3-message.asc"), include_str!("../../keylock/testdata/rfc9980-a4-message.asc")] {
+        let mail = format!(
+            "Subject: x\r\nContent-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n--b\r\nContent-Type: application/octet-stream\r\n\r\n{armoured}\r\n--b--\r\n"
+        );
+        let message = encrypted_message(mail.as_bytes()).expect("an Encrypted message");
+        assert!(!message.recipients().is_empty() && message.recipients().iter().all(|recipient| agent_request(recipient).is_none()));
+    }
 }

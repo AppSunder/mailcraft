@@ -7,7 +7,10 @@
 //! an Encrypted message's own parts are the encrypted file); the text and files it opens to are
 //! held here, for the session, in [`Decryptions`]: never in the mailbox, never saved, never in
 //! the undo history, never in a search, a rule, a list's preview or a notification, and never
-//! given to an agent. Only [`Session::decrypted_message`], which the reading pane draws and no
+//! given to an agent. The one exception (#1520): mail of an account whose server stores every message
+//! encrypted and so says nothing of its text or files has its line and its paperclip in the window's
+//! list from what it opened to, while it is open ([`Session::row_view`]); memory still, and still
+//! never an agent's. Only [`Session::decrypted_message`], which the window draws and no
 //! command reads, hands them out. A few messages are kept at once, within a byte budget, and the
 //! oldest is let go of first; the plaintext's own buffer is overwritten when it is dropped (the
 //! text of the message read from it, which is made of ordinary strings, is not).
@@ -148,6 +151,10 @@ pub struct Decrypted {
     body: mailcraft_model::Body,
     attachments: Vec<mailcraft_model::Attachment>,
     hidden_text: String,
+    /// The people named inside the encryption alone, for a message whose server lists no Cc.
+    cc: Vec<mailcraft_model::Address>,
+    bcc: Vec<mailcraft_model::Address>,
+    reply_to: Vec<mailcraft_model::Address>,
     /// The Digital signature that was inside it, checked.
     pub signature: Option<Arc<DigitalSignature>>,
     /// What that check rested on (the keys, what GnuPG trusts, the day, and the authorities): when
@@ -428,14 +435,16 @@ impl Session {
     /// message that isn't one, or has been asked for already (a failed one is asked for again
     /// only after [`Session::forget_decryption`]).
     pub fn begin_decrypt(&mut self, id: Id) -> Option<DecryptJob> {
-        // Never in the browser: there the bytes of a message aren't hashed, so other bytes of the
-        // same size couldn't be told from those that were opened (see `Decryptions::basis_of`).
-        if cfg!(target_arch = "wasm32") {
-            return None;
-        }
         let Decryption::Waiting(format) = self.decryption(id) else { return None };
         let m = self.mailbox.messages.get(&id)?;
         let basis = self.decryptions.basis_of(m);
+        // Never in the browser: there the bytes of a message aren't hashed, so other bytes of the
+        // same size couldn't be told from those that were opened (see `Decryptions::basis_of`). No
+        // key is at hand there either, which is what its bar then says.
+        if cfg!(target_arch = "wasm32") {
+            self.decryptions.note(id, Entry::Failed(format, Failure::Unavailable, basis));
+            return None;
+        }
         let original = self.content(id, Part::Original).ok()?;
         self.decryptions.drop_entry(id);
         self.decryptions.tokens = self.decryptions.tokens.wrapping_add(1);
@@ -516,9 +525,34 @@ impl Session {
         view.hidden_text = d.hidden_text.clone();
         view.attachments = d.outside_files.iter().chain(d.attachments.iter()).cloned().collect();
         view.body = d.body.clone();
+        if self.stored_encrypted_by_server(stored) {
+            for (shown, inside) in [(&mut view.cc, &d.cc), (&mut view.bcc, &d.bcc), (&mut view.reply_to, &d.reply_to)] {
+                if shown.is_empty() {
+                    shown.clone_from(inside);
+                }
+            }
+        }
         let view = Arc::new(view);
         *cached = Some((Arc::downgrade(stored), view.clone()));
         Some(view)
+    }
+
+    /// Whether `m` is of an account whose server stores every message encrypted (#1520).
+    fn stored_encrypted_by_server(&self, m: &Message) -> bool {
+        self.mailbox.account(m.account).is_some_and(|a| a.encrypted_bodies)
+    }
+
+    /// What the window's list says of the text and files of `m`, when its server stores every message
+    /// encrypted and can't say: what `m` opened to, while it is open. `None` for any other message, and
+    /// for one that isn't open ([`Session::row_sealed`]).
+    pub fn row_view(&self, m: &Message) -> Option<Arc<Message>> {
+        self.stored_encrypted_by_server(m).then(|| self.decrypted_message(m.id)).flatten()
+    }
+
+    /// Whether the files here of `m` are the encrypted message itself, and none of its own, as every
+    /// message of a server that stores them encrypted has: its row wears no paperclip for them.
+    pub fn row_sealed(&self, m: &Message) -> bool {
+        self.stored_encrypted_by_server(m) && looks_encrypted(m)
     }
 
     /// Whether what message `id` opened to may fetch anything from the web: only an encryption
@@ -637,6 +671,9 @@ impl Session {
             body,
             attachments,
             hidden_text: read.hidden_text,
+            cc: read.cc,
+            bcc: read.bcc,
+            reply_to: read.reply_to,
             signature,
             format,
             authenticated: plain.authenticated,
