@@ -22,10 +22,10 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.davSet", "Calendar and Contacts Server", "File › Info", set)
-            .params(r#"{"id": number (an account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own)} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another home, user name or certificate is another server: what was kept of the old one (each collection's sync state) is forgotten. Answers {"id", "origins": number, "changedServer": bool}"#)
+            .params(r#"{"id": number (an account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own)} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another home, user name or certificate is another server: what was kept of the old one (each collection's sync state) is forgotten. Answers {"id", "origins": number, "changedServer": bool, "unanswered": [string] (titles of meetings whose answer was still to reach the server: it was given up)}"#)
             .when(switched_on),
         CommandSpec::new("account.davOff", "Stop Using Calendar and Contacts Server", "File › Info", off)
-            .params(r#"{"id": number (an account)} — forgets where the account's calendars and contacts server is and what was kept of its collections; nothing is sent and nothing is removed from the server. Answers {"id", "off": bool (the account had one)}"#),
+            .params(r#"{"id": number (an account)} — forgets where the account's calendars and contacts server is and what was kept of its collections; nothing is sent and nothing is removed from the server. Answers {"id", "off": bool (the account had one), "unanswered": [string] (titles of meetings whose answer was still to reach the server: it was given up)}"#),
     ]
 }
 
@@ -108,13 +108,14 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     if changed {
         server.collections.clear();
     }
+    let unanswered = super::dav_answers::unsettled(&s.mailbox, id, &old_collections);
     let origins = server.origins().len();
     s.mailbox.account_mut(id)?.dav = Some(server);
     if changed {
         super::dav_sync::forget_account(s, id, &old_collections);
     }
     s.dirty = true;
-    Ok(json!({"id": id, "origins": origins, "changedServer": changed}))
+    Ok(json!({"id": id, "origins": origins, "changedServer": changed, "unanswered": unanswered}))
 }
 
 fn off(s: &mut Session, v: &Value) -> CmdResult {
@@ -122,10 +123,12 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
     let old = account.dav.take();
     let had = old.is_some();
+    let mut unanswered = Vec::new();
     if let Some(old) = old {
         let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).collect();
+        unanswered = super::dav_answers::unsettled(&s.mailbox, id, &collections);
         super::dav_sync::forget_account(s, id, &collections);
         s.dirty = true;
     }
-    Ok(json!({"id": id, "off": had}))
+    Ok(json!({"id": id, "off": had, "unanswered": unanswered}))
 }

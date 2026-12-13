@@ -9250,6 +9250,12 @@ msgid "It is for the entire series."
 msgstr "它适用于整个系列。"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the series, but not for the days of it that were changed on their own: they are answered separately."
+msgstr "它适用于该系列，但不适用于单独更改过的日期：这些日期需分别答复。"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -20548,17 +20554,22 @@ msgid "The calendar server doesn't send your answer to the organizer of this mee
 msgstr "日历服务器不会将您的答复发送给此会议的组织者，因此无法从日历中答复：请在服务器上答复。"
 
 #. interface
-#: crates/ui-egui/src/dav_job.rs
+#: crates/ui-egui/src/dav_answers.rs
 #, fuzzy
 msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
-msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
-msgstr[0] "日历服务器未显示您对 {n} 个会议的答复：会议在服务器上已被更改，或答复未被接受。请查看会议，如有需要请再次答复。"
+msgstr "日历服务器未显示您对“{title}”的答复：会议在服务器上已被更改，或答复未被接受。请查看会议，如有需要请再次答复。"
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
 msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
 msgstr[0] ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+#, fuzzy
+msgid "The calendar server may not have your answer to \"{title}\": its settings were changed before that was known. Look at the meeting there and answer it if you need to."
+msgstr "日历服务器可能没有您对“{title}”的答复：在确认之前，其设置已被更改。请在服务器上查看会议，如有需要请答复。"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs

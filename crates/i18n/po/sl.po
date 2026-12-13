@@ -9317,6 +9317,12 @@ msgid "It is for the entire series."
 msgstr "Velja za celotno serijo."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the series, but not for the days of it that were changed on their own: they are answered separately."
+msgstr "Velja za serijo, ne pa za dneve, ki so bili spremenjeni posebej: nanje se odgovori ločeno."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -20660,14 +20666,10 @@ msgid "The calendar server doesn't send your answer to the organizer of this mee
 msgstr "Strežnik koledarja vašega odgovora ne pošlje organizatorju tega srečanja, zato nanj ni mogoče odgovoriti iz koledarja: odgovorite na strežniku."
 
 #. interface
-#: crates/ui-egui/src/dav_job.rs
+#: crates/ui-egui/src/dav_answers.rs
 #, fuzzy
 msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
-msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
-msgstr[0] "Strežnik koledarja ne prikazuje vaših odgovorov na {n} srečanje: tam je bilo spremenjeno ali pa odgovor ni bil sprejet. Oglejte si ga in po potrebi odgovorite znova."
-msgstr[1] "Strežnik koledarja ne prikazuje vaših odgovorov na {n} srečanji: tam sta bili spremenjeni ali pa odgovora nista bila sprejeta. Oglejte si ju in po potrebi odgovorite znova."
-msgstr[2] "Strežnik koledarja ne prikazuje vaših odgovorov na {n} srečanja: tam so bila spremenjena ali pa odgovori niso bili sprejeti. Oglejte si jih in po potrebi odgovorite znova."
-msgstr[3] "Strežnik koledarja ne prikazuje vaših odgovorov na {n} srečanj: tam so bila spremenjena ali pa odgovori niso bili sprejeti. Oglejte si jih in po potrebi odgovorite znova."
+msgstr "Strežnik koledarja ne prikazuje vašega odgovora na »{title}«: srečanje je bilo tam spremenjeno ali pa odgovor ni bil sprejet. Oglejte si srečanje in po potrebi odgovorite znova."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -20677,6 +20679,12 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 msgstr[3] ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+#, fuzzy
+msgid "The calendar server may not have your answer to \"{title}\": its settings were changed before that was known. Look at the meeting there and answer it if you need to."
+msgstr "Strežnik koledarja morda nima vašega odgovora na »{title}«: njegove nastavitve so bile spremenjene, preden je bilo to znano. Oglejte si srečanje tam in po potrebi odgovorite."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs

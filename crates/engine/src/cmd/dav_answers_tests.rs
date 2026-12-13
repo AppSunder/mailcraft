@@ -5,8 +5,8 @@
 //! server in the process: `apps/mailcraft-cli/tests/dav_answers.rs`.)
 
 use mailcraft_model::{
-    Address, Attachment, DavAsk, DavCalendar, DavChange, DavDownload, DavListing, DavPutOver, DavRead, DavReadState, DavUpdated, Event, FolderKind,
-    Id, Message, Response, ShowAs,
+    Address, Attachment, DavAsk, DavCalendar, DavChange, DavDownload, DavListing, DavProblem, DavPutOver, DavRead, DavReadState, DavUpdated, Event,
+    FolderKind, Id, Message, Response, ShowAs,
 };
 use serde_json::{Value, json};
 
@@ -456,4 +456,99 @@ fn a_forged_invitation_with_the_meetings_id_answers_nothing() {
     s.mailbox.message_mut(message).unwrap().from = Address::new("Bo", "mallory@example.net");
     refusal(&mut s, "calendar.respond", json!({"message": message, "response": "decline", "send": true}));
     assert!(ask(&mut s, account).answers.is_empty());
+}
+
+#[test]
+fn an_answer_that_goes_with_the_servers_settings_is_named() {
+    let elsewhere = json!(["https://other.example.org/cal/ada/"]);
+    for left in [false, true] {
+        for command in ["account.davSet", "account.davOff"] {
+            let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+            accept(&mut s, "Review");
+            if left {
+                assert_eq!(ask(&mut s, account).answers.len(), 1);
+            }
+            // The settings saved as they were drop nothing.
+            let same = run(&mut s, "account.davSet", json!({"id": account, "calendarHomes": ["https://dav.example.org/cal/ada/"]}));
+            assert_eq!((same["unanswered"].clone(), s.mailbox.event_changes.len()), (json!([]), 1));
+            let mut params = json!({"id": account});
+            if command == "account.davSet" {
+                params["calendarHomes"] = elsewhere.clone();
+            }
+            let told = run(&mut s, command, params);
+            assert_eq!(told["unanswered"], json!(["Review"]), "{command}, left: {left}");
+            assert!(s.mailbox.event_changes.is_empty());
+        }
+    }
+    // Nothing waited: nothing is named.
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    assert_eq!(run(&mut s, "account.davOff", json!({"id": account}))["unanswered"], json!([]));
+}
+
+/// A run that brought nothing of the calendar, and what it stopped at.
+fn unread(s: &mut Session, account: Id, problem: DavProblem) -> Value {
+    let a = s.mailbox.account(account).unwrap();
+    let (server, email) = (a.dav.as_ref().unwrap().identity(&a.email), a.email.clone());
+    let generation = s.dav_generation.get(&account).copied().unwrap_or(0);
+    run(s, "sync.applyDav", json!({"result": DavDownload { account, email, server, generation, problem, ..Default::default() }}))
+}
+
+#[test]
+fn an_answer_whose_calendar_is_never_read_is_given_up_but_not_while_the_server_is_away() {
+    for outcome in [DavPutOver::NotNow, DavPutOver::Done, DavPutOver::Refused] {
+        let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+        accept(&mut s, "Review");
+        ask(&mut s, account);
+        // The put's own run ended before the calendar was read.
+        let a = s.mailbox.account(account).unwrap();
+        let download = DavDownload {
+            account,
+            email: a.email.clone(),
+            server: a.dav.as_ref().unwrap().identity(&a.email),
+            generation: s.dav_generation.get(&account).copied().unwrap_or(0),
+            problem: DavProblem::ServerErrors,
+            answered: vec![DavUpdated { href: href(), outcome }],
+            ..Default::default()
+        };
+        assert_eq!(run(&mut s, "sync.applyDav", json!({"result": download}))["unanswered"], json!([]), "{outcome:?}");
+        for problem in [DavProblem::Unreachable, DavProblem::WrongPassword, DavProblem::Certificate, DavProblem::Busy, DavProblem::NotCalendarServer]
+        {
+            for _ in 0..super::dav_answers::MAX_UNREAD {
+                assert_eq!(unread(&mut s, account, problem)["unanswered"], json!([]), "{problem:?}");
+            }
+        }
+        for round in 1..=super::dav_answers::MAX_UNREAD {
+            let took = unread(&mut s, account, DavProblem::ServerErrors);
+            let last = round == super::dav_answers::MAX_UNREAD;
+            assert_eq!(took["unanswered"], if last { json!(["Review"]) } else { json!([]) }, "{outcome:?}, run {round}");
+        }
+        assert!(s.mailbox.event_changes.is_empty());
+        assert!(ask(&mut s, account).answers.is_empty());
+    }
+}
+
+#[test]
+fn a_changed_day_whose_answer_was_refused_is_read_again_and_can_be_answered() {
+    let doc = series("ACCEPTED", "NEEDS-ACTION");
+    let (mut s, account, _kept) = with(&doc);
+    accept(&mut s, "Moved");
+    assert_eq!(ask(&mut s, account).answers.len(), 1);
+    let took = apply(&mut s, account, None, Some(DavPutOver::Refused), vec![]);
+    assert_eq!(took["unanswered"], json!(["Moved"]));
+    let next = ask(&mut s, account);
+    assert!(next.collections[0].known.iter().all(|k| k.href != href()), "the document is read again");
+    apply(&mut s, account, None, None, vec![change("\"1\"", &doc)]);
+    accept(&mut s, "Moved");
+    assert_eq!(ask(&mut s, account).answers[0].body, series("ACCEPTED", "ACCEPTED"));
+}
+
+#[test]
+fn a_refused_answer_that_the_meeting_shows_all_the_same_is_through() {
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    accept(&mut s, "Review");
+    ask(&mut s, account);
+    let took = apply(&mut s, account, None, Some(DavPutOver::Refused), vec![change("\"2\"", &said("ACCEPTED"))]);
+    assert_eq!((took["unanswered"].clone(), took["sent"].clone()), (json!([]), json!(1)));
+    assert_eq!(answer_of(&s, "Review"), Response::Accepted);
+    assert!(s.mailbox.event_changes.is_empty());
 }

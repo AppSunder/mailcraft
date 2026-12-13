@@ -8778,6 +8778,12 @@ msgid "It is for the entire series."
 msgstr "Sie gilt für die ganze Serie."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the series, but not for the days of it that were changed on their own: they are answered separately."
+msgstr "Sie gilt für die Serie, aber nicht für die Tage, die für sich geändert wurden: Diese werden getrennt beantwortet."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "It is held in memory for this import only, and never written down."
 msgstr "Es wird nur für diesen Import im Arbeitsspeicher gehalten und niemals auf einem Datenträger gespeichert."
@@ -19539,12 +19545,10 @@ msgid "The calendar server doesn't send your answer to the organizer of this mee
 msgstr "Der Kalenderserver sendet Ihre Antwort nicht an den Organisator dieser Besprechung, daher kann sie nicht aus dem Kalender beantwortet werden: Beantworten Sie sie auf dem Server."
 
 #. interface
-#: crates/ui-egui/src/dav_job.rs
+#: crates/ui-egui/src/dav_answers.rs
 #, fuzzy
 msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
-msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
-msgstr[0] "Der Kalenderserver zeigt Ihre Antwort auf „{title}“ nicht: Die Besprechung wurde dort geändert, oder die Antwort wurde nicht angenommen. Sehen Sie sich die Besprechung an und antworten Sie bei Bedarf erneut."
-msgstr[1] "Der Kalenderserver zeigt Ihre Antworten auf {n} Besprechungen nicht: Sie wurden dort geändert, oder die Antworten wurden nicht angenommen. Sehen Sie sie sich an und antworten Sie bei Bedarf erneut."
+msgstr "Der Kalenderserver zeigt Ihre Antwort auf „{title}“ nicht: Die Besprechung wurde dort geändert, oder die Antwort wurde nicht angenommen. Sehen Sie sich die Besprechung an und antworten Sie bei Bedarf erneut."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -19552,6 +19556,12 @@ msgid "The calendar server kept \"{title}\": it was changed there, or can't be c
 msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
 msgstr[0] ""
 msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+#, fuzzy
+msgid "The calendar server may not have your answer to \"{title}\": its settings were changed before that was known. Look at the meeting there and answer it if you need to."
+msgstr "Der Kalenderserver hat Ihre Antwort auf „{title}“ möglicherweise nicht: Seine Einstellungen wurden geändert, bevor das feststand. Sehen Sie sich die Besprechung dort an und beantworten Sie sie bei Bedarf."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs

@@ -19,7 +19,7 @@
 use mailcraft_ical::AnswerError;
 use mailcraft_model::dav_down::MAX_READ;
 use mailcraft_model::remote::{EventChange, EventChangeKind, MAX_EVENT_OPS};
-use mailcraft_model::{DavAsk, DavAskCollection, DavDownload, DavPutOver, DavReadState, DavUpdate, Event, Id, Mailbox, Response};
+use mailcraft_model::{DavAsk, DavAskCollection, DavDownload, DavProblem, DavPutOver, DavReadState, DavUpdate, Event, Id, Mailbox, Response};
 use serde_json::{Value, json};
 
 use super::calendar::Part;
@@ -29,6 +29,8 @@ use crate::{CmdError, CmdResult, Session, p};
 
 /// An answer that still isn't seen on the server after this many tries is given up.
 pub(super) const MAX_TRIES: u32 = 5;
+/// And one whose calendar the server answers for, but never to the end, after this many runs.
+pub(super) const MAX_UNREAD: u32 = 20;
 
 /// Whether answers may go to calendar servers: the one look at the switch for all of this.
 // This must ask `Session::dav_writes_on()` once that exists (#2780), where `dav_enabled` comes to
@@ -67,6 +69,21 @@ fn is_answer(c: &EventChange, account: Id) -> bool {
 /// never to be mailed from here as well.
 pub fn takes(s: &Session, e: &Event) -> bool {
     is_theirs(s, e) && (waiting(&s.mailbox, e).is_some() || ready(s, e).is_ok())
+}
+
+/// Whether days of the series `e` were changed on their own: they keep the answer they have when the
+/// series is answered.
+pub fn changed_days(mailbox: &Mailbox, e: &Event) -> bool {
+    let href = resource_of(&e.origin.id);
+    let day = |o: &Event| o.id != e.id && o.origin.account == e.origin.account && resource_of(&o.origin.id) == href;
+    !href.is_empty() && mailbox.events.values().any(|o| day(o))
+}
+
+/// The titles of the meetings whose answers go with the calendar server of `account` that has
+/// `collections`: not sent yet, or sent and not seen there.
+pub(super) fn unsettled(mailbox: &Mailbox, account: Id, collections: &[String]) -> Vec<String> {
+    let ours = |c: &&EventChange| is_answer(c, account) && collections.iter().any(|k| within(k, resource_of(&c.remote)));
+    mailbox.event_changes.iter().filter(ours).map(|c| c.base.as_deref().map(|b| b.title.clone()).unwrap_or_default()).collect()
 }
 
 /// The server's document of a meeting, and the owner's place in it.
@@ -269,13 +286,24 @@ fn look<'a>(download: &'a DavDownload, collection: &str, href: &str) -> Look<'a>
     if download.listing.as_ref().is_some_and(|l| l.complete && !l.capped && l.calendars.iter().all(|c| c.href != collection)) {
         return Look::Gone;
     }
-    let Some(read) = download.collections.iter().find(|r| r.href == collection && r.state == DavReadState::Read) else { return Look::Nothing(false) };
+    let Some(read) = download.collections.iter().find(|r| r.href == collection && r.state != DavReadState::Skipped) else {
+        return Look::Nothing(false);
+    };
+    if read.state == DavReadState::Unchanged {
+        return Look::Nothing(true);
+    }
     match read.changes.iter().find(|c| c.href == href) {
         Some(c) if c.gone => Look::Gone,
         Some(c) => Look::Here { etag: &c.etag, raw: c.raw.as_deref().filter(|raw| raw.len() <= MAX_READ).unwrap_or_default() },
         None if read.members.as_ref().is_some_and(|m| m.iter().all(|m| m != href)) => Look::Gone,
         None => Look::Nothing(read.complete),
     }
+}
+
+/// Whether the server answered for itself in a run that ended so. One that was away, busy or
+/// didn't let the owner in says nothing of an answer, however often.
+fn reached(problem: DavProblem) -> bool {
+    matches!(problem, DavProblem::None | DavProblem::ServerErrors | DavProblem::Limits | DavProblem::Refused | DavProblem::Full)
 }
 
 /// What became of an answer.
@@ -306,8 +334,8 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             c.out = Some(said);
         }
         let base = c.base.as_deref();
+        let mut tries = MAX_TRIES;
         let fate = match (c.out, look(download, home, &href)) {
-            (Some(DavPutOver::Refused), _) => Fate::Lost,
             // (A server may take a meeting off its calendar once it has the answer.)
             (Some(DavPutOver::Done), Look::Gone) => Fate::Through,
             (_, Look::Gone) => Fate::Lost,
@@ -328,8 +356,13 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             }
             (None, Look::Nothing(_)) if written(s, &c).is_none() => Fate::Lost,
             (None, Look::Nothing(_)) => Fate::Waits,
+            // (Nothing changed there: what was refused isn't in it. Unread, it is looked at first.)
+            (Some(DavPutOver::Refused), Look::Nothing(true)) => Fate::Lost,
             (Some(_), Look::Nothing(whole)) => {
-                c.failures = c.failures.saturating_add(u32::from(whole && outcome.is_none()));
+                if !whole {
+                    tries = MAX_UNREAD;
+                }
+                c.failures = c.failures.saturating_add(u32::from(outcome.is_none() && (whole || reached(download.problem))));
                 Fate::Waits
             }
         };
@@ -342,7 +375,7 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             }
             fate => fate,
         };
-        let fate = if c.failures >= MAX_TRIES && matches!(fate, Fate::Waits) { Fate::Lost } else { fate };
+        let fate = if c.failures >= tries && matches!(fate, Fate::Waits) { Fate::Lost } else { fate };
         match fate {
             Fate::Waits | Fate::Again => {
                 if c != was
@@ -364,11 +397,14 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
                 took.unanswered.push(base.map(|b| b.title.clone()).unwrap_or_default());
             }
         }
-        // (Read again whole unless this download brings it: a token shows only what changed since.)
-        if let Ok(e) = s.mailbox.event_mut(c.event)
-            && e.origin.id == c.remote
-        {
-            e.origin.change_key.clear();
+        // (Read again whole unless this download brings it: a token shows only what changed since.
+        // The document is fetched when none of its events has an ETag: the series and its days.)
+        let of_it: Vec<Id> =
+            s.mailbox.events.values().filter(|e| e.origin.account == account && resource_of(&e.origin.id) == href).map(|e| e.id).collect();
+        for id in of_it {
+            if let Ok(e) = s.mailbox.event_mut(id) {
+                e.origin.change_key.clear();
+            }
         }
         took.reread.push(href);
         took.told = true;

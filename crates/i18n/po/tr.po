@@ -9277,6 +9277,12 @@ msgid "It is for the entire series."
 msgstr "Tüm seri için geçerlidir."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the series, but not for the days of it that were changed on their own: they are answered separately."
+msgstr "Seri için geçerlidir, ancak ayrı olarak değiştirilen günler için değil: onlar ayrıca yanıtlanır."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -20596,12 +20602,10 @@ msgid "The calendar server doesn't send your answer to the organizer of this mee
 msgstr "Takvim sunucusu yanıtınızı bu toplantının düzenleyicisine göndermiyor, bu nedenle takvimden yanıtlanamaz: sunucuda yanıtlayın."
 
 #. interface
-#: crates/ui-egui/src/dav_job.rs
+#: crates/ui-egui/src/dav_answers.rs
 #, fuzzy
 msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
-msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
-msgstr[0] "Takvim sunucusu \"{title}\" için yanıtınızı göstermiyor: toplantı orada değiştirildi veya yanıt kabul edilmedi. Toplantıya bakın ve gerekirse yeniden yanıtlayın."
-msgstr[1] "Takvim sunucusu {n} toplantı için yanıtlarınızı göstermiyor: toplantılar orada değiştirildi veya yanıtlar kabul edilmedi. Bunlara bakın ve gerekirse yeniden yanıtlayın."
+msgstr "Takvim sunucusu \"{title}\" için yanıtınızı göstermiyor: toplantı orada değiştirildi veya yanıt kabul edilmedi. Toplantıya bakın ve gerekirse yeniden yanıtlayın."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -20609,6 +20613,12 @@ msgid "The calendar server kept \"{title}\": it was changed there, or can't be c
 msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
 msgstr[0] ""
 msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+#, fuzzy
+msgid "The calendar server may not have your answer to \"{title}\": its settings were changed before that was known. Look at the meeting there and answer it if you need to."
+msgstr "Takvim sunucusunda \"{title}\" için yanıtınız olmayabilir: bu belli olmadan ayarları değiştirildi. Toplantıya orada bakın ve gerekirse yanıtlayın."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs

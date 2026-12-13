@@ -7688,6 +7688,11 @@ msgid "It is for the entire series."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "It is for the series, but not for the days of it that were changed on their own: they are answered separately."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "It is held in memory for this import only, and never written down."
 msgstr ""
@@ -17064,11 +17069,9 @@ msgid "The calendar server doesn't send your answer to the organizer of this mee
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/dav_job.rs
+#: crates/ui-egui/src/dav_answers.rs
 msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
-msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
-msgstr[0] ""
-msgstr[1] ""
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -17076,6 +17079,11 @@ msgid "The calendar server kept \"{title}\": it was changed there, or can't be c
 msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
 msgstr[0] ""
 msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+msgid "The calendar server may not have your answer to \"{title}\": its settings were changed before that was known. Look at the meeting there and answer it if you need to."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs

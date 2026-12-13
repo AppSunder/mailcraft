@@ -112,6 +112,7 @@ pub mod credits;
 pub mod data_removal;
 pub mod date_picker;
 pub mod dates;
+mod dav_answers;
 #[cfg(test)]
 mod dav_answers_tests;
 pub mod dav_find;
@@ -5966,7 +5967,7 @@ impl MailApp {
 
     /// Whether the last Send/Receive of any account had problems.
     pub fn has_sync_problems(&self) -> bool {
-        !self.sync_problems.is_empty()
+        !self.sync_problems.is_empty() || self.dav.unanswered.iter().any(|(a, ..)| self.session.mailbox.account(*a).is_some())
     }
 
     /// What the status bar says now and what the last Send/Receive found wrong, as one text, for a
@@ -5984,6 +5985,7 @@ impl MailApp {
             out.push(format!("{name} — {at}"));
             out.extend(lines.iter().map(|l| format!("  {}", problem_line(l))));
         }
+        out.extend(self.dav.unanswered.iter().map(|(_, line, _)| line.clone()));
         out
     }
 
@@ -6010,6 +6012,7 @@ impl MailApp {
         if errors.is_empty() {
             if finished {
                 self.sync_problems.retain(|(a, ..)| *a != account);
+                self.forget_seen_answers(account);
             }
             if ends {
                 self.logged_problems.forget(account, source);

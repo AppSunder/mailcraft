@@ -74,6 +74,9 @@ pub(crate) struct DavSync {
     /// For each account: jobs in a row that came to trouble, and when it may be asked again
     /// (milliseconds). One account's trouble holds up that account alone.
     pub(crate) trouble: HashMap<Id, (u32, f64)>,
+    /// Answers to meetings that were given up (#209): the account, what to say, and whether Send/Receive
+    /// Progress has shown it ([`crate::dav_answers`]).
+    pub(crate) unanswered: Vec<(Id, String, bool)>,
     /// What the job in flight was given, by origin: the password, and whether it is the account's
     /// mail password (which is looked up at every job and never held).
     sent: HashMap<String, (String, bool)>,
@@ -355,16 +358,7 @@ impl MailApp {
             self.status(crate::i18n::fmt(&text, &[("title", first)]));
         }
         // Answers to meetings that the server doesn't show (#209): given up, and the owner is told.
-        let unanswered: Vec<&str> =
-            applied.get("unanswered").and_then(Value::as_array).map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        if let Some(first) = unanswered.first() {
-            let text = tln!(
-                unanswered.len(),
-                "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to.",
-                "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
-            );
-            self.status(crate::i18n::fmt(&text, &[("title", first)]));
-        }
+        self.answers_given_up(account, &applied, false);
         // A password the server took is held for the session (the one that was sent, not what
         // would be found now), and remembered when the owner lets it be, unless it is the mail
         // password: that one is looked up at every job, by the rule as it stands.

@@ -9293,6 +9293,12 @@ msgid "It is for the entire series."
 msgstr "Platí pro celou řadu."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the series, but not for the days of it that were changed on their own: they are answered separately."
+msgstr "Platí pro řadu, ale ne pro její dny, které byly změněny samostatně: na ty se odpovídá zvlášť."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -20623,13 +20629,10 @@ msgid "The calendar server doesn't send your answer to the organizer of this mee
 msgstr "Kalendářový server neodesílá vaši odpověď organizátorovi této schůzky, takže na ni nelze odpovědět z kalendáře: odpovězte na serveru."
 
 #. interface
-#: crates/ui-egui/src/dav_job.rs
+#: crates/ui-egui/src/dav_answers.rs
 #, fuzzy
 msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
-msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
-msgstr[0] "Kalendářový server neukazuje vaši odpověď na „{title}“: schůzka tam byla změněna, nebo odpověď nebyla přijata. Podívejte se na schůzku a v případě potřeby odpovězte znovu."
-msgstr[1] "Kalendářový server neukazuje vaše odpovědi na {n} schůzky: byly tam změněny, nebo odpovědi nebyly přijaty. Podívejte se na ně a v případě potřeby odpovězte znovu."
-msgstr[2] "Kalendářový server neukazuje vaše odpovědi na {n} schůzek: byly tam změněny, nebo odpovědi nebyly přijaty. Podívejte se na ně a v případě potřeby odpovězte znovu."
+msgstr "Kalendářový server neukazuje vaši odpověď na „{title}“: schůzka tam byla změněna, nebo odpověď nebyla přijata. Podívejte se na schůzku a v případě potřeby odpovězte znovu."
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -20638,6 +20641,12 @@ msgid_plural "The calendar server kept {n} events: they were changed there, or c
 msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+#, fuzzy
+msgid "The calendar server may not have your answer to \"{title}\": its settings were changed before that was known. Look at the meeting there and answer it if you need to."
+msgstr "Kalendářový server možná nemá vaši odpověď na „{title}“: jeho nastavení bylo změněno dřív, než to bylo známo. Podívejte se na schůzku tam a v případě potřeby odpovězte."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs

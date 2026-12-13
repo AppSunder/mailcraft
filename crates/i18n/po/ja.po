@@ -9254,6 +9254,12 @@ msgid "It is for the entire series."
 msgstr "定期的なアイテム全体が対象です。"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "It is for the series, but not for the days of it that were changed on their own: they are answered separately."
+msgstr "定期的なアイテムが対象ですが、個別に変更された日は対象外です。それらの日には別に回答します。"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -20561,17 +20567,22 @@ msgid "The calendar server doesn't send your answer to the organizer of this mee
 msgstr "予定表サーバーはこの会議の開催者に回答を送信しないため、予定表からは回答できません。サーバー上で回答してください。"
 
 #. interface
-#: crates/ui-egui/src/dav_job.rs
+#: crates/ui-egui/src/dav_answers.rs
 #, fuzzy
 msgid "The calendar server doesn't show your answer to \"{title}\": the meeting was changed there, or the answer wasn't taken. Look at the meeting and answer it again if you need to."
-msgid_plural "The calendar server doesn't show your answers to {n} meetings: they were changed there, or the answers weren't taken. Look at them and answer them again if you need to."
-msgstr[0] "予定表サーバーに{n}件の会議への回答が表示されていません。会議がサーバー上で変更されたか、回答が受け付けられませんでした。会議を確認し、必要であればもう一度回答してください。"
+msgstr "予定表サーバーに「{title}」への回答が表示されていません。会議がサーバー上で変更されたか、回答が受け付けられませんでした。会議を確認し、必要であればもう一度回答してください。"
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
 msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
 msgstr[0] ""
+
+#. interface
+#: crates/ui-egui/src/dav_answers.rs
+#, fuzzy
+msgid "The calendar server may not have your answer to \"{title}\": its settings were changed before that was known. Look at the meeting there and answer it if you need to."
+msgstr "「{title}」への回答が予定表サーバーに届いていない可能性があります。届いたことを確認する前に、サーバーの設定が変更されました。サーバー上の会議を確認し、必要であれば回答してください。"
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs

@@ -2040,7 +2040,8 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
             return None;
         }
         let who = e.organizer.as_ref().map(|who| who.display().trim().chars().take(80).collect::<String>()).unwrap_or_default();
-        return Some(server_tells_question(&who, e.recurrence.is_some()));
+        let days = mailcraft_engine::cmd::dav_answers::changed_days(&app.session.mailbox, e);
+        return Some(server_tells_question(&who, e.recurrence.is_some(), days));
     }
     // 1. Just this one, or the entire series? Asked of the occurrence that is selected (the
     // grid selects the one it acts on); nothing is asked about what is the same for both.
@@ -2143,13 +2144,19 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
 }
 
 /// The question before an answer to a meeting on a calendar server (#209), which tells the organizer
-/// (`who`) by itself: for the whole series, when it is one.
-pub(crate) fn server_tells_question(who: &str, series: bool) -> Question {
+/// (`who`) by itself: for the series, when it is one, but for the days of it that were changed on their
+/// own (`days`: there are some), which keep the answer they have.
+pub(crate) fn server_tells_question(who: &str, series: bool, days: bool) -> Question {
     let who = if who.is_empty() { tl!("Somebody else") } else { who };
     let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", who)]);
     let mut text = format!("{lead} {}", tl!("Your answer is saved on the calendar server, and the server tells the organizer."));
     if series {
-        text = format!("{text} {}", tl!("It is for the entire series."));
+        let whole = if days {
+            tl!("It is for the series, but not for the days of it that were changed on their own: they are answered separately.")
+        } else {
+            tl!("It is for the entire series.")
+        };
+        text = format!("{text} {whole}");
     }
     Question::new(tl!("Send a Response?"), text, tl!("Send the Response Now"), json!({"send": true}))
 }

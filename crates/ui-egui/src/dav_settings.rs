@@ -415,9 +415,12 @@ impl DavSettings {
             "username": self.username.trim(),
             "separatePassword": self.own_password(),
         });
-        if let Err(e) = app.execute("account.davSet", params) {
-            self.error = e;
-            return false;
+        match app.execute("account.davSet", params) {
+            Ok(done) => app.answers_given_up(self.account, &done, true),
+            Err(e) => {
+                self.error = e;
+                return false;
+            }
         }
         // (A change of the rule drops what was held under the old one now, not at the next tick,
         // which would take the password typed with it for an old one.)
@@ -643,7 +646,10 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     }
     if stop {
         return match app.execute("account.davOff", json!({"id": d.account})) {
-            Ok(_) => Outcome::Close,
+            Ok(done) => {
+                app.answers_given_up(d.account, &done, true);
+                Outcome::Close
+            }
             Err(e) => {
                 d.error = e;
                 Outcome::Open

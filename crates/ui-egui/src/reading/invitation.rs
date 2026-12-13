@@ -134,6 +134,8 @@ pub(crate) struct Info {
     can_propose: bool,
     /// The calendar server the meeting is on tells the organizer, whatever is answered (#209).
     server_tells: bool,
+    /// Days of the series there were changed on their own, and keep the answer they have.
+    changed_days: bool,
     /// For a message that proposes another time: the time it proposes.
     proposed: Option<Proposed>,
     /// How many proposals of another time are known for the meeting, this message's among them.
@@ -418,7 +420,7 @@ pub(crate) fn question(app: &mut MailApp, id: &str, params: &Value) -> Option<Op
     let organizer = info.people.organizer.as_ref().map(person_text).filter(|who| !who.is_empty());
     let who = organizer.unwrap_or_else(|| tl!("Somebody else").to_string());
     if info.server_tells {
-        return Some(Some(crate::dialogs::server_tells_question(&who, info.repeats.is_some())));
+        return Some(Some(crate::dialogs::server_tells_question(&who, info.repeats.is_some(), info.changed_days)));
     }
     let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", &who)]);
     let mut text = format!("{lead} {}", tl!("Send your answer to the organizer? You can write a note to go with it."));
