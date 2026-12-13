@@ -162,9 +162,11 @@ fn own_openpgp(address: &str, signing: Option<&str>, now: i64) -> Option<Vec<u8>
     let gpg = crate::signing::gpg().ok()?;
     let export = crate::signing::exported(&gpg, &crate::signing::own_keys(&gpg).ok()?).ok()?;
     let found = mailcraft_openpgp::encryption_certificates(&export, u64::try_from(now).unwrap_or(0));
+    // (Not one it would be encrypted to with a subkey whose secret is elsewhere: it couldn't be read here.)
+    let absent = gpg.absent().ok()?;
     found
         .into_iter()
-        .filter(|c| c.addresses.iter().any(|a| a.eq_ignore_ascii_case(address)))
+        .filter(|c| c.addresses.iter().any(|a| a.eq_ignore_ascii_case(address)) && !absent.iter().any(|a| a.eq_ignore_ascii_case(&c.encrypts_to)))
         .min_by_key(|c| !signing.is_some_and(|s| s.eq_ignore_ascii_case(&c.fingerprint)))
         .map(|c| c.bytes)
 }

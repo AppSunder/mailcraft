@@ -18,7 +18,7 @@ use pgp::composed::{ArmorOptions, MessageBuilder};
 use pgp::crypto::aead::{AeadAlgorithm, ChunkSize};
 use pgp::crypto::public_key::PublicKeyAlgorithm;
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
-use pgp::types::KeyVersion;
+use pgp::types::{KeyDetails, KeyVersion};
 use rand_core::{CryptoRng, RngCore};
 
 use crate::keys::{Budget, Encrypting, MAX_CHECKS_PER_CALL, PublicKey};
@@ -64,6 +64,8 @@ impl std::error::Error for EncryptError {}
 pub struct Certificate {
     /// The primary key's fingerprint, in hex.
     pub fingerprint: String,
+    /// The fingerprint of the key in it that is encrypted to (the primary key or a subkey), in hex.
+    pub encrypts_to: String,
     /// The addresses of its User IDs.
     pub addresses: Vec<String>,
     /// The certificate as binary OpenPGP packets, as [`encrypt`] takes it.
@@ -150,8 +152,15 @@ pub fn encryption_certificates(bytes: &[u8], now: u64) -> Vec<Certificate> {
             if out.len() >= MAX_FOUND {
                 return out;
             }
-            if usable(&key, now).is_ok() {
-                out.push(Certificate { fingerprint: key.fingerprint().to_hex(), addresses: key.addresses().to_vec(), bytes: key.to_bytes() });
+            if let Ok(to) = usable(&key, now) {
+                let subkey = to.subkey.and_then(|i| key.inner().public_subkeys.get(i));
+                let encrypts_to = subkey.map_or_else(|| key.fingerprint().to_hex(), |sub| format!("{:X}", sub.key.fingerprint()));
+                out.push(Certificate {
+                    fingerprint: key.fingerprint().to_hex(),
+                    encrypts_to,
+                    addresses: key.addresses().to_vec(),
+                    bytes: key.to_bytes(),
+                });
             }
         }
     }

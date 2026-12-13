@@ -210,6 +210,8 @@ fn the_owners_own_keys_are_found_in_an_export() {
     assert_eq!(found.len(), 2, "{found:?}");
     assert_eq!(found[0].addresses, ["alice@example.org".to_string()]);
     assert_eq!(found[0].fingerprint, public(&X25519).fingerprint().to_hex());
+    // What it is encrypted to is its subkey, by a fingerprint of its own.
+    assert!(found[0].encrypts_to.len() == found[0].fingerprint.len() && found[0].encrypts_to != found[0].fingerprint);
     let armoured = encrypt(CONTENT, &[found[0].bytes.clone()], NOW, &mut seeded(1)).unwrap();
     assert_eq!(read(&armoured, &X25519).as_deref(), Some(CONTENT));
     assert!(encryption_certificates(b"", NOW).is_empty());

@@ -57,7 +57,16 @@ impl Gpg {
 
     pub fn secret_keys(&self) -> Result<Vec<OwnKey>, String> {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-        Ok(secret_in(&run(&self.0, &[&LIST[..], &["--list-secret-keys"]].concat())?, now))
+        Ok(secret_in(&self.secret_listing()?, now))
+    }
+
+    /// The keys and subkeys whose secret part isn't on this computer ([`absent_in`]).
+    pub fn absent(&self) -> Result<Vec<String>, String> {
+        Ok(absent_in(&self.secret_listing()?))
+    }
+
+    fn secret_listing(&self) -> Result<Vec<u8>, String> {
+        run(&self.0, &[&LIST[..], &["--list-secret-keys"]].concat())
     }
 }
 
@@ -167,6 +176,23 @@ pub fn secret_in(out: &[u8], now: i64) -> Vec<OwnKey> {
     }
     keys.retain(|k| !k.fingerprint.is_empty());
     keys
+}
+
+/// The fingerprints (hex) of the keys and subkeys in `--list-secret-keys` output whose secret part GnuPG says
+/// isn't on this computer (`#` in the field of its token): what is encrypted to one can't be read here.
+pub fn absent_in(out: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(out);
+    let mut absent = Vec::new();
+    let mut missing = false;
+    for line in text.lines() {
+        let mut fields = line.split(':');
+        match fields.next() {
+            Some("sec" | "ssb") => missing = fields.nth(13) == Some("#"),
+            Some("fpr") if std::mem::take(&mut missing) => absent.extend(fields.nth(8).map(str::to_string)),
+            _ => {}
+        }
+    }
+    absent
 }
 
 /// The (fingerprint, address) pairs of `--list-keys` output whose User ID is at full (`f`) or

@@ -15,7 +15,7 @@ use zeroize::Zeroizing;
 use super::fixtures_tests::{CAROL_SECRET, COMPONENTS, DAN_SECRET, EC_P12, ERIN_SECRET, LIST_KEYS, LIST_SECRET};
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use super::fixtures_tests::{PASS, RSA_P12};
-use super::gnupg::{gpg_in, secret_in, valid_in};
+use super::gnupg::{absent_in, gpg_in, secret_in, valid_in};
 
 #[derive(Default)]
 struct Store(Mutex<HashMap<String, String>>);
@@ -75,6 +75,19 @@ fn the_secret_listing_is_read() {
     assert_eq!(k.name, "Mallory : <m@example.org>");
     assert!(secret_in(b"sec:u:::\nuid:u::::::::x <x@example.org>:\n", 0).is_empty());
     assert!(secret_in(&[0xff, b':', b'\n'], 0).is_empty());
+}
+
+/// #1523: what is encrypted to a subkey whose secret isn't here couldn't be read here.
+#[test]
+fn a_subkey_whose_secret_is_elsewhere_is_told() {
+    assert!(absent_in(LIST_SECRET.as_bytes()).is_empty());
+    let (primary, sub, card) = ("A".repeat(40), "B".repeat(40), "C".repeat(40));
+    let listing = format!(
+        "sec:u:255:22:AA:1::::::scSC:::#:\nfpr:::::::::{primary}:\ngrp:::::::::D:\nuid:u::::::::Ada <ada@example.org>:\n\
+         ssb:u:255:18:BB:1::::::e:::#:\nfpr:::::::::{sub}:\nssb:u:255:18:CC:1::::::e:::D2760001:\nfpr:::::::::{card}:\n"
+    );
+    assert_eq!(absent_in(listing.as_bytes()), [primary, sub]);
+    assert!(absent_in(b"ssb:u:::::::::::::#:\nfpr:\n").is_empty() && absent_in(&[0xff, b':']).is_empty());
 }
 
 #[test]
