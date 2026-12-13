@@ -7373,8 +7373,8 @@ msgstr "保持している画像を消去します。要求すると再度ダウ
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
-msgstr "これらのアドレスと、そこから読み取った内容を削除します。サーバー上の予定表と連絡先はそのまま残ります。"
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+msgstr "これらのアドレスと、そこから読み取った内容を削除します。サーバー上の予定表と連絡先はそのまま残ります。この操作は元に戻せません。それより前の操作も元に戻せなくなります。"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -16987,8 +16987,8 @@ msgstr "切り替える前にメールボックスのコピーを保存してい
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。"
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。アカウントのサーバーの変更は元に戻せません。それより前の操作も元に戻せなくなります。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -32534,6 +32534,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "これらのアドレスと、そこから読み取った内容を削除します。サーバー上の予定表と連絡先はそのまま残ります。"
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

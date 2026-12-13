@@ -156,3 +156,42 @@ fn a_password_the_calendar_server_refused_leaves_another_contacts_server_alone()
         assert!(!jobs.lock().unwrap().contains(&false));
     }
 }
+
+/// A job whose answer can't be taken in (the password's rule changed while it was out, or its
+/// thread died) read nothing: the contacts are due again at once, not in a quarter of an hour.
+#[test]
+fn a_contacts_job_that_came_to_nothing_is_asked_again_at_once() {
+    for died in [true, false] {
+        let (mut a, id, jobs) = app(CONTACTS, DavProblem::None);
+        // (Settings changed once already: an answer says under which it was asked.)
+        a.execute("account.davSet", json!({"id": id, "username": "ada"})).unwrap();
+        let answers = a.services.dav.take();
+        let seen = jobs.clone();
+        let (hold, held) = std::sync::mpsc::channel::<DavDone>();
+        let held = Mutex::new(Some(held));
+        a.services.dav = Some(Box::new(move |job: DavJob| {
+            seen.lock().unwrap().push(job.ask.contacts);
+            held.lock().unwrap().take().unwrap()
+        }));
+        a.dav.next = 0.0;
+        a.dav_tick();
+        assert_eq!(*jobs.lock().unwrap(), [true]);
+        if died {
+            drop(hold);
+        } else {
+            a.execute("account.davSet", json!({"id": id, "separatePassword": true})).unwrap();
+            hold.send(DavDone { download: DavDownload { account: id, contacts: true, ..Default::default() } }).unwrap();
+        }
+        a.dav_tick();
+        a.services.dav = answers;
+        // (Trouble has its own back-off, which isn't what this is about.)
+        a.dav.contacts.trouble.clear();
+        for origin in [CALENDARS, CONTACTS] {
+            a.hold_dav_password(id, origin, "theirs");
+        }
+        for _ in 0..2 {
+            turn(&mut a);
+        }
+        assert_eq!(jobs.lock().unwrap().iter().filter(|c| **c).count(), 2, "its thread died: {died}");
+    }
+}

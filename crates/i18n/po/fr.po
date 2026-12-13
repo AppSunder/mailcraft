@@ -6971,8 +6971,8 @@ msgstr "Oublier les images conservées ; elles seront de nouveau téléchargé
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
-msgstr "Oublier ces adresses et ce qui en a été lu. Les calendriers et contacts sur les serveurs ne changent pas."
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+msgstr "Oublier ces adresses et ce qui en a été lu. Les calendriers et contacts sur les serveurs ne changent pas. Cette action ne peut pas être annulée, ni rien de ce qui a été fait avant."
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -16448,8 +16448,8 @@ msgstr "Enregistrement d'une copie de votre boîte aux lettres avant le basculem
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "Enregistrer n'envoie rien en soi. MailCraft lit ensuite les serveurs de lui-même."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Enregistrer n'envoie rien en soi. MailCraft lit ensuite les serveurs de lui-même. Donner d'autres serveurs à un compte ne peut pas être annulé, ni rien de ce qui a été fait avant."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -32065,6 +32065,14 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "Oublier ces adresses et ce qui en a été lu. Les calendriers et contacts sur les serveurs ne changent pas."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "Enregistrer n'envoie rien en soi. MailCraft lit ensuite les serveurs de lui-même."
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

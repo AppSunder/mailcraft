@@ -258,3 +258,79 @@ fn nothing_the_server_sends_touches_what_was_here_before() {
     d.s.run("account.davOff", &json!({"id": d.id})).unwrap();
     assert_eq!((local(&d), d.counts()), (before, (0, 0)));
 }
+
+/// Undo and Redo put the account's settings back as a step had them, without the address books
+/// read since: what ends their use takes them all the same, and nothing of the server's is left.
+#[test]
+fn what_undo_or_redo_did_before_leaves_nothing_of_the_server_behind() {
+    let ends = [
+        ("account.davOff", json!({}), 0),
+        ("account.davSet", json!({"contactHomes": [], "calendarHomes": [CAL]}), 0),
+        ("account.davSet", json!({"username": "grace"}), 0),
+        // (Its own server keeps the contacts now: what was read stays, as the owner's own.)
+        ("account.edit", json!({"auth": "oauth2", "provider": "microsoft"}), 1),
+    ];
+    let mut wrong = Vec::new();
+    for redo in [false, true] {
+        for (command, params, stay) in ends.clone() {
+            let mut d = desk("undone");
+            d.set(json!({"contactHomes": [CARD]}));
+            d.s.run("people.new", &json!({"displayName": "Only here"})).unwrap();
+            if redo {
+                d.s.run("edit.undo", &json!({})).unwrap();
+            }
+            d.read_one(true, CARD);
+            d.s.run(if redo { "edit.redo" } else { "edit.undo" }, &json!({})).unwrap();
+            assert_eq!(d.s.mailbox.contact_folders.len(), 1, "what was read stays through it");
+            let mut with = params.clone();
+            with["id"] = json!(d.id);
+            d.s.run(command, &with).unwrap();
+            let m = &d.s.mailbox;
+            let theirs = m.contacts.values().filter(|c| c.name() == "Ada").count();
+            let own = m.contacts.values().all(|c| c.folder == 0 && c.origin.is_local());
+            let found = (m.contact_folders.len(), theirs, own, m.contacts.len() - theirs);
+            if found != (0, stay, true, usize::from(redo)) {
+                wrong.push(format!("{command} {params}, redo: {redo}: {found:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A home that goes for a shorter one over it takes nothing away.
+#[test]
+fn a_home_over_the_one_that_was_keeps_what_is_under_it() {
+    let mut d = desk("over");
+    d.both();
+    let (contacts, events) = (d.s.mailbox.contacts.clone(), d.s.mailbox.events.clone());
+    d.set(json!({"calendarHomes": ["https://dav.example.org/cal/"], "contactHomes": ["https://dav.example.org/card/"]}));
+    assert_eq!((&d.s.mailbox.contacts, &d.s.mailbox.events), (&contacts, &events));
+}
+
+/// The contacts folders another server gave are not the contacts server's to take: a JMAP
+/// account's when its calendar server changes or goes, and one left from an earlier sign-in.
+#[test]
+fn contacts_folders_of_another_server_stay() {
+    for kind in [mailcraft_model::AccountKind::Jmap, mailcraft_model::AccountKind::Exchange, mailcraft_model::AccountKind::Imap] {
+        let mut d = desk("others");
+        d.set(json!({"calendarHomes": [CAL], "contactHomes": [CARD]}));
+        d.s.mailbox.account_mut(d.id).unwrap().kind = kind;
+        let id = d.s.mailbox.alloc_id();
+        let folder =
+            mailcraft_model::contact_sync::ContactFolder { id, account: d.id, name: "Work".into(), remote: "B1".into(), ..Default::default() };
+        d.s.mailbox.contact_folders.push(folder);
+        if kind == mailcraft_model::AccountKind::Imap {
+            d.read_one(true, CARD);
+            assert_eq!(d.s.mailbox.contact_folders.len(), 2, "a listing of the server's says nothing of it");
+            d.set(json!({"username": "eve"}));
+        }
+        for (command, params) in
+            [("account.davSet", json!({"username": "grace"})), ("account.davSet", json!({"contactHomes": []})), ("account.davOff", json!({}))]
+        {
+            let mut with = params.clone();
+            with["id"] = json!(d.id);
+            d.s.run(command, &with).unwrap();
+            assert_eq!(d.s.mailbox.contact_folders.len(), 1, "{kind:?} {command} {params}");
+        }
+    }
+}

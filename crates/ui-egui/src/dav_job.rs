@@ -340,6 +340,10 @@ impl MailApp {
         let own_now = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let sent_own = std::mem::take(&mut self.dav.sent_own);
         if sent_under != self.dav_identity(account) || download.generation != generation || sent_own != own_now {
+            // (It read nothing here: the contacts are due as they were before it.)
+            if contacts {
+                self.session.dav_contacts.ask_again(account);
+            }
             return;
         }
         let applied = match self.session.run("sync.applyDav", &json!({"result": download})) {

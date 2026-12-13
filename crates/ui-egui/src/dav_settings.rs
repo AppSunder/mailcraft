@@ -678,7 +678,13 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             stop = ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked();
         }
         if !unread {
-            hint(ui, t, tl!("Saving sends nothing itself. MailCraft then reads the servers on its own."));
+            hint(
+                ui,
+                t,
+                tl!(
+                    "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+                ),
+            );
         }
         let ready = !(d.calendars.trim().is_empty() && d.contacts.trim().is_empty());
         let (ok, cancel) = buttons(ui, tl!("Save"), ready);
@@ -710,7 +716,9 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
 }
 
 fn stop_tip() -> &'static str {
-    tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are.")
+    tl!(
+        "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+    )
 }
 
 /// Where the account's calendars and contacts are, in a line.

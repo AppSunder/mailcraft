@@ -6130,7 +6130,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
 msgstr ""
 
 #. ribbon, ribbon location
@@ -14098,7 +14098,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
 msgstr ""
 
 #. interface

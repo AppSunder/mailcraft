@@ -89,7 +89,27 @@ impl Memory {
 
 /// The contacts folders of `account` that are address books of its contacts server.
 fn books(mailbox: &Mailbox, account: Id) -> HashMap<&str, Id> {
-    mailbox.contact_folders.iter().filter(|f| f.account == account && !f.is_main()).map(|f| (f.remote.as_str(), f.id)).collect()
+    let folders = mailbox.contact_folders.iter().filter(|f| f.account == account && origin_of(&f.remote).is_some());
+    folders.map(|f| (f.remote.as_str(), f.id)).collect()
+}
+
+/// Its address books are `keep` alone now: the others go from here ([`drop_gone_folders`]). A
+/// folder that isn't an address book (left from a sign-in with Microsoft, say) is no business of
+/// the contacts server's, and stays.
+fn keep_books(mailbox: &mut Mailbox, account: Id, mut keep: Vec<String>) -> (bool, Vec<String>) {
+    let others = mailbox.contact_folders.iter().filter(|f| f.account == account && origin_of(&f.remote).is_none());
+    keep.extend(others.map(|f| f.remote.clone()));
+    drop_gone_folders(mailbox, account, &[JmapContactPlace { owner: FolderOwner::Own, books: keep, ..Default::default() }])
+}
+
+/// The address books of the account that are here, whatever its settings say it has: Undo and Redo
+/// put the settings back as a step had them, and leave the address books as they are. None when
+/// another server keeps its contacts (JMAP, an Exchange server).
+pub(super) fn books_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
+    if !mailbox.account(account).is_some_and(mailcraft_model::Account::contacts_in_dav) {
+        return Vec::new();
+    }
+    books(mailbox, account).into_keys().map(str::to_string).collect()
 }
 
 /// The address books `hrefs` of the account go from here (its settings were taken away or name
@@ -97,7 +117,7 @@ fn books(mailbox: &Mailbox, account: Id) -> HashMap<&str, Id> {
 /// Whether anything went.
 pub(super) fn forget_books(s: &mut Session, account: Id, hrefs: &HashSet<&str>) -> bool {
     let stay = books(&s.mailbox, account).into_keys().filter(|href| !hrefs.contains(href)).map(str::to_string).collect();
-    let gone = drop_gone_folders(&mut s.mailbox, account, &[JmapContactPlace { owner: FolderOwner::Own, books: stay, ..Default::default() }]).0;
+    let gone = keep_books(&mut s.mailbox, account, stay).0;
     s.dav_contacts.listed.remove(&account);
     s.dav_contacts.ask_again(account);
     if let Some(seen) = s.dav_contacts.seen.get_mut(&account) {
@@ -315,9 +335,8 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
     let mut changed = false;
     if whole {
         let keep: HashSet<&str> = listed.iter().map(|l| l.href.as_str()).collect();
-        let place = JmapContactPlace { owner: FolderOwner::Own, books: keep.iter().map(|h| h.to_string()).collect(), ..Default::default() };
         let contacts = s.mailbox.contacts.len();
-        let (gone, lines) = drop_gone_folders(&mut s.mailbox, account, &[place]);
+        let (gone, lines) = keep_books(&mut s.mailbox, account, keep.iter().map(|h| h.to_string()).collect());
         took.removed += contacts.saturating_sub(s.mailbox.contacts.len());
         took.messages.extend(lines);
         changed |= gone;

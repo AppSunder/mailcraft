@@ -1283,15 +1283,14 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // what their server gave is kept as the mailbox's own (#2280 review).
     let dav_dropped: Option<Vec<String>> =
         before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| was.collections.iter().map(|c| c.href.clone()).collect());
-    // (And its contacts, when its new kind's own server keeps them: its address books' stay, on
-    // this computer, as no contacts server is asked for them now.)
+    // (And its contacts, when its new kind's own server keeps them: those of all its address books
+    // that are here stay, on this computer, as no contacts server is asked for them now.)
     let mut books_dropped: Vec<String> = Vec::new();
-    if had_books
-        && !a.contacts_in_dav()
-        && let Some(dav) = a.dav.as_mut()
-    {
-        books_dropped = dav.collections.iter().filter(|c| c.contacts).map(|c| c.href.clone()).collect();
-        dav.collections.retain(|c| !c.contacts);
+    if had_books && !a.contacts_in_dav() {
+        books_dropped = super::dav_contacts::books_here(&s.mailbox, id);
+        if let Some(dav) = a.dav.as_mut() {
+            dav.collections.retain(|c| !c.contacts);
+        }
     }
     *s.mailbox.account_mut(id)? = a;
     if !books_dropped.is_empty() {
