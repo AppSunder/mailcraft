@@ -12173,6 +12173,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Voor dit adres is geen agenda- of contactenserver gevonden. Typ het adres van de server."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "Op het adres dat voor {account} is bewaard, zijn geen agenda's gevonden. In Bestand › Info staat wat u kunt doen."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "Op dit adres zijn geen agenda's gevonden: het is misschien niet de map van de agenda's. Zoeken, in Wijzigen…, zoekt het juiste adres. Als dat niets vindt, wis dan het adres en probeer Zoeken opnieuw."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"

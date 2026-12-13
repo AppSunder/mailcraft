@@ -12575,6 +12575,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Bu adres için takvim veya kişi sunucusu bulunamadı. Sunucunun adresini yazın."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "{account} için kayıtlı adreste takvim bulunamadı. Ne yapılacağı Dosya › Bilgi içinde yazıyor."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "Bu adreste takvim bulunamadı: takvimlerin klasörü olmayabilir. Değiştir… içindeki Bul doğru adresi arar. Hiçbir şey bulunamazsa adresi temizleyip Bul'u yeniden deneyin."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"

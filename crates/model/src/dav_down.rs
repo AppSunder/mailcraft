@@ -360,7 +360,8 @@ pub enum DavProblem {
     Busy,
     /// It sent the run to another server, or too many times round.
     Redirected,
-    /// What it said isn't a calendar server's answer.
+    /// What it said isn't a calendar server's answer, or no calendar is at the account's addresses
+    /// and none is kept here from them: an address is likely wrong.
     NotCalendarServer,
     /// It refused (403 and the like).
     Refused,

@@ -12595,6 +12595,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Pro tuto adresu nebyl nalezen žádný server kalendářů ani kontaktů. Zadejte adresu serveru."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "Na adrese uložené pro účet {account} nebyly nalezeny žádné kalendáře. Co dělat, se dozvíte v Soubor › Informace."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "Na této adrese nebyly nalezeny žádné kalendáře: možná to není složka kalendářů. Tu správnou vyhledá Najít v Změnit…. Pokud nic nenajde, adresu vymažte a zkuste Najít znovu."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"
