@@ -417,12 +417,15 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
             s.dav_listed.insert(account, now);
         }
     }
-    // (Counted once: each read adds to it. What waits to be sent is looked at once, too.)
+    // (Counted once: each read adds to it. What waits to be sent is looked at once, too. Not what
+    // the account has from another server, Microsoft's say.)
+    let calendars: HashSet<Id> =
+        s.mailbox.calendars.iter().filter(|c| c.origin.account == account && super::remote::from_dav(&s.mailbox, c)).map(|c| c.id).collect();
     let mut room = s
         .mailbox
         .events
         .values()
-        .filter(|e| e.origin.account == account && !e.origin.id.is_empty())
+        .filter(|e| calendars.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
         .fold(Room::default(), |r, e| Room { total: r.total.saturating_add(1), text: r.text.saturating_add(text_size(e)) });
     let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
     let mut reads = 0usize;
@@ -472,10 +475,6 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
                 changed = true;
             }
         }
-    }
-    // A meeting answered here before the server had it goes, now that the server's copy is here.
-    if reads > 0 && super::calendar::merge_answered_copies(s, account) > 0 {
-        changed = true;
     }
     if changed || took.added + took.updated + took.removed + took.calendars > 0 {
         s.dirty = true;

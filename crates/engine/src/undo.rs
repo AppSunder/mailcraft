@@ -849,6 +849,17 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
             }
         }
     }
+    // A calendar server's calendar that is here again and wasn't now comes back without its events
+    // (#209): it is read from the start, not from where a read had got to.
+    let back: BTreeSet<(Id, &str)> =
+        out.calendars.iter().filter(|c| now.calendar(c.id).is_none()).map(|c| (c.origin.account, c.origin.id.as_str())).collect();
+    for account in &mut out.accounts {
+        let id = account.id;
+        for state in account.dav.iter_mut().flat_map(|d| &mut d.collections).filter(|state| back.contains(&(id, state.href.as_str()))) {
+            state.sync_token.clear();
+            state.ctag.clear();
+        }
+    }
     let accounts: BTreeSet<Id> = out.accounts.iter().map(|a| a.id).collect();
     let then = std::mem::take(&mut out.event_changes);
     out.event_changes = by_events(then, &now.event_changes, |c| c.event, mine, |c| accounts.contains(&c.account));

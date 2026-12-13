@@ -125,3 +125,26 @@ fn what_is_forgotten_is_read_from_the_start_again() {
     assert!(dav.collections.iter().all(|c| c.sync_token.is_empty() && c.ctag.is_empty()) && !dav.calendar_homes.is_empty());
     assert_ne!(s.dav_generation.get(&id).copied(), before, "a read asked for before is not taken in");
 }
+
+/// An undo after `sync.forgetRemote` brings the calendar back without its events, which are as they
+/// are now: gone. Its place in the server's changes isn't brought back with it, or a server with
+/// nothing new to say would never give them again.
+#[test]
+fn a_calendar_an_undo_brings_back_without_its_events_is_read_from_the_start() {
+    let (mut s, id) = session(AccountKind::Imap);
+    let token = |s: &Session| s.mailbox.account(id).and_then(|a| a.dav.as_ref()).and_then(|d| d.collections.first()).map(|c| c.sync_token.clone());
+    // (Undone with everything here, the place stays as it is.)
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!((of_dav(&s), token(&s).as_deref()), ((1, 1), Some("token")));
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (1, 0), "the calendar is back, its events aren't");
+    let asked = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    let collection = &asked["ask"]["collections"][0];
+    assert_eq!(collection["href"].as_str(), Some(COLLECTION));
+    let said =
+        |key: &str| collection.get(key).is_some_and(|v| v.as_str().is_none_or(|v| !v.is_empty()) && v.as_array().is_none_or(|v| !v.is_empty()));
+    assert!(!said("syncToken") && !said("ctag") && !said("known"), "{collection}");
+}

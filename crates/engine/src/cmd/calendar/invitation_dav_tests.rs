@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Invitations to an account whose calendars are read from a calendar server (#209): answered by
-//! mail as before it had one, the meeting shown from there left as the server has it, and there
-//! once when the server brings what was answered here.
+//! mail as before it had one, the meeting shown from there left as the server has it, and the one
+//! answered here left as it is, whatever the server brings.
 
 use mailcraft_model::{Event, Id, OAuth, OAuthProvider};
 use serde_json::{Value, json};
@@ -84,35 +84,118 @@ fn a_meeting_the_calendar_server_has_is_answered_by_mail_and_left_as_it_is() {
     assert!(s.mailbox.event_changes.is_empty(), "nothing waits to be sent to the server");
 }
 
-/// Answered before the calendar server had it: there once when it comes, as the server has it. The
-/// whole meeting; one occurrence the server has as a changed one; and one that is as its series
-/// has it. An occurrence at another time than the series has stays.
+/// The meeting of this computer's own with the `UID`, and the calendar server's.
+fn both(s: &Session, uid: &str) -> (Event, Event) {
+    let (theirs, own): (Vec<Event>, Vec<Event>) = copies(s, uid).into_iter().partition(|e| remote::keeper(&s.mailbox, &e.origin).is_some());
+    assert_eq!((own.len(), theirs.len()), (1, 1), "{own:?} {theirs:?}");
+    (own[0].clone(), theirs[0].clone())
+}
+
+/// Nothing a calendar server sends removes or changes a meeting of this computer, with the
+/// reminder and notes the owner gave it: answered by mail, then read from the server (at the same
+/// time, or at the one it had before it was moved), it is there as it was, and still is when the
+/// servers are no longer used.
 #[test]
-fn a_meeting_answered_before_the_calendar_server_brought_it_is_there_once() {
-    let (mut s, account) = with_dav();
-    let on = |day: u8, hour: u8| {
-        format!("RECURRENCE-ID:202610{day}T140000Z\r\nDTSTART:202610{day}T{hour}0000Z\r\nDTEND:202610{day}T{}0000Z\r\n", hour + 1)
-    };
-    let requests = [("uid-later", String::new()), ("uid-changed", on(22, 16)), ("uid-weekly", on(22, 14)), ("uid-weekly", on(29, 17))];
-    let mut messages = Vec::new();
-    for (uid, more) in &requests {
-        let request = mail(&mut s, account, "REQUEST", uid, more);
-        run(&mut s, "calendar.respond", json!({"message": request, "response": "tentative", "send": false}));
-        messages.push(request);
+fn a_meeting_answered_here_stays_whatever_the_calendar_server_brings() {
+    let earlier = "DTSTART:20261013T090000Z\r\nDTEND:20261013T100000Z\r\n";
+    for on_server in ["", earlier, "RRULE:FREQ=WEEKLY;COUNT=4\r\n"] {
+        let (mut s, account) = with_dav();
+        let request = mail(&mut s, account, "REQUEST", "uid-later", "");
+        let id = run(&mut s, "calendar.respond", json!({"message": request, "response": "accept", "send": true}))["event"].as_u64().unwrap();
+        let event = s.mailbox.event_mut(id).unwrap();
+        (event.reminder_minutes, event.description) = (Some(45), "Bring the drawings".into());
+        let own = s.mailbox.event(id).cloned().unwrap();
+        brings(&mut s, account, &[("a.ics", "uid-later", on_server)]);
+        assert_eq!(both(&s, "uid-later").0, own, "{on_server:?}");
+        run(&mut s, "account.davOff", json!({"id": account}));
+        assert_eq!(copies(&s, "uid-later"), [own], "{on_server:?}");
     }
-    assert_eq!([copies(&s, "uid-later").len(), copies(&s, "uid-changed").len(), copies(&s, "uid-weekly").len()], [1, 1, 2]);
-    let moved = on(22, 16);
-    let meetings = [("a.ics", "uid-later", ""), ("b.ics", "uid-changed", moved.as_str()), ("c.ics", "uid-weekly", "RRULE:FREQ=WEEKLY;COUNT=4\r\n")];
-    brings(&mut s, account, &meetings);
-    let kept = |s: &Session, uid: &str| copies(s, uid).iter().map(|e| remote::keeper(&s.mailbox, &e.origin).is_some()).collect::<Vec<_>>();
-    assert_eq!(kept(&s, "uid-later"), [true], "the server's copy alone");
-    assert_eq!(kept(&s, "uid-changed"), [true]);
-    let weekly = copies(&s, "uid-weekly");
-    assert_eq!(weekly.iter().filter(|e| e.recurrence.is_some()).count(), 1);
-    let here: Vec<_> = weekly.iter().filter(|e| e.recurrence.is_none()).map(|e| e.start).collect();
-    assert_eq!(here, [clock(29, 17, 0)], "only the one the server doesn't show at its time");
-    let said = run(&mut s, "calendar.invitation", json!({"message": messages[0]}));
-    assert_eq!((said["event"].as_u64(), said["answered"]["response"].as_str()), (Some(copies(&s, "uid-later")[0].id), Some("tentative")));
+    // One occurrence of a series, answered by itself.
+    let (mut s, account) = with_dav();
+    let one = "RECURRENCE-ID:20261022T140000Z\r\nDTSTART:20261022T140000Z\r\nDTEND:20261022T150000Z\r\n";
+    let request = mail(&mut s, account, "REQUEST", "uid-weekly", one);
+    let id = run(&mut s, "calendar.respond", json!({"message": request, "response": "accept", "send": false}))["event"].as_u64().unwrap();
+    let own = s.mailbox.event(id).cloned().unwrap();
+    brings(&mut s, account, &[("a.ics", "uid-weekly", "RRULE:FREQ=WEEKLY;COUNT=4\r\n")]);
+    assert_eq!(both(&s, "uid-weekly").0, own);
+    // Nor when the account is a JMAP one, whose own calendars do take the place of what was
+    // answered before they showed it.
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+    assert_eq!(super::merge_answered_copies(&mut s, account), 0);
+    assert_eq!(both(&s, "uid-weekly").0, own);
+}
+
+/// A meeting there twice, the one answered here and the calendar server's: a later mail is about the
+/// one here (answered again, moved, called off), and the server's stays as it is.
+#[test]
+fn a_later_mail_changes_the_meeting_here_and_never_the_calendar_servers() {
+    let (mut s, account) = with_dav();
+    // The server's copy starts earlier, so that nothing but whose it is puts the one here first.
+    let earlier = "DTSTART:20261015T130000Z\r\nDTEND:20261015T140000Z\r\n";
+    let request = mail(&mut s, account, "REQUEST", "uid-twice", "");
+    run(&mut s, "calendar.respond", json!({"message": request, "response": "accept", "send": true}));
+    brings(&mut s, account, &[("a.ics", "uid-twice", earlier)]);
+    let (own, servers) = both(&s, "uid-twice");
+
+    // Answered otherwise.
+    let said = run(&mut s, "calendar.invitation", json!({"message": request}));
+    assert_eq!((said["event"].as_u64(), said["blocked"].clone(), &said["conflicts"]), (Some(own.id), Value::Null, &json!([])), "{said}");
+    run(&mut s, "calendar.respond", json!({"message": request, "response": "tentative", "send": true}));
+    let (now, theirs) = both(&s, "uid-twice");
+    assert_eq!((now.id, now.show_as, &theirs), (own.id, mailcraft_model::ShowAs::Tentative, &servers));
+    // Moved by its organizer.
+    let update = mail(&mut s, account, "REQUEST", "uid-twice", "SEQUENCE:1\r\nDTSTART:20261016T100000Z\r\nDTEND:20261016T110000Z\r\n");
+    run(&mut s, "calendar.respond", json!({"message": update, "response": "accept", "send": true}));
+    let (now, theirs) = both(&s, "uid-twice");
+    assert_eq!((now.id, now.start, &theirs), (own.id, clock(16, 10, 0), &servers));
+    // Called off.
+    let off = mail(&mut s, account, "CANCEL", "uid-twice", "SEQUENCE:2\r\n");
+    assert_eq!(run(&mut s, "calendar.invitation", json!({"message": off}))["removable"].as_bool(), Some(true));
+    assert_eq!(run(&mut s, "calendar.removeCancelled", json!({"message": off}))["removed"].as_u64(), Some(own.id));
+    assert_eq!(copies(&s, "uid-twice"), std::slice::from_ref(&servers));
+    // Called off again, with the server's alone left: it isn't this computer's to take away.
+    let off = mail(&mut s, account, "CANCEL", "uid-twice", "SEQUENCE:3\r\n");
+    assert_eq!(run(&mut s, "calendar.invitation", json!({"message": off}))["removable"].as_bool(), Some(false));
+    assert!(s.run("calendar.removeCancelled", &json!({"message": off})).is_err());
+    assert_eq!(copies(&s, "uid-twice"), [servers]);
+    assert!(s.mailbox.event_changes.is_empty());
+}
+
+/// The same for one occurrence, when the series was answered here and the server has that occurrence
+/// as a changed one: the series here is what the mail is about.
+#[test]
+fn a_later_mail_about_one_occurrence_is_about_the_series_here() {
+    let (mut s, account) = with_dav();
+    let rule = "RRULE:FREQ=WEEKLY;COUNT=4\r\n";
+    let request = mail(&mut s, account, "REQUEST", "uid-weekly", rule);
+    let id = run(&mut s, "calendar.respond", json!({"message": request, "response": "accept", "send": false}))["event"].as_u64().unwrap();
+    let one = "RECURRENCE-ID:20261022T140000Z\r\nDTSTART:20261022T140000Z\r\nDTEND:20261022T150000Z\r\n";
+    brings(&mut s, account, &[("a.ics", "uid-weekly", one)]);
+    let servers: Vec<Event> = copies(&s, "uid-weekly").into_iter().filter(|e| e.id != id).collect();
+    assert!(matches!(servers.as_slice(), [one] if one.uid.contains('#')), "{servers:?}");
+    let off = mail(&mut s, account, "REQUEST", "uid-weekly", one);
+    let said = run(&mut s, "calendar.invitation", json!({"message": off}));
+    let conflicts = said["conflicts"].as_array().unwrap();
+    assert!(said["event"].as_u64() == Some(id) && conflicts.iter().all(|c| c["title"] != "Design review"), "{said}");
+    run(&mut s, "calendar.respond", json!({"message": off, "response": "decline", "send": false}));
+    assert_eq!(s.mailbox.event(id).unwrap().exceptions, [clock(22, 0, 0).date]);
+    assert_eq!(copies(&s, "uid-weekly").into_iter().filter(|e| e.id != id).collect::<Vec<_>>(), servers);
+}
+
+/// A meeting its organizer moved is shown, and judged to be over or not, at the time the message
+/// gives, which is the one answered: the calendar server's copy may still have the old one.
+#[test]
+fn a_moved_meeting_is_shown_at_the_time_the_message_gives() {
+    let (mut s, account) = with_dav();
+    let past = "DTSTART:20261013T090000Z\r\nDTEND:20261013T100000Z\r\n";
+    brings(&mut s, account, &[("a.ics", "uid-moved", ""), ("b.ics", "uid-was-past", past)]);
+    let to = "SEQUENCE:1\r\nDTSTART:20261016T100000Z\r\nDTEND:20261016T110000Z\r\n";
+    for uid in ["uid-moved", "uid-was-past"] {
+        let update = mail(&mut s, account, "REQUEST", uid, to);
+        let said = run(&mut s, "calendar.invitation", json!({"message": update}));
+        assert_eq!((said["start"].as_str(), said["end"].as_str()), (Some("2026-10-16T10:00:00"), Some("2026-10-16T11:00:00")), "{uid}");
+        assert_eq!((said["blocked"].clone(), said["past"].as_bool()), (Value::Null, Some(false)), "{uid}: {said}");
+    }
 }
 
 /// An account signed in with Microsoft has its meetings from Microsoft's calendar, and answers them

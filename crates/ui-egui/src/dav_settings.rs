@@ -19,7 +19,10 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use egui::Ui;
 use mailcraft_engine::cmd::dav_account::may_have;
-use mailcraft_model::{Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, OAuthProvider, origin_of, provider};
+use mailcraft_engine::cmd::remote::from_dav;
+use mailcraft_model::{
+    Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, OAuthProvider, is_google_host, origin_of, provider,
+};
 use serde_json::json;
 
 use crate::dav_find::{DavFindEvent, DavFindJob};
@@ -129,7 +132,8 @@ impl DavSettings {
             calendar_homes: server.map(|s| s.calendar_homes.clone()).unwrap_or_default(),
             contact_homes: server.map(|s| s.contact_homes.clone()).unwrap_or_default(),
             username: server.map(|s| s.username.clone()).unwrap_or_default(),
-            separate: a.dav_own_password(),
+            // (Another server than the account's own has another password, unless the owner says not.)
+            separate: a.dav_own_password() || (server.is_none() && own_calendars_elsewhere(&app.session.mailbox, a).is_some()),
             forced: a.mail_secret_never_to_dav(),
             password: String::new(),
             typed_for: None,
@@ -214,7 +218,7 @@ impl DavSettings {
         // (Typed before an address, the password is for the server the address names now.)
         self.bind_typed_password();
         let (Some(search), Some(password)) = (app.services.dav_find.as_ref(), self.find_password(app)) else { return false };
-        let Some(a) = app.session.mailbox.account(self.account) else { return false };
+        let Some(a) = app.session.mailbox.account(self.account).filter(|a| !self.needs_address(a)) else { return false };
         let (answers, asked) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let job = DavFindJob {
@@ -339,6 +343,12 @@ impl DavSettings {
     fn contacts_elsewhere(&self) -> bool {
         let card = origin_of(self.contacts.trim());
         card.is_some() && origin_of(self.calendars.trim()).is_some_and(|cal| Some(cal) != card)
+    }
+
+    /// Whether Find has nothing to look for until an address is typed: a Google account's own domain
+    /// and mail server lead only to Google, which is never asked.
+    fn needs_address(&self, a: &Account) -> bool {
+        self.calendars.trim().is_empty() && self.contacts.trim().is_empty() && is_google(a)
     }
 
     /// Whether a contacts address is all there is.
@@ -523,11 +533,16 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     if d.ask_store(app) {
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
-    let can_find = app.services.dav_find.is_some() && !app.unconfirmed && d.finding.is_none() && d.find_password(app).is_some();
+    let can_find =
+        app.services.dav_find.is_some() && !d.needs_address(&account) && !app.unconfirmed && d.finding.is_none() && d.find_password(app).is_some();
     let (mut submit, mut close, mut stop, mut find, mut answer) = (false, false, false, false, None);
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
         ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", &who)]));
         hint(ui, t, preview());
+        let elsewhere = own_calendars_elsewhere(&app.session.mailbox, &account);
+        if let Some(line) = elsewhere {
+            hint(ui, t, line);
+        }
         ui.label(tl!("Calendars"));
         crate::text_menu::field(
             ui.add(egui::TextEdit::singleline(&mut d.calendars).hint_text("https://dav.example.org/calendars/ada/").desired_width(f32::INFINITY)),
@@ -596,6 +611,8 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             ui.horizontal(|ui| {
                 let tip = if app.unconfirmed {
                     tl!("This mailbox was opened from a file: confirm its servers first")
+                } else if let Some(line) = elsewhere.filter(|_| d.needs_address(&account)) {
+                    line
                 } else if d.own_password() && d.contacts_elsewhere() {
                     tl!("Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info.")
                 } else if d.find_password(app).is_none() {
@@ -727,23 +744,31 @@ fn server_line(a: &Account) -> String {
     crate::i18n::fmt(tl!("Calendars and contacts: {server}"), &[("server", &host)])
 }
 
-/// Whether File › Info has a line for the account's calendar servers: it has some, or it could use
-/// one. Not a Google account, whose calendars can't be read this way, nor one whose calendars
-/// come another way already (Microsoft, an Exchange server, JMAP). What the commands accept is
-/// [`may_have`] alone.
-pub(crate) fn worth_offering(mailbox: &mailcraft_model::Mailbox, a: &Account) -> bool {
-    let provider = a.oauth.as_ref().map(|o| o.provider);
-    a.dav.is_some()
-        || !(a.is_gmail()
-            || matches!(provider, Some(OAuthProvider::Google | OAuthProvider::Microsoft))
-            || a.kind == AccountKind::Exchange
-            || mailbox.calendars.iter().any(|c| c.origin.account == a.id))
+/// Whether the account is Google's, as Find would end its search: the calendars of one can't be read
+/// this way, so another server's address is needed.
+fn is_google(a: &Account) -> bool {
+    let domain = a.email.rsplit_once('@').map_or("", |(_, domain)| domain);
+    is_google_host(domain)
+        || a.incoming.as_ref().is_some_and(|server| is_google_host(&server.host))
+        || a.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Google)
+}
+
+/// What to say of an account whose own calendars don't come from a calendar server set up here: a
+/// Google one's can't, and a Microsoft sign-in's, an Exchange server's and a JMAP account's come
+/// another way. The calendars it is given here are on another server. `None` for any other account.
+pub(crate) fn own_calendars_elsewhere(mailbox: &mailcraft_model::Mailbox, a: &Account) -> Option<&'static str> {
+    if is_google(a) {
+        return Some(tl!("Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."));
+    }
+    let another_way = a.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
+        || a.kind == AccountKind::Exchange
+        || mailbox.calendars.iter().any(|c| c.origin.account == a.id && !from_dav(mailbox, c));
+    another_way.then(|| tl!("This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."))
 }
 
 /// The account's line in File › Info: where its calendars and contacts are and how the last read
 /// went, with a way to set them up or change them. While the feature is off, only what is set up,
-/// with a way to stop using it: what was read before stays here and can't be changed. Set Up only
-/// where that would bring something ([`worth_offering`]).
+/// with a way to stop using it: what was read before stays here and can't be changed.
 pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
     if !app.session.dav_enabled && a.dav.is_some() {
         ui.horizontal(|ui| {
@@ -757,13 +782,22 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
         });
         ui.add_space(4.0);
     }
-    if !app.session.dav_enabled || !may_have(a) || !worth_offering(&app.session.mailbox, a) {
+    if !app.session.dav_enabled || !may_have(a) {
         return;
     }
     let status = status(app, a);
     ui.horizontal(|ui| {
         ui.add_space(36.0);
         let (line, link) = match a.dav.as_ref() {
+            None if own_calendars_elsewhere(&app.session.mailbox, a).is_some() => {
+                // (Its contacts too, but for one whose own server keeps them.)
+                let line = if a.may_have_contacts_in_dav() {
+                    tl!("Calendars and contacts from another server: not set up")
+                } else {
+                    tl!("Calendars from another server: not set up")
+                };
+                (line.to_string(), tl!("Set Up…"))
+            }
             None => (tl!("Calendars and contacts: not set up").to_string(), tl!("Set Up…")),
             Some(_) => (server_line(a), tl!("Change…")),
         };

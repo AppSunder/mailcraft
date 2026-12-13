@@ -3249,6 +3249,12 @@ msgstr "Calendarios y contactos"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts from another server: not set up"
+msgstr "Calendarios y contactos de otro servidor: sin configurar"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Calendarios y contactos: sin configurar"
 
@@ -3257,6 +3263,12 @@ msgstr "Calendarios y contactos: sin configurar"
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "Calendarios y contactos: {server}"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from another server: not set up"
+msgstr "Calendarios de otro servidor: sin configurar"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -8051,6 +8063,12 @@ msgstr "El inicio de sesión de Google necesita el servidor IMAP de Google"
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Google sign-in was declined"
 msgstr "Se rechazó el inicio de sesión con Google"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
+msgstr "Los calendarios y contactos de Google no se pueden leer de esta forma. Escriba las direcciones de otro servidor en el que los tenga."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -23180,6 +23198,12 @@ msgid "This isn't an online meeting."
 msgstr "No es una reunión en línea."
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
+msgstr "Esto no es para los calendarios propios de la cuenta. Escriba la dirección de otro servidor en el que tenga calendarios."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "This isn't the account you typed"
@@ -32709,6 +32733,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Líneas"
+
+#, fuzzy
+#~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+#~ msgstr "Los calendarios de Google no se pueden leer de esta forma. Escriba la dirección de otro servidor en el que tenga calendarios."
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
