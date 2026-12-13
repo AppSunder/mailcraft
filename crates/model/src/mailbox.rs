@@ -6248,14 +6248,11 @@ impl Mailbox {
         }
         self.contact_changes.retain(|c| !books.contains(&c.folder));
         self.contact_folders.retain(|f| !books.contains(&f.id));
-        // (A deletion names the event by its address alone: the event is gone. What is in a collection
-        // is right under its address.)
-        let at = |remote: &str| {
-            let resource = remote.split('#').next().unwrap_or(remote);
-            let under = resource.rfind('/').and_then(|slash| resource.get(..=slash));
-            under.is_some_and(|under| collections.contains(under) || collections.contains(under.trim_end_matches('/')))
-        };
-        self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote))));
+        // (A deletion names the event by its address alone: the event is gone. With no calendar server
+        // left, nothing the account has waiting is at an address.)
+        let gone = self.account(account).is_none_or(|a| a.dav.is_none());
+        let at = |id: &str| gone && crate::remote::at_address(id);
+        self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote) || at(&c.series))));
     }
 
     /// Make a mailbox read from a file consistent, whatever the file held: ids are unique and

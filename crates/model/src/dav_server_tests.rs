@@ -328,6 +328,9 @@ fn repair_keeps_what_dropped_settings_gave_as_the_mailboxs_own() {
         remote: format!("{WORK}gone.ics"),
         ..Default::default()
     });
+    let deeper = crate::remote::EventChange { remote: format!("{WORK}more/gone.ics"), ..mb.event_changes[1].clone() };
+    let of_a_series = crate::remote::EventChange { remote: String::new(), series: format!("{WORK}gone.ics"), ..deeper.clone() };
+    mb.event_changes.extend([deeper, of_a_series]);
     mb.repair();
     assert!(mb.accounts[0].dav.is_none());
     assert!(mb.event_changes.is_empty(), "nothing of it goes to a server");
