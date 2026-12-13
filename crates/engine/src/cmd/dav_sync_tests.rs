@@ -1007,9 +1007,6 @@ fn r7_a_whole_listing_that_empties_a_collection_keeps_no_token_so_the_next_run_l
 fn made() -> (Session, Id, Id, Id) {
     let (mut s, id) = session();
     apply(&mut s, id, Some(listing()), vec![read(vec![], true, true, "t1")]);
-    // (The mailbox has had events before: an undo to before its first one, as to before a change of
-    // zone, takes in no answer asked for since.)
-    s.mailbox.zone = s.zone().id().to_string();
     let cal = s.mailbox.calendars.iter().find(|c| c.origin.id == COLLECTION).unwrap().id;
     let r = s.run("calendar.new", &json!({"title": "Zahnarzt", "start": "2026-11-20T10:00", "end": "2026-11-20T11:00", "calendar": cal})).unwrap();
     let event = r["id"].as_u64().unwrap();
@@ -1998,4 +1995,117 @@ fn events_of_the_accounts_other_server_take_no_room() {
     s.mailbox.add_event(event).unwrap();
     let said = apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &self::event("a", 2, "A"))], true, true, "")]);
     assert_eq!((said["added"].clone(), said["problem"].clone()), (json!(1), json!("none")), "{said}");
+}
+
+/// The computer carried to another zone, and the last step undone: what reads brought goes back with
+/// it (#2780), but not what the server did meanwhile.
+fn carried_and_undone(s: &mut Session) {
+    s.clock.zone = mailcraft_time::Zone::named("America/New_York");
+    assert!(s.settle_zone());
+    assert!(s.undo());
+    s.settle_zone();
+}
+
+fn in_london(s: &mut Session) {
+    (s.clock.offset, s.clock.zone) = (None, mailcraft_time::Zone::named("Europe/London"));
+    s.settle_zone();
+}
+
+fn asked(s: &mut Session, id: Id) -> mailcraft_model::DavAsk {
+    serde_json::from_value(s.run("sync.davRequest", &json!({"account": id})).unwrap()["ask"].clone()).unwrap()
+}
+
+/// The answer to `ask`: a read that says the resource `name` is gone, and what the server did.
+fn late(ask: &mailcraft_model::DavAsk, name: &str, did: DavDownload) -> Value {
+    let (email, server) = (ask.email.clone(), ask.server.clone());
+    let collections = vec![read(vec![gone(name)], false, true, "late")];
+    json!({"result": DavDownload { account: ask.account, email, server, generation: ask.generation, collections, ..did }})
+}
+
+fn token(s: &Session, id: Id) -> String {
+    s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections[0].sync_token.clone()
+}
+
+#[test]
+fn a_deletion_undone_across_a_change_of_zone_while_the_server_did_it_is_made_anew() {
+    let (mut s, id, e, _kept) = theirs();
+    in_london(&mut s);
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    let ask = asked(&mut s, id);
+    assert_eq!(ask.deletes.len(), 1);
+    carried_and_undone(&mut s);
+    let deleted = vec![mailcraft_model::DavDeleted { href: ask.deletes[0].href.clone(), outcome: mailcraft_model::DavGone::Deleted }];
+    s.run("sync.applyDav", &late(&ask, "a.ics", DavDownload { deleted, ..Default::default() })).unwrap();
+    assert_ne!(token(&s, id), "late", "its reads are not taken in");
+    let up = creates(&mut s, id);
+    assert_eq!(up.len(), 1, "it goes up as a new one");
+    assert!(up[0].body.contains("SUMMARY:Vom Server") && up[0].body.contains("20261122T"), "{}", up[0].body);
+    // The next read says that the old one is gone: the appointment stays.
+    apply(&mut s, id, None, vec![read(vec![gone("a.ics")], false, true, "t3")]);
+    assert_eq!(titles(&s), ["Vom Server"]);
+}
+
+#[test]
+fn an_appointment_undone_across_a_change_of_zone_while_it_was_sent_is_deleted_on_the_server() {
+    use mailcraft_model::DavPut;
+    let (mut s, id) = session();
+    apply(&mut s, id, Some(listing()), vec![read(vec![], true, true, "t1")]);
+    let cal = s.mailbox.calendars.iter().find(|c| c.origin.id == COLLECTION).unwrap().id;
+    in_london(&mut s);
+    s.mailbox.zone = "Europe/London".into();
+    let new = json!({"title": "Zahnarzt", "start": "2026-11-20T10:00", "end": "2026-11-20T11:00", "calendar": cal});
+    let event = s.run("calendar.new", &new).unwrap()["id"].as_u64().unwrap();
+    let ask = asked(&mut s, id);
+    let up = ask.creates[0].clone();
+    carried_and_undone(&mut s);
+    s.run("sync.applyDav", &late(&ask, "x.ics", DavDownload { created: vec![answer(event, &up.name, DavPut::Created)], ..Default::default() }))
+        .unwrap();
+    // The read shows it as it was sent, at the same instant: it is deleted there.
+    let name = format!("{}.ics", up.name);
+    apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up.body)], false, true, "t2")]);
+    assert!(titles(&s).is_empty(), "it doesn't come back");
+    assert_eq!(deletes(&mut s, id).first().map(|d| d.etag.clone()).as_deref(), Some("\"e2\""));
+}
+
+#[test]
+fn a_change_undone_across_a_change_of_zone_while_it_was_sent_is_taken_back_on_the_server() {
+    use mailcraft_model::{DavPutOver, DavUpdated};
+    let (mut s, id, e, dir) = theirs_kept("zone");
+    in_london(&mut s);
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    let ask = asked(&mut s, id);
+    carried_and_undone(&mut s);
+    let updated = vec![DavUpdated { href: ask.updates[0].href.clone(), outcome: DavPutOver::Done }];
+    s.run("sync.applyDav", &late(&ask, "a.ics", DavDownload { updated, ..Default::default() })).unwrap();
+    assert_eq!(titles(&s), ["Vom Server"]);
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &ask.updates[0].body)], false, true, "t2")]);
+    let up = updates(&mut s, id);
+    assert!(up.len() == 1 && up[0].etag == "\"8\"" && up[0].body.contains("SUMMARY:Vom Server"), "{up:?}");
+    let times = |body: &str| body.lines().filter(|l| l.starts_with("DTSTART") || l.starts_with("DTEND")).map(str::to_string).collect::<Vec<_>>();
+    assert_eq!(times(&up[0].body), times(&ask.updates[0].body), "its times were never changed");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Put away and set again, or another server: nothing of an earlier request counts, whatever the
+/// server did, and an undo since doesn't change that.
+#[test]
+fn what_a_server_did_under_earlier_settings_is_refused() {
+    for undone in [false, true] {
+        let (mut s, id, e, _kept) = theirs();
+        in_london(&mut s);
+        s.run("calendar.delete", &json!({"id": e})).unwrap();
+        let ask = asked(&mut s, id);
+        s.run("account.davSet", &json!({"id": id, "username": "grace"})).unwrap();
+        s.run("account.davSet", &json!({"id": id, "username": ""})).unwrap();
+        if undone {
+            s.run("tasks.new", &json!({"title": "Buy paint"})).unwrap();
+            carried_and_undone(&mut s);
+        }
+        let deleted = vec![mailcraft_model::DavDeleted { href: ask.deletes[0].href.clone(), outcome: mailcraft_model::DavGone::Deleted }];
+        let before = s.mailbox.event_changes.clone();
+        let said = late(&ask, "a.ics", DavDownload { deleted, ..Default::default() });
+        assert_eq!(said["result"]["server"], json!(server_of(&s, id)), "the same settings again");
+        assert!(s.run("sync.applyDav", &said).is_err(), "undone: {undone}");
+        assert!(s.mailbox.event_changes == before);
+    }
 }

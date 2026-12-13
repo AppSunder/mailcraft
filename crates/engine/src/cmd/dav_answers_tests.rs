@@ -826,3 +826,31 @@ fn the_servers_copy_at_another_time_takes_the_answer_but_not_another_organizers(
         }
     }
 }
+
+/// A mail's answer to one day of a series is about that day: an answer to the whole series that
+/// waits for the server still goes, and one to that day gives way, however the mail names the day.
+#[test]
+fn an_answer_by_mail_to_one_day_leaves_the_waiting_one_to_the_series() {
+    for (title, named) in [("Weekly", ":20261116T100000Z"), ("Moved", ";TZID=Europe/London:20261109T100000")] {
+        let (mut s, account, _kept) = with(&series("NEEDS-ACTION", "NEEDS-ACTION"));
+        s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+        accept(&mut s, title);
+        if title == "Moved" {
+            // (Here as well, so that the mail is answered by mail.)
+            let here = crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap();
+            let day = titled(&s, "Moved");
+            let copy = Event { id: 0, calendar: here, origin: Default::default(), uid: "s1#20261109T100000".into(), ..day };
+            s.mailbox.add_event(copy).unwrap();
+        }
+        let message = invitation(&mut s, account);
+        let start = named.rsplit(':').next().unwrap();
+        let ics = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:s1\r\nRECURRENCE-ID{named}\r\nDTSTART:{}Z\r\nDURATION:PT1H\r\nSUMMARY:Day\r\nORGANIZER:mailto:bo@example.org\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            start.trim_end_matches('Z')
+        );
+        s.mailbox.message_mut(message).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.into_bytes())];
+        let told = run(&mut s, "calendar.respond", json!({"message": message, "response": "decline", "send": true}));
+        assert_eq!((told["onServer"].clone(), outbox(&s)), (json!(false), 1), "{title}");
+        assert_eq!(ask(&mut s, account).answers.len(), usize::from(title == "Weekly"), "{title}");
+    }
+}

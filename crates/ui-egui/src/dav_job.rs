@@ -328,11 +328,13 @@ impl MailApp {
         // A job asked under settings that have changed since (another user name, server or
         // certificate) says nothing of the account as it is now: none of it is taken in, no
         // password it carried is held, and no trouble is counted. So for one asked before the
-        // settings were put away or changed, even when they are as they were again.
+        // settings were put away or changed, even when they are as they were again. (After an undo, what the
+        // server did still counts: the engine says.)
         let generation = self.session.dav_generation.get(&account).copied().unwrap_or(0);
+        let wanted = mailcraft_engine::cmd::dav_sync::takes_answer(&self.session, &download);
         let own_now = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let sent_own = std::mem::take(&mut self.dav.sent_own);
-        if sent_under != self.dav_identity(account) || download.generation != generation || sent_own != own_now {
+        if sent_under != self.dav_identity(account) || !wanted || sent_own != own_now {
             return;
         }
         let applied = match self.session.run("sync.applyDav", &json!({"result": download})) {

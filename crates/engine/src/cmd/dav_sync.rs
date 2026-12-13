@@ -700,6 +700,7 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
 pub(super) fn forget_server(s: &mut Session, account: Id) {
     let generation = s.dav_generation.entry(account).or_default();
     *generation = generation.wrapping_add(1);
+    s.dav_settings_from.insert(account, *generation);
     s.dav_listed.remove(&account);
     s.dav_asked.remove(&account);
     s.dav_seen.remove(&account);
@@ -928,6 +929,16 @@ impl Docs<'_> {
     }
 }
 
+/// Whether a download is asked for under the settings as they are now, and has something to take
+/// in: its reads, unless an undo took back what they go on from, or what the server made of what
+/// was sent to it, which it did whatever was undone here since.
+pub fn takes_answer(s: &Session, download: &DavDownload) -> bool {
+    let of = |map: &HashMap<Id, u64>| map.get(&download.account).copied().unwrap_or(0);
+    let did = !(download.created.is_empty() && download.updated.is_empty() && download.deleted.is_empty() && download.answered.is_empty());
+    let now = of(&s.dav_generation);
+    download.generation == now || (did && (of(&s.dav_settings_from)..now).contains(&download.generation))
+}
+
 fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     let owner = super::remote::owner(&s.mailbox, download.account, &download.email)?;
     let account = owner.id;
@@ -939,9 +950,27 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     }
     // And one asked for before the settings were put away or changed, even if they are as they
     // were again: what it knew of the account was forgotten since.
-    if download.generation != s.dav_generation.get(&account).copied().unwrap_or(0) {
+    if !takes_answer(s, download) {
         return Err(fail("this read was made under the calendar server's earlier settings"));
     }
+    let without_reads;
+    let download = if download.generation == s.dav_generation.get(&account).copied().unwrap_or(0) {
+        download
+    } else {
+        // (Its reads go on from what an undo took back: only what the server did counts. A meeting's
+        // answer is looked for in the next read, and that this one wasn't taken in isn't the
+        // server's failing: as if it was away.)
+        without_reads = DavDownload {
+            account,
+            created: download.created.clone(),
+            updated: download.updated.clone(),
+            deleted: download.deleted.clone(),
+            answered: download.answered.clone(),
+            problem: DavProblem::Unreachable,
+            ..Default::default()
+        };
+        &without_reads
+    };
     let mut took = Took::default();
     let offset_at = super::remote::offset_of(s);
     let now = s.now();

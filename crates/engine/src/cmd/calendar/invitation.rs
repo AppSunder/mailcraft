@@ -275,6 +275,22 @@ fn with_uid<'a>(s: &'a Session, uid: &str, account: Id, dav: bool) -> Vec<&'a Ev
     found
 }
 
+/// The calendar servers' (#209) copies of just what the invitation is to: the meeting, or the one day
+/// of a series that was changed on its own there, however each names that day. Not the series of a
+/// day: an answer to the one is no answer to the other.
+fn servers_copies<'a>(s: &'a Session, invitation: &Invitation) -> Vec<&'a Event> {
+    let Some((written, _)) = &invitation.instance else { return with_uid(s, &invitation.event.uid, invitation.account, true) };
+    let here = remote::offset_of(s);
+    let named = recurrence_instant(written, &invitation.event, &here);
+    let is_day = |event: &&Event| {
+        event.uid.trim().rsplit_once('#').is_some_and(|(uid, day)| {
+            uid.trim().eq_ignore_ascii_case(invitation.event.uid.trim())
+                && (day == written || (named.is_some() && recurrence_instant(day, event, &here) == named))
+        })
+    };
+    s.mailbox.events.values().map(Arc::as_ref).filter(is_day).filter(|event| of_dav(s, event)).collect()
+}
+
 /// The event of the calendar that a message is about. A calendar server's copy (#209) is it only
 /// when nothing else here has the meeting's `UID`, which a later mail can change; and for an
 /// invitation, only when its server takes the answer ([`on_calendar_server`]) or it is what the
@@ -1032,12 +1048,8 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
     let reply = if send { Some(reply_message(s, &invitation, &owner, response, &note, proposal)?) } else { None };
     // (The organizer hears it once: an answer still waiting to go to a calendar server gives way.)
     if send {
-        let there: Vec<Id> = [invitation.event.uid.as_str(), &invitation.own_uid()]
-            .into_iter()
-            .flat_map(|uid| with_uid(s, uid, invitation.account, true))
-            .filter(|have| same_organizer(have, &invitation.event))
-            .map(|have| have.id)
-            .collect();
+        let there: Vec<Id> =
+            servers_copies(s, &invitation).into_iter().filter(|have| same_organizer(have, &invitation.event)).map(|have| have.id).collect();
         super::super::dav_answers::give_way(s, &there)?;
     }
     // Shown from a calendar that is only read here (a JMAP account's, #1072, a calendar server's,

@@ -1719,6 +1719,10 @@ pub struct Session {
     /// asked for before (`DavAsk::generation`) is not taken in, even when the settings are the
     /// same again. Never saved, and never cleared: it only goes up.
     pub dav_generation: std::collections::HashMap<Id, u64>,
+    /// The generation each account's settings as they are now began at. An undo that takes back
+    /// what reads brought counts one up too, and leaves this: what the server did at a request
+    /// from before it is still taken in, its reads aren't ([`crate::cmd::dav_sync::takes_answer`]).
+    pub dav_settings_from: std::collections::HashMap<Id, u64>,
     /// Each event a calendar server was last asked to make, change or delete, as it was sent (#209
     /// D6): one changed or taken back while the request was out is settled once the answer comes. Never
     /// saved: a request out when the program ends brings no answer.
@@ -1978,6 +1982,7 @@ impl Session {
             dav_asked: Default::default(),
             dav_seen: Default::default(),
             dav_generation: Default::default(),
+            dav_settings_from: Default::default(),
             dav_sent: Default::default(),
             dav_first_sent: Default::default(),
             read_at: HashMap::new(),
@@ -2125,12 +2130,8 @@ impl Session {
         let moved = self.mailbox.rebase(zone);
         // What was sent to a calendar server and is still to be answered (#209 D6) moves as the
         // events do, so that its answer finds only what really changed here since.
-        if let Some(from) = from.filter(|from| *from != zone && !zone.is_local()) {
-            for sent in self.dav_sent.values_mut().chain(self.dav_first_sent.values_mut()) {
-                if let Some((fresh, _)) = sent.rebased(from, zone) {
-                    *sent = fresh;
-                }
-            }
+        if let Some(from) = from.filter(|_| !zone.is_local()) {
+            self.move_dav_sent(from, zone);
         }
         if self.mailbox.zone == stamped {
             // A name this program doesn't know: the times stay as they are written.
@@ -2149,6 +2150,17 @@ impl Session {
         self.rev += 1;
         self.dirty = true;
         true
+    }
+
+    fn move_dav_sent(&mut self, from: Zone, to: Zone) {
+        if from == to {
+            return;
+        }
+        for sent in self.dav_sent.values_mut().chain(self.dav_first_sent.values_mut()) {
+            if let Some((fresh, _)) = sent.rebased(from, to) {
+                *sent = fresh;
+            }
+        }
     }
 
     /// The zone [`Session::settle_zone`] would move the mailbox's times to, when there is one:
@@ -4813,6 +4825,10 @@ impl Session {
         let mut behind: std::collections::BTreeSet<Id> = crate::undo::dav_back(&self.mailbox, &now).map(|(account, _)| account).collect();
         if self.mailbox.zone != now.zone {
             behind.extend(self.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id));
+            // (What was sent goes to the clock the events are by again: the zone is settled after.)
+            if let (Some(from), Some(to)) = (now.written_in(), self.mailbox.written_in()) {
+                self.move_dav_sent(from, to);
+            }
         }
         for account in behind {
             let generation = self.dav_generation.entry(account).or_default();
