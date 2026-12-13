@@ -390,7 +390,7 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     contacts_changed |= dropped;
     refused.extend(kept);
     // The calendars (#1072): the list first, then each calendar's events, read only.
-    take_calendars(s, account, &result, &mut refused);
+    take_calendars(s, account, &result, &mut refused, &mut notices);
     let mut index = std::mem::take(&mut s.graph_index);
     for page in &result.pages {
         // A mailbox that turns up twice in a run is read in part: neither of its windows is taken
@@ -504,20 +504,36 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
 /// Take in the calendars a JMAP run read (#1072): the list (`sync.applyCalendars`), then the events of
 /// each calendar it holds (`sync.applyEvents`). The events of a calendar the list didn't make are not
 /// taken in: the events alone would make a calendar that could be written to. Both say themselves when
-/// they changed the mailbox.
-fn take_calendars(s: &mut Session, account: Id, result: &JmapMailResult, refused: &mut Vec<String>) {
-    if let Some(list) = &result.calendar_list
-        && let Err(e) = super::remote::apply_calendars(s, list)
-    {
-        refused.push(e.to_string());
+/// they changed the mailbox. What the owner is to hear (a waiting change given up, #1090) goes to
+/// `notices`, once: a change is given up by the first read that finds it unfit, and no other says it.
+fn take_calendars(s: &mut Session, account: Id, result: &JmapMailResult, refused: &mut Vec<String>, notices: &mut Vec<String>) {
+    let mut tell = |lines: Vec<String>| {
+        for line in lines.into_iter().filter(|line| !line.is_empty()) {
+            if !notices.contains(&line) {
+                notices.push(line);
+            }
+        }
+    };
+    if let Some(list) = &result.calendar_list {
+        match super::remote::apply_calendars(s, list) {
+            Ok(applied) => tell(
+                applied
+                    .pointer("/dropped/messages")
+                    .and_then(Value::as_array)
+                    .map(|lines| lines.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .unwrap_or_default(),
+            ),
+            Err(e) => refused.push(e.to_string()),
+        }
     }
     for download in result.calendar_events.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
         let remote = download.calendar.trim();
         if !s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == remote) {
             continue;
         }
-        if let Err(e) = super::remote::take_in_events(s, download) {
-            refused.push(e.to_string());
+        match super::remote::take_in_events(s, download) {
+            Ok(merged) => tell(merged.messages),
+            Err(e) => refused.push(e.to_string()),
         }
     }
     // A meeting answered here before the server showed it was put on this computer: now that the

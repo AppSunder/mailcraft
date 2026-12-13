@@ -630,8 +630,15 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     errors.extend(unsigned.iter().cloned());
     s.graph_said.extend(unsigned);
     if let Some(deltas) = &result.folders {
-        let ews_down::FoldersTaken { removed, lost, kept } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
+        let ews_down::FoldersTaken { removed, lost, kept, joined } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
         down.removed = removed;
+        if let Some((old, new)) = joined {
+            if s.view.folder == old {
+                s.view.folder = new;
+            }
+            // (An undo could bring back what names the folder that went: a deleted rule, say, #2797.)
+            s.forget_history();
+        }
         // Mail only here that was in a folder the list leaves out is told, not moved quietly (#747).
         if let Some(kept) = kept {
             let line = s.interface_language.tn(
@@ -846,6 +853,10 @@ mod tests;
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]
 pub(crate) mod up_tests;
+
+#[cfg(test)]
+#[path = "ews_archive_join_tests.rs"]
+mod archive_join_tests;
 
 #[cfg(test)]
 #[path = "ews_sent_copy_tests.rs"]

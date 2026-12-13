@@ -9,7 +9,7 @@ name: Package
 #   mailcraft-<ver>-windows-{x64,x86,arm64}.msi, mailcraft-<ver>-windows-{x64,x86,arm64}-portable.zip
 #   mailcraft-<ver>-macos-universal.dmg, mailcraft-cli-<ver>-macos-universal.zip
 #   mailcraft-<ver>-linux-{x86_64,aarch64}.{AppImage,AppImage.zsync,deb,rpm,tar.gz,flatpak}
-#   mailcraft-<ver>-freebsd-x86_64.tar.gz, mailcraft-web-<ver>.zip
+#   mailcraft-<ver>-freebsd-x86_64.tar.gz, mailcraft-web-<ver>.tar.gz
 #
 # Building and signing are separate jobs. A job that compiles (cargo, and every build script and
 # macro of every dependency) or runs what was compiled has no signing secret, no Azure sign-in, no
@@ -648,11 +648,13 @@ jobs:
       - name: Fetch the crates
         run: cargo fetch --locked
       # Offline: trunk uses the tools installed above and downloads nothing itself.
-      - name: Build and zip the web app
+      # The build, manifest.json and the archive are reproducible (packaging/web/package.sh;
+      # the Reproducible build workflow builds them twice and compares).
+      - name: Build and pack the web app
         env:
           TRUNK_OFFLINE: "true"
         run: bash packaging/web/package.sh
-      - name: Hand the zip on by digest
+      - name: Hand the archive on by digest
         id: seal
         run: |
           digest=$(bash packaging/ci/handoff.sh seal dist/release release-web)

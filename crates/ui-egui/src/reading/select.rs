@@ -641,6 +641,18 @@ impl PlaceState {
         self.dragging == Some(Zone::Body)
     }
 
+    /// A link was followed: the click on it selects nothing, however long it took. With the
+    /// button `held` again by the end of that frame, what the new press took is kept.
+    pub(super) fn unselect(&mut self, held: bool) {
+        if !held {
+            (self.pressed, self.dragging) = (None, None);
+        }
+        let taken = self.extending || self.dragging.is_some() || self.pressed.is_some_and(|(_, took)| took.unit != Unit::Char);
+        if !(held && taken) {
+            self.selection = None;
+        }
+    }
+
     pub(super) fn menu_link(&self) -> Option<Arc<str>> {
         self.menu_link.clone()
     }
@@ -872,7 +884,9 @@ impl Gesture {
         let mut gesture = Gesture { pressed: None, dragged: None, clicked: false, held, menu: None, shift };
         for response in responses {
             // A press let go of in the same frame (a tap on a touchpad) is a press all the same.
-            if down && (response.is_pointer_button_down_on() || response.clicked()) {
+            // egui does not say so of one that follows the end of a drag in the same frame.
+            let again = held && response.drag_stopped_by(PointerButton::Primary) && response.contains_pointer();
+            if down && (response.is_pointer_button_down_on() || response.clicked() || again) {
                 gesture.pressed = origin.or(response.interact_pointer_pos()).or(now).map(|pos| (pos, unit));
             }
             if response.dragged_by(PointerButton::Primary) {

@@ -137,3 +137,34 @@ fn a_whole_empty_list_for_an_account_of_another_kind_takes_nothing_away() {
     let answer = super::super::remote::apply_calendars(&mut s, &none).unwrap();
     assert_eq!((answer["removed"].as_u64(), ours(&s)), (Some(0), 2), "{answer}");
 }
+
+/// A forward an earlier version noted for a JMAP account (#1090) is given up by the read that finds
+/// it unfit, and the owner is told, once, in the run's answer.
+#[test]
+fn a_waiting_forward_given_up_by_a_calendar_read_is_told_once() {
+    let (mut s, account) = session();
+    let mut list = listed();
+    list.account = account;
+    apply_jmap_mail(
+        &mut s,
+        JmapMailResult {
+            calendar_list: Some(list.clone()),
+            calendar_events: vec![EventsDownload { account, ..read("", "Standup") }],
+            ..piece(account)
+        },
+    )
+    .unwrap();
+    let event = s.mailbox.events.values().find(|e| e.title == "Standup").map(|e| (**e).clone()).unwrap();
+    super::super::remote::note_forward(&mut s, &event, None, vec![mailcraft_model::Address::new("Dana", "dana@example.org")], "").unwrap();
+    assert_eq!(s.mailbox.event_changes.len(), 1);
+    // The list and the events both read: the first to find the forward unfit gives it up, and the other says nothing.
+    let answer = apply_jmap_mail(
+        &mut s,
+        JmapMailResult { calendar_list: Some(list), calendar_events: vec![EventsDownload { account, ..read("", "Standup") }], ..piece(account) },
+    )
+    .unwrap();
+    assert!(s.mailbox.event_changes.is_empty());
+    let told: Vec<&str> =
+        answer["errors"].as_array().unwrap().iter().filter_map(|v| v.as_str()).filter(|l| l.contains("was not forwarded")).collect();
+    assert_eq!(told.len(), 1, "{answer}");
+}

@@ -9,18 +9,7 @@
   <link data-trunk rel="copy-file" href="../../assets/fonts/NotoSansGeorgian-Regular.ttf" />
   <link data-trunk rel="copy-file" href="../../assets/fonts/OFL-NotoSansGeorgian.txt" />
   <link data-trunk rel="rust" data-bin="mailcraft-web" data-wasm-opt="z" data-weak-refs />
-  <style>
-    :root { color-scheme: light dark; }
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #e6e6e6; }
-    #mailcraft_canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    #mailcraft_loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      color: #555; font: 14px system-ui, sans-serif; pointer-events: none; }
-    /* Before the app paints: the page already follows the system's light or dark appearance. */
-    @media (prefers-color-scheme: dark) {
-      html, body { background: #1f1f1f; }
-      #mailcraft_loading { color: #aaa; }
-    }
-  </style>
+  <link data-trunk rel="css" href="style.css" />
 </head>
 <body>
   <canvas id="mailcraft_canvas"></canvas>

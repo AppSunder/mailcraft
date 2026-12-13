@@ -508,10 +508,18 @@ jobs:
           # The notes: this commit's, or the earlier draft's when it has one, which may have been
           # edited (In short, the previous release's lines taken out).
           body="$GITHUB_WORKSPACE/notes/release-notes.md"
+          # The SHA-256 of the web build's manifest.json (inside the archive this run has just
+          # checked against its job's digest; read, never unpacked): whoever rebuilds the tag
+          # compares it (docs/releasing.md, "The browser build").
+          manifest="$(tar -xzOf "mailcraft-web-$VERSION.tar.gz" "mailcraft-web-$VERSION/manifest.json" | sha256sum | cut -d' ' -f1)"
+          if ! [[ "$manifest" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::couldn't read manifest.json from the web archive"
+            exit 1
+          fi
           if [ -n "$old" ]; then
             gh api "$api/$old" >"$RUNNER_TEMP/old.json"
             jq -r '.body // ""' "$RUNNER_TEMP/old.json" >"$RUNNER_TEMP/old-body.md"
-            same="$(jq -r --rawfile fresh "$body" 'def text: gsub("\r"; "") | sub("\\s+$"; ""); (.body // "" | text) == ($fresh | text)' "$RUNNER_TEMP/old.json")"
+            same="$(jq -r --rawfile fresh "$body" 'def text: gsub("\r"; "") | split("\n") | map(select(startswith("Web build manifest SHA-256:") | not)) | join("\n") | sub("\\s+$"; ""); (.body // "" | text) == ($fresh | text)' "$RUNNER_TEMP/old.json")"
             if [ "$same" != true ]; then
               echo "::warning::the earlier draft's notes differ from those of this commit (${GITHUB_SHA::9}); they are kept as they were, in case they were edited: bring in any new lines by hand"
             fi
@@ -519,6 +527,12 @@ jobs:
             # Named apart from the earlier draft, which stays as it is.
             title="MailCraft v$VERSION (new draft, run $GITHUB_RUN_NUMBER at ${GITHUB_SHA::9})"
           fi
+          # The web manifest line is this run's own: one a copied-back earlier release or an earlier
+          # draft carries is dropped, and the line goes last; nothing else of the notes is touched.
+          # shellcheck disable=SC2016 # the backticks are Markdown's
+          { printf '%s\n\nWeb build manifest SHA-256: `%s`\n' \
+              "$(grep -v '^Web build manifest SHA-256:' "$body" || true)" "$manifest"; } >"$RUNNER_TEMP/body-web.md"
+          body="$RUNNER_TEMP/body-web.md"
           jq -n --arg tag "$tag" --arg sha "$GITHUB_SHA" --arg name "$title" --rawfile body "$body" \
             --argjson pre "$PRERELEASE" \
             '{tag_name: $tag, target_commitish: $sha, name: $name, body: $body, draft: true, prerelease: $pre}' \

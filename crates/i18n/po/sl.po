@@ -12283,7 +12283,7 @@ msgid "New Mailbox"
 msgstr "Nov nabiralnik"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "Novo srečanje"
@@ -23047,7 +23047,7 @@ msgid "This build doesn't check for new versions."
 msgstr "Ta različica ne preverja novih različic."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "Ta koledar je samo za branje: novih elementov vanj ni mogoče dodati"

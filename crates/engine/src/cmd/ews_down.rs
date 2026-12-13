@@ -29,7 +29,7 @@ use std::collections::{HashMap, HashSet};
 use mailcraft_model::sync::{
     EwsFolderDeltas, EwsMailResult, EwsMessagePage, FolderListing, GraphFetchResult, GraphFolder, GraphMessage, MAX_LISTED_FOLDERS, MessagePage,
 };
-use mailcraft_model::{FolderKind, Id, Mailbox, Queued};
+use mailcraft_model::{Action, FolderKind, Id, Mailbox, Pending, Queued};
 
 use super::graph_down::{self, Down, ServerIndex};
 use super::jmap_down::{MAX_BATCH, MAX_BUSY, MAX_FETCHED, MAX_MESSAGE, MAX_PREVIEW, MAX_TEXT, line, lines, people, person};
@@ -227,6 +227,8 @@ pub(crate) struct FoldersTaken {
     pub lost: bool,
     /// Mail only this computer had in a folder the list left out, kept here (#747).
     pub kept: Option<KeptHere>,
+    /// The Archive whose mail waited here, gone, and the server's Archive it is now (#2797).
+    pub joined: Option<(Id, Id)>,
 }
 
 /// Mail kept on this computer from a folder the server's list leaves out: how many messages, and
@@ -294,7 +296,106 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
     let listing = FolderListing { folders, complete: true };
     let removed = super::jmap_down::keep_what_is_only_here(mb, account, &listing);
     super::graph_mail::take_listing(mb, account, &listing, taken);
-    FoldersTaken { removed, lost, kept }
+    let joined = join_archive(mb, account, deltas);
+    taken.updated += usize::from(joined.is_some());
+    FoldersTaken { removed, lost, kept, joined }
+}
+
+/// Makes one of the account's Archive that holds mail and isn't on the server, and the server's
+/// folder of that name at the top that is here already as another folder (#2797: one that had
+/// another name or place there when it came down). The server refuses to make a second, so that
+/// mail would wait for ever. The server's folder becomes the Archive, with the mail, the folders
+/// in it and all that named the other, which goes: its mail then goes up as any mail moved there.
+/// Which folder went, and which it is now. Nothing is asked of the server.
+///
+/// Only when it is surely that folder: this listing brought it (`deltas`), at the top, by the very
+/// name it has there; nothing of its name or place waits to go up; it is the one folder here so
+/// named beside the Archive, and not the Snoozed folder; and no folder in one is named as a folder in
+/// the other. Otherwise both stay as they are, and the owner is still told.
+fn join_archive(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Option<(Id, Id)> {
+    // (An online archive's folders are the server's own list, never this.)
+    let owner = mb.account(account).filter(|a| !a.is_archive())?;
+    let old = mb.folder_of_kind(account, FolderKind::Archive).and_then(|id| mb.folder(id))?;
+    if old.server.is_some() || !super::graph_up::made_on_server(mb, old) {
+        return None;
+    }
+    let name = old.name.to_lowercase();
+    let mut alike = mb.folders.iter().filter(|f| f.account == account && f.parent.is_none() && f.id != old.id && f.name.to_lowercase() == name);
+    let (Some(new), None) = (alike.next(), alike.next()) else { return None };
+    let server = new.server.as_ref().filter(|server| server.parent.is_empty() && server.name == new.name && !server.well_known)?;
+    // (Each time the list names it, should a server name it twice: one of them alone proves nothing.)
+    let mut brought = deltas.changed.iter().filter(|f| f.id == server.id).peekable();
+    let brought = brought.peek().is_some() && brought.all(|f| f.parent.is_empty() && !f.name_cleaned && f.name == server.name);
+    // (The Snoozed folder stays one: as the Archive, it would call off what is snoozed in it.)
+    if new.kind != FolderKind::Custom || owner.snoozed_folder == Some(new.id) || !brought {
+        return None;
+    }
+    let inside = |id: Id| mb.folders.iter().filter(move |f| f.parent == Some(id)).map(|f| f.name.to_lowercase());
+    let taken: HashSet<String> = inside(new.id).collect();
+    if inside(old.id).any(|name| taken.contains(&name)) {
+        return None;
+    }
+    let (old, new) = (old.clone(), new.id);
+    let moved = |folder: &mut Id| {
+        if *folder == old.id {
+            *folder = new;
+        }
+    };
+    let message = |m: &mut mailcraft_model::Message| {
+        moved(&mut m.folder);
+        m.snooze.iter_mut().for_each(|s| moved(&mut s.from));
+        m.rules_waiting.iter_mut().for_each(|w| moved(&mut w.folder));
+        m.server.iter_mut().filter_map(|s| s.refused_move.as_mut()).for_each(moved);
+    };
+    // The mail first, so that none is in the folder when it goes.
+    let held: Vec<Id> = mb
+        .messages
+        .values()
+        .filter(|m| {
+            m.folder == old.id
+                || m.snooze.is_some_and(|s| s.from == old.id)
+                || m.rules_waiting.as_ref().is_some_and(|w| w.folder == old.id)
+                || m.server.as_ref().is_some_and(|s| s.refused_move == Some(old.id))
+        })
+        .map(|m| m.id)
+        .collect();
+    for id in held {
+        let Ok(m) = mb.message_mut(id) else { continue };
+        message(m);
+    }
+    for f in &mut mb.folders {
+        if f.id == new {
+            f.kind = FolderKind::Archive;
+            f.favorite |= old.favorite;
+            f.favorite_place = f.favorite_place.or(old.favorite_place);
+            f.place = f.place.or(old.place);
+        } else if f.parent == Some(old.id) {
+            // (Its place among them stays: nothing else moves.)
+            f.parent = Some(new);
+        }
+    }
+    for action in mb.rules.iter_mut().flat_map(|rule| &mut rule.actions) {
+        if let Action::MoveTo(folder) | Action::CopyTo(folder) = action {
+            moved(folder);
+        }
+    }
+    mb.search_favorites.iter_mut().for_each(|f| moved(&mut f.folder));
+    mb.favorites_from_server.iter_mut().flat_map(|list| &mut list.folders).for_each(moved);
+    for pending in &mut mb.pending {
+        if let Pending::Move { to, .. } = pending {
+            moved(to);
+        }
+    }
+    for queued in &mut mb.queued {
+        match queued {
+            Queued::PlaceMessage { from: Some(from), .. } => moved(from),
+            Queued::DeleteMessage { kept: Some(kept), .. } => message(kept),
+            _ => {}
+        }
+    }
+    mb.remove_folders(&[old.id]);
+    log::info!("ews folders: the Archive whose mail waited here is the server's folder of that name now");
+    Some((old.id, new))
 }
 
 /// Before a list that leaves out a folder the server still has ([`EwsFolderDeltas::left_out`]:
