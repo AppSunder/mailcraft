@@ -55,6 +55,8 @@ mod diagnostics_problem_tests;
 #[cfg(target_os = "windows")]
 mod drag_out;
 #[cfg(test)]
+mod ews_archive_exists_tests;
+#[cfg(test)]
 mod ews_archive_flow;
 #[cfg(test)]
 mod ews_mail_flow;

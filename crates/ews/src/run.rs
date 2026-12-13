@@ -170,8 +170,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// The ids of the server's other own folders ([`OWN`]) it has, as far as it said (#779): a
     /// change of one is never sent.
     pub(crate) own: HashSet<String>,
-    /// A folder deleted here is still on the server (it refused, or it is one of its own): the
-    /// folder list is read afresh, as a delta wouldn't bring it back.
+    /// A folder deleted here is still on the server (it refused, or it is one of its own), or one
+    /// to be made is there already (#2797): the folder list is read afresh, as a delta wouldn't
+    /// bring it.
     pub(crate) reread_folders: bool,
     /// The server changes an item only when it is named with its change key (Exchange 2010,
     /// #1349): every change of a message asks for the key first, for the rest of the run.
