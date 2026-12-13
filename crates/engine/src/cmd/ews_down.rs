@@ -310,13 +310,11 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
 ///
 /// Only when it is surely that folder: this listing brought it (`deltas`), at the top, by the very
 /// name it has there; nothing of its name or place waits to go up; it is the one folder here so
-/// named beside the Archive; and no folder in one is named as a folder in the other. Otherwise
-/// both stay as they are, and the owner is still told.
+/// named beside the Archive, and not the Snoozed folder; and no folder in one is named as a folder in
+/// the other. Otherwise both stay as they are, and the owner is still told.
 fn join_archive(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Option<(Id, Id)> {
     // (An online archive's folders are the server's own list, never this.)
-    if mb.account(account).is_none_or(mailcraft_model::Account::is_archive) {
-        return None;
-    }
+    let owner = mb.account(account).filter(|a| !a.is_archive())?;
     let old = mb.folder_of_kind(account, FolderKind::Archive).and_then(|id| mb.folder(id))?;
     if old.server.is_some() || !super::graph_up::made_on_server(mb, old) {
         return None;
@@ -326,7 +324,8 @@ fn join_archive(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Opti
     let (Some(new), None) = (alike.next(), alike.next()) else { return None };
     let server = new.server.as_ref().filter(|server| server.parent.is_empty() && server.name == new.name && !server.well_known)?;
     let brought = deltas.changed.iter().any(|f| f.id == server.id && f.parent.is_empty() && !f.name_cleaned);
-    if new.kind != FolderKind::Custom || !brought {
+    // (The Snoozed folder stays one: as the Archive, it would call off what is snoozed in it.)
+    if new.kind != FolderKind::Custom || owner.snoozed_folder == Some(new.id) || !brought {
         return None;
     }
     let inside = |id: Id| mb.folders.iter().filter(move |f| f.parent == Some(id)).map(|f| f.name.to_lowercase());

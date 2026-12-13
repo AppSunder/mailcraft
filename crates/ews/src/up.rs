@@ -336,7 +336,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // A folder to make that is there already isn't known here, and a delta wouldn't
                 // bring it either (#2797): read from its start, the list says which it is. Only
                 // where the list is read anyway: one it never brings (no folder of mail) then
-                // costs a longer answer in a run of every folder, and no request more.
+                // costs a longer answer in a run of every folder, not a list of its own.
                 self.reread_folders |=
                     lists && self.store == Store::Primary && matches!(change, FolderChange::Create { .. }) && name == "ErrorFolderExists";
                 // One of the server's own folders that no distinguished name asked for tells

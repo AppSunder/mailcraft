@@ -636,7 +636,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             if s.view.folder == old {
                 s.view.folder = new;
             }
-            // (An undo of a step before would bring back the folder that went, #2797.)
+            // (An undo could bring back what names the folder that went: a deleted rule, say, #2797.)
             s.forget_history();
         }
         // Mail only here that was in a folder the list leaves out is told, not moved quietly (#747).

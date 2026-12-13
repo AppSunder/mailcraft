@@ -123,8 +123,18 @@ fn all_that_named_the_archive_that_went_names_the_one_there_is() {
         "{:?}",
         request.changes
     );
-    // An undo can't bring the folder back.
+}
+
+#[test]
+fn an_undo_brings_back_nothing_that_names_the_archive_that_went() {
+    let (mut s, account, a, archive, other) = waiting();
+    let rule = json!({"name": "Old", "conditions": [{"type": "subjectContains", "value": "old"}], "actions": [{"type": "moveTo", "value": archive}]});
+    s.run("rules.add", &rule).unwrap();
+    let id = s.mailbox.rules.iter().find(|r| r.actions == [Action::MoveTo(archive)]).unwrap().id;
+    s.run("rules.remove", &json!({"id": id})).unwrap();
+    renamed(&mut s, account);
     let _ = s.run("edit.undo", &json!({}));
+    assert!(!s.mailbox.rules.iter().any(|r| r.actions.contains(&Action::MoveTo(archive))));
     assert!(s.mailbox.folder(archive).is_none() && s.mailbox.message(a).unwrap().folder == other);
 }
 
@@ -180,6 +190,12 @@ fn a_folder_that_may_be_another_is_never_joined() {
     let (mut s, account, a, archive, _) = waiting();
     list(&mut s, account, vec![GraphFolder { well_known: true, ..folder_at("F5", "Archive") }]);
     apart(&s, account, a, archive);
+    // The Snoozed folder: it would be one no more, and what is snoozed in it would never come back.
+    let (mut s, account, a, archive, other) = waiting();
+    s.mailbox.account_mut(account).unwrap().snoozed_folder = Some(other);
+    renamed(&mut s, account);
+    apart(&s, account, a, archive);
+    assert_eq!(s.mailbox.snoozed_folder(account), Some(other));
     // One with a folder in it named as one in the Archive here.
     let (mut s, account, a, archive, _) = waiting();
     s.run("folder.new", &json!({"name": "2026", "parent": archive})).unwrap();
