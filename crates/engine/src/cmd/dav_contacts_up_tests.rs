@@ -1711,9 +1711,10 @@ fn a_contact_whose_card_is_being_removed_is_this_computers() {
 #[test]
 fn a_card_deleted_and_there_again_in_one_read_keeps_what_waits_for_it() {
     let href = format!("{BOOK}ada.vcf");
-    let again = |d: &mut Desk| {
+    let again = |d: &mut Desk, readable: bool| {
         let gone = DavChange { href: href.clone(), gone: true, ..Default::default() };
-        let changes = vec![gone, d.server.now(&href)];
+        let there = d.server.now(&href);
+        let changes = vec![gone, if readable { there } else { DavChange { raw: None, ..there } }];
         let read = DavRead {
             href: BOOK.into(),
             state: DavReadState::Read,
@@ -1734,7 +1735,7 @@ fn a_card_deleted_and_there_again_in_one_read_keeps_what_waits_for_it() {
         if other {
             d.server.edit("NOTE:Old", "NOTE:Theirs");
         }
-        again(&mut d);
+        again(&mut d, true);
         assert_eq!(d.here().title, "Chief", "{other} {lost}");
         d.settle_all();
         let card = d.server.one().to_string();
@@ -1742,10 +1743,19 @@ fn a_card_deleted_and_there_again_in_one_read_keeps_what_waits_for_it() {
         assert!(card.contains(if other { "NOTE:Theirs" } else { "NOTE:Old" }), "{other} {lost}: {card}");
         assert!(d.server.cards.contains_key(&href) && d.s.mailbox.contacts.len() == 1 && d.said.is_empty(), "{other} {lost}: {:?}", d.said);
     }
-    let mut d = desk("again-deleted");
-    d.delete();
-    again(&mut d);
-    assert!(d.s.mailbox.contacts.is_empty());
-    d.settle();
-    assert!(d.server.cards.is_empty());
+    for readable in [true, false] {
+        let mut d = desk(&format!("again-deleted-{readable}"));
+        d.delete();
+        again(&mut d, readable);
+        assert!(d.s.mailbox.contacts.is_empty());
+        d.settle();
+        assert!(d.server.cards.is_empty(), "{readable}");
+    }
+    // Also when what is there again can't be read this time.
+    let mut d = desk("again-unreadable");
+    d.set("title", "Chief");
+    again(&mut d, false);
+    assert_eq!(d.here().title, "Chief");
+    d.settle_all();
+    assert!(d.server.one().contains("TITLE:Chief") && d.server.cards.contains_key(&href) && d.s.mailbox.contacts.len() == 1, "{:?}", d.said);
 }

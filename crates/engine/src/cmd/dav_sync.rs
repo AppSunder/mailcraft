@@ -40,7 +40,7 @@ use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHA
 use mailcraft_model::remote::MAX_KEY;
 use mailcraft_model::{
     Calendar, DavAsk, DavAskCollection, DavChange, DavCollectionState, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState,
-    DavServer, Event, Id, Origin, Rights, origin_of,
+    DavServer, Event, Id, Mailbox, Origin, Rights, origin_of,
 };
 use serde_json::{Value, json};
 
@@ -185,6 +185,13 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         s.dirty = true;
         s.mailbox_changed();
     }
+}
+
+/// The account's calendars here that are from its calendar server, whatever its settings say it has: an
+/// undo can bring one back that they have no room for.
+pub(super) fn calendars_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
+    let here = mailbox.calendars.iter().filter(|c| c.origin.account == account && !c.is_subscribed() && super::remote::from_dav(mailbox, c));
+    here.map(|c| c.origin.id.clone()).collect()
 }
 
 /// What the session knows of the account's calendar server goes, whatever becomes of what it gave:
@@ -521,12 +528,17 @@ fn take_listing(
         // What the server no longer lists goes (first, so that a calendar that replaces one finds
         // its room), with its events and their documents.
         let keep: HashSet<&str> = listed.iter().map(|l| l.href.as_str()).collect();
-        let gone: Vec<String> = s
-            .mailbox
-            .account(account)
-            .and_then(|a| a.dav.as_ref())
-            .map(|d| d.collections.iter().filter(|c| !c.contacts && !keep.contains(c.href.as_str())).map(|c| c.href.clone()).collect())
-            .unwrap_or_default();
+        let states = s.mailbox.account(account).and_then(|a| a.dav.as_ref()).into_iter().flat_map(|d| &d.collections);
+        // (Also a calendar that an undo brought back without its state, for which there was no room.
+        // Only one at an address under the homes' servers: no other server names its calendars so.)
+        let here = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && !c.is_subscribed() && ok_collection(&c.origin.id));
+        let gone: HashSet<String> = states
+            .filter(|c| !c.contacts)
+            .map(|c| &c.href)
+            .chain(here.map(|c| &c.origin.id))
+            .filter(|href| !keep.contains(href.as_str()))
+            .cloned()
+            .collect();
         let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
         for href in gone {
             let ids: HashSet<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();

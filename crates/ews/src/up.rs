@@ -41,6 +41,7 @@ use crate::changes::{CreateFolder, DeleteFolder, DeleteItem, DeleteMode, GetItem
 use crate::compose::{AddAttachments, CreateDraft, DraftContent, FindDraft, RemoveAttachments, SendMessage};
 use crate::delete_check::Found;
 use crate::error::ResponseCode;
+use crate::folder::Store;
 use crate::http::HttpExchange;
 use crate::run::{Asked, Run, base};
 
@@ -149,7 +150,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 piece.changes.push(FolderChangeDone { change: change.clone(), outcome: ChangeOutcome::Refused { why } });
                 continue;
             }
-            if let Some(outcome) = self.folder_change(change, &mut made).await? {
+            if let Some(outcome) = self.folder_change(change, request.list_folders, &mut made).await? {
                 piece.changes.push(FolderChangeDone { change: change.clone(), outcome });
             }
         }
@@ -261,7 +262,8 @@ impl<E: HttpExchange> Run<'_, E> {
 
     // ---- folders ----
 
-    async fn folder_change(&mut self, change: &FolderChange, made: &mut HashMap<Id, String>) -> Result<Option<ChangeOutcome>, Asked> {
+    /// Asks for one change. `lists`: the run reads the folder list after what goes up.
+    async fn folder_change(&mut self, change: &FolderChange, lists: bool, made: &mut HashMap<Id, String>) -> Result<Option<ChangeOutcome>, Asked> {
         let folder = |id: &str, name: &str, parent: &str| GraphFolder {
             id: id.to_owned(),
             name: name.to_owned(),
@@ -330,9 +332,15 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (A folder deleted here that the server keeps: a delta of the folder list wouldn't
                 // bring it back, so the list is read afresh.)
                 self.reread_folders |= matches!(change, FolderChange::Delete { .. });
+                let name = code.to_string();
+                // A folder to make that is there already isn't known here, and a delta wouldn't
+                // bring it either (#2797): read from its start, the list says which it is. Only
+                // where the list is read anyway: one it never brings (no folder of mail) then
+                // costs a longer answer in a run of every folder, not a list of its own.
+                self.reread_folders |=
+                    lists && self.store == Store::Primary && matches!(change, FolderChange::Create { .. }) && name == "ErrorFolderExists";
                 // One of the server's own folders that no distinguished name asked for tells
                 // apart (RSS Feeds, say; #1069): put back, and never offered for it again.
-                let name = code.to_string();
                 if mailcraft_model::sync::OWN_FOLDER_CODES.iter().any(|own| own.eq_ignore_ascii_case(&name)) {
                     return Ok(Some(ChangeOutcome::OwnFolder { why: why(&code) }));
                 }

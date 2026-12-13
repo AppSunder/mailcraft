@@ -2000,17 +2000,20 @@ fn indented(ui: &mut Ui, by: i8, add: impl FnOnce(&mut Ui)) {
 /// 3. A change to the owner's own copy of somebody else's meeting, which nobody else hears of.
 ///
 /// Nothing is asked about what the command refuses anyway: a change in a calendar that can only be
-/// read here ([`only_read`]).
+/// read here ([`only_read`]). Where one answer makes it one that isn't refused, that is offered: a new
+/// meeting kept on this computer, or just one occurrence, which stays in its calendar.
 fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question> {
     use mailcraft_engine::cmd::calendar::{Mail, mail_of};
-    if only_read(app, id, params) {
+    let refused = only_read(app, id, params);
+    let makes = matches!(id, "calendar.new" | "calendar.newMeeting");
+    if refused && !makes && (id != "calendar.edit" || names_a_set(app, id, params)) {
         return None;
     }
     use mailcraft_engine::cmd::remote::keeper;
     let mb = &app.session.mailbox;
     let has = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
     let note_hint = tl!("A note to go with it (optional)");
-    if matches!(id, "calendar.new" | "calendar.newMeeting") {
+    if makes {
         // A new meeting in a calendar an account's server keeps: the server sends the invitations.
         let Some(Mail::Invitation(n)) = mail_of(&app.session, id, params).filter(|_| has("title") && !has("send")) else { return None };
         let text = format!(
@@ -2019,6 +2022,10 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
             tl!("Send the invitation to them? The account's server sends it by mail as soon as the meeting is saved.")
         );
         let keep = tl!("Don't Send, Keep on This Computer");
+        if refused {
+            let text = format!("{} {}.", invited_line(n), tl!("This calendar can only be read: new items can't go to it"));
+            return Some(Question::new(tl!("New Meeting"), text, keep, json!({"send": false})));
+        }
         return Some(Question::new(tl!("Send This Invitation?"), text, tl!("Send"), json!({"send": true})).or(keep, json!({"send": false})));
     }
     // A batch of calendar items is asked about as the set it names, never as the one in focus:
@@ -2057,6 +2064,10 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
         None => day,
     };
     if let Some(day) = day.filter(|_| e.recurrence.is_some() && about_days && !has("scope") && !has("occurrence")) {
+        let one = json!({"scope": "occurrence", "occurrence": day.iso()});
+        if refused && only_read(app, id, &answered(params, &one, None)) {
+            return None;
+        }
         let title = match id {
             "calendar.delete" => tl!("Delete Recurring Item"),
             "calendar.move" => tl!("Move Recurring Item"),
@@ -2069,10 +2080,9 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
             tl!("\"{name}\" is one of a series. Do you mean just the one on {day}, or the entire series?"),
             &[("name", &name), ("day", &crate::dates::long(day))],
         );
-        let one = json!({"scope": "occurrence", "occurrence": day.iso()});
         return Some(Question::new(title, text, tl!("Just This One"), one).or(tl!("The Entire Series"), json!({"scope": "series"})));
     }
-    if opening {
+    if opening || refused {
         return None;
     }
     // 2. Mail to other people.

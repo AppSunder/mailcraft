@@ -1,6 +1,6 @@
-# The build is reproducible: the Linux app and CLI are built twice, from two checkouts in different
-# folders, and must come out byte for byte the same (docs/releasing.md, "Reproducible builds").
-# Weekly, and when asked for.
+# The build is reproducible: the Linux app and CLI, and the browser build and its archive, are built
+# twice, from two checkouts in different folders, and must come out byte for byte the same
+# (docs/releasing.md, "Reproducible builds"). Weekly, and when asked for.
 name: Reproducible build
 
 on:
@@ -46,3 +46,49 @@ jobs:
             echo "$bin: $a $b"
             [ "$a" = "$b" ] || { echo "::error::$bin differs between the two builds"; exit 1; }
           done
+
+  # The browser build (#1525): built twice with the release's own script and tools, its archive
+  # (manifest.json inside) compared byte for byte.
+  web-twice:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: first
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: elsewhere/second
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+          targets: wasm32-unknown-unknown
+      # The same pinned tools as the release's web job (package.yml): move them together.
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: trunk@0.21.14,wasm-bindgen@0.2.129
+      - name: Install wasm-opt
+        run: |
+          url=https://github.com/WebAssembly/binaryen/releases/download/version_123/binaryen-version_123-x86_64-linux.tar.gz
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/binaryen.tar.gz" "$url"
+          echo "e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe  $RUNNER_TEMP/binaryen.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-version_123/bin" >>"$GITHUB_PATH"
+      - name: Fetch the crates
+        run: cd first && cargo fetch --locked
+      - name: Build twice
+        env:
+          TRUNK_OFFLINE: "true"
+        run: |
+          set -eu
+          for dir in first elsewhere/second; do
+            (cd "$dir" && bash packaging/web/package.sh)
+          done
+      - name: Compare
+        run: |
+          set -eu
+          a=$(sha256sum first/dist/release/mailcraft-web-*.tar.gz | cut -d' ' -f1)
+          b=$(sha256sum elsewhere/second/dist/release/mailcraft-web-*.tar.gz | cut -d' ' -f1)
+          echo "archive: $a $b"
+          [ "$a" = "$b" ] || { echo "::error::the browser build's archive differs between the two builds"; diff -r first/target/web-package elsewhere/second/target/web-package | head -20 || true; exit 1; }

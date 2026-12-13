@@ -12232,7 +12232,7 @@ msgid "New Mailbox"
 msgstr "新しいメールボックス"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "新しい会議"
@@ -22954,7 +22954,7 @@ msgid "This build doesn't check for new versions."
 msgstr "このビルドは新しいバージョンの確認を行いません。"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "この予定表は読み取り専用です。新しいアイテムは追加できません"

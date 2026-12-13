@@ -64,8 +64,9 @@ pub struct Origin {
     /// series has it (Unix seconds; for a whole day, midnight UTC of the day), whenever it
     /// happens now. It is what a `RECURRENCE-ID` names the occurrence by. Also, for an invitation
     /// to one occurrence and the copy answering it keeps here: the instant its `RECURRENCE-ID`
-    /// names, when that is in UTC or in a zone that says when it is; and the same for a changed
-    /// day as a calendar server has it (#209).
+    /// names, when that is in UTC or in a zone that says when it is (for a day of a whole-day
+    /// series, midnight UTC of the day); and the same for a changed day as a calendar server has
+    /// it (#209).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub original: Option<Timestamp>,
 }
@@ -1173,6 +1174,13 @@ pub fn opened_id(address: &str) -> String {
 /// could name a mailbox to a server ([`crate::mailbox_address`]). `None` for every other id.
 pub fn opened_address(id: &str) -> Option<String> {
     crate::mailbox_address(id.strip_prefix(OPENED_PREFIX)?)
+}
+
+/// Whether `id` is a web address, as a calendar server (#209) names its calendars and what is in them.
+/// No other server's id is one: what has such an id is never named to Microsoft, an Exchange server or
+/// a JMAP server, whatever else is known of it.
+pub fn at_address(id: &str) -> bool {
+    id.contains("://")
 }
 
 /// The id a Microsoft 365 group (a unified group) has in Microsoft Graph, when `id` is one: a GUID

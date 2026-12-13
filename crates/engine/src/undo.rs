@@ -925,10 +925,14 @@ fn dav_books_stay(out: &mut Mailbox, now: &Mailbox) {
     for account in &now.accounts {
         let Some(dav) = account.dav.as_ref() else { continue };
         let Ok(back) = out.account_mut(account.id) else { continue };
-        let Some(was) = back.dav.as_mut().filter(|was| !was.is_another_server(dav)) else { continue };
+        let Some(was) = back.dav.as_mut().filter(|was| !was.is_another_place(&back.email, dav, &account.email)) else { continue };
+        // (All of them, as their folders all stay. Of the calendars, those the server still has come
+        // first: what is here now fits, so one that is over the cap is one it no longer lists.)
+        let books: Vec<_> = dav.collections.iter().filter(|c| c.contacts).cloned().collect();
         was.collections.retain(|c| !c.contacts);
-        let room = DavServer::MAX_COLLECTIONS.saturating_sub(was.collections.len());
-        was.collections.extend(dav.collections.iter().filter(|c| c.contacts).take(room).cloned());
+        was.collections.sort_by_key(|c| !dav.collections.iter().any(|now| !now.contacts && now.href == c.href));
+        was.collections.truncate(DavServer::MAX_COLLECTIONS.saturating_sub(books.len()));
+        was.collections.extend(books);
     }
 }
 

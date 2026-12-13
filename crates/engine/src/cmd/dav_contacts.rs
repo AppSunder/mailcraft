@@ -238,10 +238,11 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
     // What gave no contact is here too, as far as fetching goes (and before the contact of an
     // earlier version, which it would otherwise be fetched again for at every read).
     for (href, r) in seen.iter().filter(|(_, r)| r.bare) {
-        if (!r.etag.is_empty() || recent(href))
-            && let Some(ask) = collections.iter_mut().find(|c| c.href == r.collection)
-            && ask.known.len() < MAX_KNOWN
-        {
+        let Some(ask) = collections.iter_mut().find(|c| c.href == r.collection) else { continue };
+        if r.etag.is_empty() && !recent(href) {
+            // (Read again, as a contact without a version is below.)
+            (ask.sync_token, ask.ctag) = (String::new(), String::new());
+        } else if ask.known.len() < MAX_KNOWN {
             ask.known.push(DavKnown { href: href.clone(), etag: r.etag.clone() });
         }
     }
@@ -577,9 +578,11 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
         let (Some((contact, remote)), Some(raw)) = (person_of(change), raw) else {
             // Nobody this can show: what is here of it stays, and it isn't read again until it
             // changes. (An ETag past the cap is none: read again after a day.) But for a contact
-            // that was deleted before this came in its place.
+            // that was deleted before this came in its place: one with no change of the owner's, which
+            // is settled with the card that is there when it goes.
             took.skipped += 1;
-            if went.contains(href) {
+            let waits = || s.mailbox.contact_changes.iter().any(|n| n.account == account && n.remote == href);
+            if went.contains(href) && !waits() {
                 download.gone.push(change.href.clone());
                 super::dav_contacts_up::keep_old(s, account, href);
             }

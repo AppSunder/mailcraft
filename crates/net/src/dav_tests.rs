@@ -567,6 +567,25 @@ fn what_a_later_page_names_again_after_its_deletion_is_read() {
     assert_eq!(said, [(true, true), (false, true)], "{work:?}");
 }
 
+/// Changed on one page and, by a later one, again the version that was here: the later one is read,
+/// or what was here would stay as the first page had it.
+#[test]
+fn what_a_later_page_names_as_it_was_before_is_read_again() {
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" if String::from_utf8_lossy(request.body()).contains(">t1<") => multistatus(&format!(
+            "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>t2</d:sync-token>",
+            member("/cal/work/0.ics", "&quot;2&quot;", None)
+        )),
+        "sync" => multistatus(&format!("{}<d:sync-token>t3</d:sync-token>", listing_of(1))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    let out = run(&from_token(&["0.ics"]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let work = &out.collections[0];
+    assert!(work.complete && work.sync_token == "t3", "{work:?}");
+    assert_eq!(work.changes.iter().filter(|c| c.href.ends_with("/0.ics")).count(), 2, "{work:?}");
+}
+
 /// What a later page fails with doesn't throw away the pages before it: the next run goes on from
 /// there, and lists the collection when the failure is the first thing it meets.
 #[test]

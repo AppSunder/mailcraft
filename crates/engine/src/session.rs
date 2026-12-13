@@ -5758,7 +5758,8 @@ fn wipes_history(id: &str) -> bool {
     matches!(id, "account.remove" | "account.removeSharedMailbox")
 }
 
-/// Whether an account was given a calendar or contacts server, another one, or none (#209). No
+/// Whether an account was given a calendar or contacts server, another one, another name to sign in
+/// to it under (its address is one, without a user name), or none (#209). No
 /// step is undone past that: its settings would come back without what was read from it, or go
 /// and leave that behind, and the next read would make it all a second time.
 fn dav_changed(before: &Mailbox, now: &Mailbox) -> bool {
@@ -5766,7 +5767,7 @@ fn dav_changed(before: &Mailbox, now: &Mailbox) -> bool {
         let Some(is) = now.account(was.id) else { return false };
         match (&was.dav, &is.dav) {
             (None, None) => false,
-            (Some(a), Some(b)) => a.is_another_server(b) || was.contacts_in_dav() != is.contacts_in_dav(),
+            (Some(a), Some(b)) => a.is_another_place(&was.email, b, &is.email) || was.contacts_in_dav() != is.contacts_in_dav(),
             _ => true,
         }
     })

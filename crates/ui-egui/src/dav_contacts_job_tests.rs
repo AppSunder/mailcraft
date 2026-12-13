@@ -178,7 +178,7 @@ fn a_password_typed_after_a_run_that_wanted_one_starts_a_read_at_once() {
         assert_eq!(jobs.lock().unwrap().iter().filter(|c| **c).count(), 1, "{problem:?}: its back-off holds");
         a.execute("account.davSet", json!({"id": id, "separatePassword": true})).unwrap();
         assert!(a.hold_dav_password(id, CONTACTS, "another"));
-        a.dav.contacts.afresh(id);
+        a.dav_contacts_afresh(id);
         for _ in 0..2 {
             turn(&mut a);
         }
@@ -186,17 +186,161 @@ fn a_password_typed_after_a_run_that_wanted_one_starts_a_read_at_once() {
     }
 }
 
-/// The calendars' server refusing its password holds up the contacts only where they are on it.
+/// A window whose calendars are on `calendars` and contacts on `contacts`, and a host whose answers
+/// to the calendars' jobs and the contacts' are these: the trouble, and the servers that refused.
+fn answering(calendars: &[&str], contacts: &[&str], answers: [(DavProblem, &[&str]); 2]) -> (MailApp, Id, Jobs) {
+    let (mut a, id, jobs) = app(CONTACTS, DavProblem::None);
+    let homes = |on: &[&str]| on.iter().map(|o| format!("{o}/ada/")).collect::<Vec<_>>();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": homes(calendars), "contactHomes": homes(contacts)})).unwrap();
+    let answers = answers.map(|(problem, refused)| (problem, refused.iter().map(|o| o.to_string()).collect::<Vec<_>>()));
+    let seen = jobs.clone();
+    a.services.dav = Some(Box::new(move |job: DavJob| {
+        let contacts = job.ask.contacts;
+        seen.lock().unwrap().push(contacts);
+        let (problem, refused) = answers[usize::from(contacts)].clone();
+        let (send, receive) = std::sync::mpsc::channel();
+        let gone = DavChange { href: format!("{}work/x", job.ask.homes[0]), gone: true, ..Default::default() };
+        let brought = DavRead { href: format!("{}work/", job.ask.homes[0]), state: DavReadState::Read, changes: vec![gone], ..Default::default() };
+        let download = DavDownload {
+            account: job.ask.account,
+            email: job.ask.email.clone(),
+            server: job.ask.server.clone(),
+            generation: job.ask.generation,
+            collections: if problem == DavProblem::Limits { vec![brought] } else { Vec::new() },
+            contacts,
+            problem,
+            refused,
+            ..Default::default()
+        };
+        send.send(DavDone { download }).unwrap();
+        receive
+    }));
+    (a, id, jobs)
+}
+
+/// A refused password holds up both where both would give it to the server that refused it, and
+/// only the one whose server it is where they merely share another.
 #[test]
-fn a_password_the_calendar_server_refused_leaves_another_contacts_server_alone() {
-    for (contacts, read) in [(CONTACTS, true), (CALENDARS, false)] {
-        let (mut a, id, jobs) = app(contacts, DavProblem::None);
-        a.dav.contacts.last = true;
-        let mark = a.dav.mark(&a.dav_identity(id), &a.dav_passwords_of(id));
-        a.dav.refused.insert(id, (mark, crate::now_ms()));
+fn a_refusal_holds_up_those_that_would_ask_that_server_again() {
+    let (fine, refused): (DavProblem, DavProblem) = (DavProblem::None, DavProblem::WrongPassword);
+    let both: &[&str] = &[CALENDARS, CONTACTS];
+    for (calendars, contacts, by_contacts, origin, other_goes_on) in [
+        (&[CALENDARS][..], both, true, CONTACTS, true),
+        (&[CALENDARS][..], both, true, CALENDARS, false),
+        (both, &[CONTACTS][..], false, CALENDARS, true),
+        (both, &[CONTACTS][..], false, CONTACTS, false),
+        (&[CALENDARS][..], &[CONTACTS][..], false, CALENDARS, true),
+        (&[CALENDARS][..], &[CALENDARS][..], false, CALENDARS, false),
+        // (A job that didn't say which refused: any they share may have.)
+        (&[CALENDARS][..], both, true, "", false),
+    ] {
+        let by = [origin];
+        let by: &[&str] = if origin.is_empty() { &[] } else { &by };
+        let answers = if by_contacts { [(fine, &[][..]), (refused, by)] } else { [(refused, by), (fine, &[][..])] };
+        let (mut a, _, jobs) = answering(calendars, contacts, answers);
+        // (The one that is refused has the first turn.)
+        a.dav.contacts = crate::dav_contacts_job::ContactsTurn::after(!by_contacts);
+        for _ in 0..4 {
+            turn(&mut a);
+        }
+        let jobs = jobs.lock().unwrap();
+        assert_eq!(jobs[0], by_contacts);
+        assert_eq!(jobs.iter().filter(|c| **c == by_contacts).count(), 1, "{calendars:?} {contacts:?} {origin}: sent once");
+        assert_eq!(jobs.contains(&!by_contacts), other_goes_on, "{calendars:?} {contacts:?} {origin}");
+    }
+}
+
+/// Calendars that have more to come go on soon, though a contacts server of its own can't be
+/// reached, or one that isn't theirs refuses the password.
+#[test]
+fn calendars_that_still_arrive_go_on_when_another_contacts_server_fails() {
+    let (down, refused) = (DavProblem::Unreachable, DavProblem::WrongPassword);
+    for (contacts, problem, by, goes_on) in [
+        (&[CONTACTS][..], down, &[][..], true),
+        (&[CALENDARS][..], down, &[][..], false),
+        (&[CALENDARS, CONTACTS][..], down, &[][..], false),
+        (&[CALENDARS, CONTACTS][..], refused, &[CONTACTS][..], true),
+        (&[CALENDARS, CONTACTS][..], refused, &[CALENDARS][..], false),
+    ] {
+        let (mut a, id, jobs) = answering(&[CALENDARS], contacts, [(DavProblem::Limits, &[]), (problem, by)]);
+        a.dav.contacts = crate::dav_contacts_job::ContactsTurn::after(true);
         turn(&mut a);
-        assert_eq!(jobs.lock().unwrap().contains(&true), read, "{contacts}");
-        assert!(!jobs.lock().unwrap().contains(&false));
+        turn(&mut a);
+        assert_eq!(*jobs.lock().unwrap(), [false, true], "{contacts:?} {problem:?} {by:?}");
+        assert_eq!(a.dav.arriving(id, false), goes_on, "{contacts:?} {problem:?} {by:?}");
+    }
+}
+
+/// An account whose contacts wait, and that has nothing still to come, is passed over once: the
+/// engine reads so many accounts to pass over, and the last would be asked after all.
+#[test]
+fn every_account_to_pass_over_fits_in_what_the_engine_is_told() {
+    let (mut a, id, _) = app(CONTACTS, DavProblem::None);
+    let one = a.session.mailbox.account(id).unwrap().clone();
+    let mut ids: Vec<Id> = a.session.mailbox.accounts.iter().map(|a| a.id).collect();
+    while ids.len() < 1_000 {
+        let id = a.session.mailbox.alloc_id();
+        a.session.mailbox.accounts.push(mailcraft_model::Account { id, ..one.clone() });
+        ids.push(id);
+    }
+    let now = crate::now_ms();
+    a.dav.contacts.trouble = ids.iter().take(2).map(|id| (*id, (1, now + 60_000.0))).collect();
+    assert!(a.next_dav_ask(&ids, now, true).is_none());
+}
+
+/// A window nobody touches is woken for the next read, and not for nothing.
+#[test]
+fn an_idle_window_is_woken_for_the_next_read() {
+    let (mut a, _, jobs) = app(CONTACTS, DavProblem::None);
+    turn(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1);
+    let left = a.dav_due_in().unwrap().as_secs();
+    assert!((50..=60).contains(&left), "{left}");
+    a.dav.next = 0.0;
+    assert_eq!(a.dav_due_in(), Some(std::time::Duration::from_secs(1)), "never at once, over and over");
+    a.services.dav = None;
+    assert_eq!(a.dav_due_in(), None);
+}
+
+/// The refused password typed and saved again doesn't take away what is said of it while it still
+/// holds the reads up; another one does.
+#[test]
+fn a_refusal_stays_said_while_the_same_password_is_given_again() {
+    for calendars in [false, true] {
+        let mut answers: [(DavProblem, &[&str]); 2] = [(DavProblem::None, &[]); 2];
+        answers[usize::from(!calendars)] = (DavProblem::WrongPassword, &[CONTACTS]);
+        let homes: [&[&str]; 2] = if calendars { [&[CONTACTS], &[]] } else { [&[], &[CONTACTS]] };
+        let (mut a, id, jobs) = answering(homes[0], homes[1], answers);
+        a.execute("account.davSet", json!({"id": id, "separatePassword": true})).unwrap();
+        a.note_dav_own_password(id);
+        assert!(a.hold_dav_password(id, CONTACTS, "theirs"));
+        turn(&mut a);
+        assert_eq!(jobs.lock().unwrap().len(), 1);
+        for (password, said) in [("theirs", true), ("another", false)] {
+            let mut d = crate::dav_settings::DavSettings::open(&a, id).unwrap();
+            d.password = password.into();
+            assert!(d.save(&mut a), "{}", d.error);
+            let account = a.session.mailbox.account(id).unwrap().clone();
+            let status = crate::dav_settings::status(&a, &account);
+            assert_eq!(status.as_deref() == Some("The server wouldn't sign in."), said, "{calendars} {password}: {status:?}");
+        }
+    }
+}
+
+/// A password that is refused is what the owner can do something about: it is said before the other
+/// kind's errors, for as long as it holds the reads up.
+#[test]
+fn a_refused_password_is_said_before_the_others_errors() {
+    for other in [DavProblem::ServerErrors, DavProblem::Full] {
+        let (mut a, id, jobs) = answering(&[CALENDARS], &[CONTACTS], [(other, &[]), (DavProblem::WrongPassword, &[CONTACTS])]);
+        turn(&mut a);
+        turn(&mut a);
+        assert_eq!(jobs.lock().unwrap().len(), 2);
+        let account = a.session.mailbox.account(id).unwrap().clone();
+        let said = |a: &MailApp| crate::dav_settings::status(a, &account).unwrap();
+        assert_eq!(said(&a), "The server wouldn't sign in.", "{other:?}");
+        (a.dav.contacts.refused, a.dav.contacts.trouble) = Default::default();
+        assert_ne!(said(&a), "The server wouldn't sign in.", "{other:?}: it holds nothing up any more");
     }
 }
 

@@ -12259,7 +12259,7 @@ msgid "New Mailbox"
 msgstr "Yeni Posta Kutusu"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "Yeni Toplantı"
@@ -22999,7 +22999,7 @@ msgid "This build doesn't check for new versions."
 msgstr "Bu derleme yeni sürümleri denetlemez."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "Bu takvim yalnızca okunabilir: içine yeni öğe eklenemez"

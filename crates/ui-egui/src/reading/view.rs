@@ -729,7 +729,9 @@ pub fn paint(
     let mut picture_hit = None;
     let marks = selected.map(|_| select::Marks::new(ui, t));
     let painter = ui.painter().clone();
-    let pointer = response.hover_pos();
+    // Where a click on the body was, if one ended in this frame (a slow one is a drag to egui).
+    let click = crate::clicks::came_up(&ctx).filter(|_| response.clicked() || response.drag_stopped_by(egui::PointerButton::Primary));
+    let pointer = click.or(response.hover_pos());
     let mut hover = None;
     let mut on_picture = false;
     let mut pictures = None;
@@ -853,9 +855,15 @@ pub fn paint(
             ctx.set_cursor_icon(egui::CursorIcon::Text);
         }
     }
+    // One click follows a link. A drag that began on it selected instead; so do the second and
+    // third click of a row, and a click with Shift moves the end of what is selected.
+    let followed = link.clone().filter(|_| click.is_some() && !ui.input(|i| i.modifiers.shift));
     // The menu: Copy and Select All, and for the link it was asked for on, its address.
     let mut asked = None;
     if let Some(state) = state {
+        if followed.is_some() {
+            state.unselect(ui.input(|i| i.pointer.primary_down()));
+        }
         if response.secondary_clicked() {
             state.set_menu_link(link.clone());
             state.set_menu_picture(picture_hit);
@@ -889,12 +897,7 @@ pub fn paint(
             }
         });
     }
-    // One click follows a link. A drag that began on it selected instead; so do the second and
-    // third click of a row, and a click with Shift moves the end of what is selected.
-    let followed = response.clicked() && !response.double_clicked() && !response.triple_clicked() && !ui.input(|i| i.modifiers.shift);
-    if let Some(url) = link
-        && followed
-    {
+    if let Some(url) = followed {
         ctx.open_url(egui::OpenUrl::new_tab(url.to_string()));
     }
     (area.min, asked)

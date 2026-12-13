@@ -260,7 +260,7 @@ impl MailApp {
             let own = self.session.mailbox.account(id).is_some_and(|a| a.dav_own_password());
             if self.dav.settings.insert(id, (generation, own)).is_some_and(|was| was != (generation, own)) {
                 self.dav.trouble.remove(&id);
-                self.dav.contacts.afresh(id);
+                self.dav_contacts_afresh(id);
                 if self.dav.shown.get(&id) != Some(&DavProblem::WrongPassword) {
                     self.dav.shown.remove(&id);
                 }
@@ -311,20 +311,17 @@ impl MailApp {
         // one in its back-off, or whose server refused what it would be
         // given now (left alone for hours, and until it has other passwords).
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
-        let (mut skip, mut refused): (Vec<Id>, Vec<Id>) = (Vec::new(), Vec::new());
+        let mut skip: Vec<Id> = Vec::new();
         for id in ids {
-            if self.dav.refused.contains_key(&id) {
-                if self.dav_still_refused(id, self.dav.refused.get(&id).copied(), now) {
-                    refused.push(id);
-                } else {
-                    self.dav.refused.remove(&id);
-                }
+            let refused = self.dav_still_refused(id, self.dav.refused.get(&id).copied(), now);
+            if !refused {
+                self.dav.refused.remove(&id);
             }
-            if refused.contains(&id) || self.dav_waits(id, false, now) || (between && !self.dav.arriving(id, false)) {
+            if refused || self.dav_waits(id, false, now) || (between && !self.dav.arriving(id, false)) {
                 skip.push(id);
             }
         }
-        let Some(ask) = self.next_dav_ask(&skip, &refused, now, between) else { return };
+        let Some(ask) = self.next_dav_ask(&skip, now, between) else { return };
         let account = ask.account;
         let sent = self.dav_passwords_of(account);
         let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
@@ -335,6 +332,21 @@ impl MailApp {
         self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let receive = start(DavJob { ask, passwords });
         self.dav.job = Some((account, receive));
+    }
+
+    /// How long until [`dav_tick`](Self::dav_tick) has something to start: an idle window is to be
+    /// woken then. `None` when it has nothing to do.
+    pub(crate) fn dav_due_in(&self) -> Option<std::time::Duration> {
+        let any = self.session.mailbox.accounts.iter().any(|a| a.dav.is_some());
+        // (An answer wakes it; a job whose thread died doesn't, and is looked after then.)
+        if self.session.dav_enabled && self.dav.job.is_some() {
+            return Some(std::time::Duration::from_secs(60));
+        }
+        if !self.session.dav_enabled || !any || self.services.dav.is_none() || self.offline() {
+            return None;
+        }
+        // (At least a second: what it waits for may be something else than the clock.)
+        Some(std::time::Duration::from_secs_f64(((self.dav.next - now_ms()) / 1000.0).clamp(1.0, 60.0)))
     }
 
     /// Whether the account's calendars (or its `contacts`) wait out a back-off, and no password has
@@ -415,8 +427,10 @@ impl MailApp {
         // A password the server took is held for the session (the one that was sent, not what
         // would be found now), and remembered when the owner lets it be, unless it is the mail
         // password: that one is looked up at every job, by the rule as it stands.
-        for origin in &signed_in {
+        // (Not one a later request was refused with, nor one the owner has replaced since.)
+        for origin in signed_in.iter().filter(|origin| !refusing.contains(origin)) {
             if let Some((password, false)) = sent.get(origin)
+                && self.dav_own_password_at_hand(account, origin).is_none_or(|now| now == *password)
                 && self.hold_dav_password(account, origin, password)
             {
                 self.remember_dav_password(account, origin, password);
@@ -431,13 +445,14 @@ impl MailApp {
         if problem == DavProblem::WrongPassword {
             // Not held, not sent again (at every back-off: a lockout) until the owner gives
             // another, or for hours (a password changed on the server, a mistaken refusal). Only
-            // what a server was sent and refused: one that took its password, or that the job never
-            // came to, keeps it, and one the owner gave while the job was out hasn't been tried yet.
-            let refused = |origin: &str, password: &str| {
-                refusing.iter().any(|o| o == origin)
-                    && !signed_in.iter().any(|taken| taken == origin)
-                    && sent.get(origin).is_some_and(|(sent, _)| sent == password)
-            };
+            // what a server was sent and refused: one that took its password and never refused it, or
+            // that the job never came to, keeps it, and one the owner gave while the job was out hasn't been tried yet.
+            // (What each would be given now, before what was refused goes.)
+            let now_given = self.dav_passwords_of(account);
+            let newer = |origin: &String| now_given.get(origin).is_some_and(|(now, _)| sent.get(origin).is_some_and(|(sent, _)| sent != now));
+            let replaced = !refusing.is_empty() && refusing.iter().all(newer);
+            let refused =
+                |origin: &str, password: &str| refusing.iter().any(|o| o == origin) && sent.get(origin).is_some_and(|(sent, _)| sent == password);
             self.dav_passwords.retain(|(held, origin), password| *held != account || !refused(origin, password));
             // A remembered one that was refused isn't offered again, this session or the next: it
             // goes from the store too, so a server that counts failed sign-ins isn't tried with it
@@ -460,22 +475,35 @@ impl MailApp {
             }
             self.forget_refused_dav_entries(refused_kept);
             let mark = self.dav.mark(&sent_under, &sent);
-            if contacts && self.dav_contacts_apart(account) {
+            // (The other of the two is held up as well where it would give its password to the same server.)
+            if contacts || self.dav_shares_refusal(account, &refusing) {
                 self.dav.contacts.refused.insert(account, (mark, now));
-            } else {
+            }
+            if !contacts || self.dav_shares_refusal(account, &refusing) {
                 self.dav.refused.insert(account, (mark, now));
+            }
+            // The owner has given others since for all that were refused: those are tried at the next
+            // turn, with no back-off, and nothing is said of them.
+            if replaced {
+                problem = DavProblem::None;
+                if contacts {
+                    self.session.dav_contacts.ask_again(account);
+                }
             }
         }
         let wait = applied.get("wait").and_then(Value::as_f64).unwrap_or(0.0) * 1000.0;
         self.say_dav_messages(&applied);
-        // What is left comes soon (but for trouble, which holds the account up).
+        // What is left comes soon (but for trouble, which holds up the other of the two as well
+        // where they share a server).
         // A job that sent changes read nothing: what was to come still is.
         let was = self.dav.more.remove(&(account, contacts));
         if problem == DavProblem::Limits && brought {
             self.dav.more.insert((account, contacts), was.unwrap_or(0).saturating_add(1));
         } else if let Some(runs) = was.filter(|_| wrote && matches!(problem, DavProblem::None | DavProblem::Limits)) {
             self.dav.more.insert((account, contacts), runs);
-        } else if !matches!(problem, DavProblem::None | DavProblem::Limits | DavProblem::Full | DavProblem::ServerErrors) {
+        } else if !matches!(problem, DavProblem::None | DavProblem::Limits | DavProblem::Full | DavProblem::ServerErrors)
+            && if problem == DavProblem::WrongPassword { self.dav_shares_refusal(account, &refusing) } else { !self.dav_contacts_apart(account) }
+        {
             self.dav.more.remove(&(account, !contacts));
         }
         let mailbox = &self.session.mailbox;

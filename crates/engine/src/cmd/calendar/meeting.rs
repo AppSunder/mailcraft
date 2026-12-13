@@ -43,7 +43,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             .params(r#"{"start": "YYYY-MM-DDTHH:MM", "end": same, "response"?: "tentative" (default) | "decline", "send": true (required: this writes to the meeting's organizer, and does nothing else that an answer doesn't), "comment"?: string, "id"?: number | "message"?: number (the invitation in the mail), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — answers somebody else's meeting and proposes another time to its organizer, when the organizer takes proposals; the answer says {"id", "response", "sent": true, "proposed": {"start", "end"}}"#)
             .selection(super::needs_event),
         CommandSpec::new("calendar.forward", "Forward", "Appointment › Actions", forward)
-            .params(r#"{"to": "a@x; b@y" | ["a@x", …] (100 at most), "send": true (required: this writes to those people), "comment"?: string, "id"?: number, "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — sends a meeting or an appointment on to more people: one that an account's server keeps is forwarded by that server; one kept on this computer, or on a calendar server, goes as mail from the Outbox, with the item as an iCalendar file. The answer says {"id", "to": number, "onServer": bool}"#)
+            .params(r#"{"to": "a@x; b@y" | ["a@x", …] (100 at most), "send": true (required: this writes to those people), "comment"?: string, "id"?: number, "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — sends a meeting or an appointment on to more people: one that a Microsoft 365 or Exchange server keeps is forwarded by that server; one kept on this computer, on a JMAP account's server or on a calendar server, goes as mail from the Outbox, with the item as an iCalendar file. The answer says {"id", "to": number, "onServer": bool}"#)
             .selection(super::needs_event),
         CommandSpec::new("calendar.proposals", "View All Proposals", "Meeting › Respond", proposals)
             .pure()
@@ -321,8 +321,9 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
     {
         return Err(failed!("the series doesn't happen on {date}", date = day.iso()));
     }
-    // (A calendar server, #209, forwards nothing itself: a meeting it has goes as mail too.)
-    if let Some(who) = kept_by(s, &event).filter(|_| !super::invitation::of_dav(s, &event)) {
+    // (A JMAP account's server, #1072, and a calendar server, #209, forward nothing themselves: a
+    // meeting they have goes as mail too.)
+    if let Some(who) = kept_by(s, &event).filter(|_| remote::acts_itself(&s.mailbox, &event)) {
         if event.origin.id.is_empty() {
             return Err(failed!("This item hasn't reached the server of {who} yet. Forward it once it is there (in a moment).", who));
         }

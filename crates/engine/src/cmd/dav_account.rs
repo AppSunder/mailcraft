@@ -107,6 +107,8 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(was) = &before {
         let books = super::dav_contacts::books_here(&s.mailbox, id);
         old_collections.extend(books.into_iter().filter(|href| was.leaves(&server, href, true)));
+        let calendars = super::dav_sync::calendars_here(&s.mailbox, id);
+        old_collections.extend(calendars.into_iter().filter(|href| was.leaves(&server, href, false)));
     }
     server.collections.retain(|c| !old_collections.contains(&c.href));
     let origins = server.origins().len();
@@ -123,12 +125,13 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
 fn off(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
     let books = super::dav_contacts::books_here(&s.mailbox, id);
+    let calendars = super::dav_sync::calendars_here(&s.mailbox, id);
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
     let old = account.dav.take();
     let had = old.is_some();
     let mut messages = Vec::new();
     if let Some(old) = old {
-        let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).chain(books).collect();
+        let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).chain(books).chain(calendars).collect();
         let unsent = super::dav_contacts::unsent(&s.mailbox, id, &collections);
         super::dav_sync::forget_account(s, id, &collections);
         messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);

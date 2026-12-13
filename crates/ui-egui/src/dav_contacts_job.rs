@@ -5,15 +5,15 @@
 //! its calendars': they may be two servers, and one that fails holds only its own reads up.
 //!
 //! Passwords, what is held of them and what a refusal does are the job's, the same for both. A
-//! refused password holds both up when the contacts are on a server of the calendars' too, so
+//! refused password holds both up when the server that refused it is one of both, so
 //! that it is never sent there again by the other one's turn.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::{DavAsk, DavProblem, Id, origin_of};
 use serde_json::{Value, json};
 
-use crate::MailApp;
+use crate::{MailApp, now_ms};
 
 /// What the window remembers of the contacts' jobs; as the same names in
 /// [`crate::dav_job::DavSync`] for the calendars'.
@@ -29,26 +29,33 @@ pub(crate) struct ContactsTurn {
     pub(crate) shown: HashMap<Id, DavProblem>,
 }
 
+#[cfg(test)]
 impl ContactsTurn {
-    /// The account's settings or password are new: what its old ones came to is not theirs.
-    pub(crate) fn afresh(&mut self, account: Id) {
-        self.trouble.remove(&account);
-        self.shown.remove(&account);
+    /// As after a turn that was the contacts' (or the calendars'): the other's is next.
+    pub(crate) fn after(contacts: bool) -> ContactsTurn {
+        ContactsTurn { last: contacts, last_turn: contacts, ..Default::default() }
     }
 }
 
 impl MailApp {
+    /// The account's settings or password are new: what its old ones came to is not theirs. But a
+    /// refusal that still holds its contacts up (the same ones again) stays said.
+    pub(crate) fn dav_contacts_afresh(&mut self, account: Id) {
+        self.dav.contacts.trouble.remove(&account);
+        if !self.dav_still_refused(account, self.dav.contacts.refused.get(&account).copied(), now_ms()) {
+            self.dav.contacts.shown.remove(&account);
+        }
+    }
+
     /// What the next job asks: the calendars and the contacts by turns, each while something of
-    /// its is due. `skip` are the accounts whose calendars are passed over for now, `refused`
-    /// those that refused what both would be given; `between` the turns, only what has more to come
-    /// is asked, and what was changed here is sent.
-    pub(crate) fn next_dav_ask(&mut self, skip: &[Id], refused: &[Id], now: f64, between: bool) -> Option<DavAsk> {
-        // (What the calendars' server refused says nothing of another one for the contacts.)
-        let mut held: Vec<Id> = refused.iter().copied().filter(|id| !self.dav_contacts_apart(*id)).collect();
-        held.extend(self.dav.contacts.trouble.keys().copied().filter(|id| self.dav_waits(*id, true, now)));
+    /// its is due. `skip` are the accounts whose calendars are passed over for now; `between` the
+    /// turns, only what has more to come is asked, and what was changed here is sent.
+    pub(crate) fn next_dav_ask(&mut self, skip: &[Id], now: f64, between: bool) -> Option<DavAsk> {
+        // (Each once: the engine takes so many at most.)
+        let mut held: HashSet<Id> = self.dav.contacts.trouble.keys().copied().filter(|id| self.dav_waits(*id, true, now)).collect();
         for id in self.dav.contacts.refused.keys().copied().collect::<Vec<Id>>() {
             if self.dav_still_refused(id, self.dav.contacts.refused.get(&id).copied(), now) {
-                held.push(id);
+                held.insert(id);
             } else {
                 self.dav.contacts.refused.remove(&id);
             }
@@ -59,6 +66,7 @@ impl MailApp {
             let accounts = self.session.mailbox.accounts.iter().map(|a| a.id);
             held.extend(accounts.filter(|id| !self.dav.arriving(*id, true) && !changed.contains(id)));
         }
+        let held: Vec<Id> = held.into_iter().collect();
         let last = if between { self.dav.contacts.last } else { self.dav.contacts.last_turn };
         // (Nor for the calendars.)
         let first = !last || self.dav_contacts_due(&held);
@@ -99,11 +107,24 @@ impl MailApp {
         })
     }
 
+    /// Whether both the account's calendars and its contacts would give their password to a server
+    /// of `refusing` (any of them, when the job didn't say which refused).
+    pub(crate) fn dav_shares_refusal(&self, account: Id, refusing: &[String]) -> bool {
+        if refusing.is_empty() {
+            return !self.dav_contacts_apart(account);
+        }
+        self.session.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| {
+            let on = |homes: &[String], origin: &String| homes.iter().any(|h| origin_of(h).as_ref() == Some(origin));
+            refusing.iter().any(|origin| on(&d.calendar_homes, origin) && on(&d.contact_homes, origin))
+        })
+    }
+
     /// What a contacts job came to: its account's next turn, and what the owner is told (once for
     /// each kind of trouble, naming the account and nothing of the server).
     pub(crate) fn note_dav_contacts(&mut self, account: Id, problem: DavProblem, wait: f64, now: f64) {
         if matches!(problem, DavProblem::None | DavProblem::Limits) {
-            self.dav.contacts.afresh(account);
+            self.dav.contacts.trouble.remove(&account);
+            self.dav.contacts.shown.remove(&account);
             return;
         }
         if matches!(problem, DavProblem::Full | DavProblem::ServerErrors) {
