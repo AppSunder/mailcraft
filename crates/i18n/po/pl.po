@@ -3267,6 +3267,18 @@ msgid "Calendars and contacts: {server}"
 msgstr "Kalendarze i kontakty: {server}"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+msgstr "Kalendarzy Google nie można odczytać w ten sposób. Wpisz adres innego serwera, na którym masz kalendarze."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from another server: not set up"
+msgstr "Kalendarze z innego serwera: nieskonfigurowane"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Calendars on the web (an .ics address) kept up to date here, read-only. Calendar › Open Calendar › From Internet… subscribes to one."
@@ -7020,8 +7032,8 @@ msgstr "Znajdź następny błąd pisowni"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "Znajdź loguje się naraz tylko do jednego serwera: zostaw jeden z dwóch adresów pusty albo zapisz i podaj hasło każdego serwera w Plik › Informacje."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+msgstr "Znajdź loguje się naraz tylko do jednego serwera: zostaw jeden z dwóch adresów pusty."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -15131,6 +15143,12 @@ msgstr "Wyświetlaj podgląd plików tylko wtedy, gdy ufasz nadawcy."
 msgid "Preview lines in the message list"
 msgstr "Wiersze podglądu na liście wiadomości"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr "Wersja zapoznawcza: kalendarze są na razie tylko do odczytu, a kontakty nie są jeszcze odczytywane."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -17015,8 +17033,14 @@ msgstr "Zapisywanie kopii skrzynki pocztowej przed przełączeniem…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "Zapisanie samo niczego nie wysyła. MailCraft odczytuje potem serwery sam."
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr "Zapisanie samo niczego nie wysyła. MailCraft odczytuje potem kalendarze sam."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+msgstr "Zapisanie niczego nie wysyła. Kontakty nie są jeszcze odczytywane: adres jest przechowywany do czasu, gdy będą."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20733,8 +20757,8 @@ msgstr "Formularz kontaktu został zamknięty: otwórz go ponownie, aby dodać k
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "Kontakty są na innym serwerze: Plik › Informacje poprosi o jego hasło."
+msgid "The contacts are on another server. Its password isn't needed yet."
+msgstr "Kontakty są na innym serwerze. Jego hasło nie jest jeszcze potrzebne."
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -23207,6 +23231,12 @@ msgstr "To nie jest cudze spotkanie: wiadomość nie może go odwołać."
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "To nie jest spotkanie online."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
+msgstr "To nie służy do własnych kalendarzy konta. Wpisz adres innego serwera, na którym masz kalendarze."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26923,6 +26953,12 @@ msgstr "godz."
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud wymaga hasła do aplikacji, a nie hasła do konta Apple."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -30144,7 +30180,7 @@ msgid "this series has too many cancelled days"
 msgstr "ta seria ma zbyt wiele odwołanych dni"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "ta seria ma zbyt wiele zmienionych dni"
@@ -31371,11 +31407,11 @@ msgstr[2] "Zaznaczono {n} elementów kalendarza"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
-msgstr[0] "{n} kalendarz lub książka adresowa odczytana"
-msgstr[1] "{n} kalendarze i książki adresowe odczytane"
-msgstr[2] "{n} kalendarzy i książek adresowych odczytanych"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
+msgstr[0] "{n} kalendarz odczytany"
+msgstr[1] "{n} kalendarze odczytane"
+msgstr[2] "{n} kalendarzy odczytanych"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32894,6 +32930,25 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "Znajdź loguje się naraz tylko do jednego serwera: zostaw jeden z dwóch adresów pusty albo zapisz i podaj hasło każdego serwera w Plik › Informacje."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "Zapisanie samo niczego nie wysyła. MailCraft odczytuje potem serwery sam."
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "Kontakty są na innym serwerze: Plik › Informacje poprosi o jego hasło."
+
+#, fuzzy
+#~ msgid "{n} calendar or address book read"
+#~ msgid_plural "{n} calendars and address books read"
+#~ msgstr[0] "{n} kalendarz lub książka adresowa odczytana"
+#~ msgstr[1] "{n} kalendarze i książki adresowe odczytane"
+#~ msgstr[2] "{n} kalendarzy i książek adresowych odczytanych"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

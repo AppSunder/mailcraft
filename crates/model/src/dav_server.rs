@@ -218,6 +218,13 @@ impl DavServer {
         origins
     }
 
+    /// The origins of the calendar homes alone, each once: the only ones signed in to, as contacts
+    /// aren't read yet. A contacts server's own password is neither asked for nor looked up.
+    pub fn calendar_origins(&self) -> Vec<String> {
+        let calendars: Vec<String> = self.calendar_homes.iter().filter_map(|home| origin_of(home)).collect();
+        self.home_origins().into_iter().filter(|origin| calendars.contains(origin)).collect()
+    }
+
     /// Whether the account's own (mail) password may be sent to `origin` ([`origin_of`] form), as
     /// far as the settings say: the owner didn't give these servers a password of their own, and
     /// `origin` is one a home of the settings is on. (Settings that came in a file were put right

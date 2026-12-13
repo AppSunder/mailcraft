@@ -37,7 +37,7 @@ impl MailApp {
     /// The origins of the account's calendar servers that want a password of their own the owner
     /// hasn't given in this session, nor the store. Empty while the feature is off, or when they
     /// take the mail password, or the account may have no calendar servers (its settings are
-    /// never used, #2419).
+    /// never used, #2419). Not a contacts server's of its own: contacts aren't read yet.
     pub(crate) fn dav_origins_wanting_password(&self, account: Id) -> Vec<String> {
         if !self.session.dav_enabled {
             return Vec::new();
@@ -46,7 +46,7 @@ impl MailApp {
         else {
             return Vec::new();
         };
-        server.home_origins().into_iter().filter(|origin| self.dav_password(account, origin).is_none()).collect()
+        server.calendar_origins().into_iter().filter(|origin| self.dav_password(account, origin).is_none()).collect()
     }
 }
 
@@ -102,6 +102,9 @@ pub fn show(ctx: &egui::Context, d: &mut DavPasswordAsk, app: &mut MailApp, t: &
             ui.label(crate::i18n::fmt(tl!("Password for {server}"), &[("server", &crate::dav_settings::host_shown(origin))]));
             let resp = crate::secret_field::field(ui, password, shown, watch, room, |edit| edit);
             crate::text_menu::hold(&resp);
+            if let Some(line) = app.session.mailbox.account(d.account).and_then(|a| crate::dav_settings::icloud_password(a, Some(origin))) {
+                ui.label(egui::RichText::new(line).color(t.text_dim).size(11.0));
+            }
         }
         let said = if remember {
             tl!("Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it.")

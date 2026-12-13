@@ -591,6 +591,37 @@ fn asking_the_calendar_about_a_meeting_sends_nothing_and_waits_its_turn() {
     assert!(app.session.driver.calendar.book.checked(account).is_none());
 }
 
+/// A meeting called off that only a calendar server's calendar shows (#209) is on the calendar, and
+/// can't be taken out from here: that is what is said.
+#[test]
+fn a_cancelled_meeting_a_calendar_server_shows_is_not_said_to_be_off_the_calendar() {
+    let cancel = Meeting { method: "CANCEL", ..Default::default() };
+    let (mut app, account, ids) = mail_app(vec![cancel.mail()]);
+    let href = "https://dav.example.org/cal/avery/".to_string();
+    let origin = |id: &str| mailcraft_model::Origin { account, id: id.into(), ..Default::default() };
+    let collections = vec![mailcraft_model::DavCollectionState { href: href.clone(), ..Default::default() }];
+    let mb = &mut app.session.mailbox;
+    mb.account_mut(account).unwrap().dav = Some(mailcraft_model::DavServer { collections, ..Default::default() });
+    mb.calendars.push(mailcraft_model::Calendar { id: 9_000, origin: origin(&href), visible: true, ..Default::default() });
+    let at = |hour| mailcraft_time::DateTime::new(mailcraft_time::Date::new(2026, 10, 15).unwrap(), hour, 0, 0).unwrap();
+    let event = mailcraft_model::Event {
+        calendar: 9_000,
+        uid: cancel.uid.clone(),
+        title: "Design review".into(),
+        start: at(14),
+        end: at(15),
+        origin: origin(&format!("{href}a.ics")),
+        ..Default::default()
+    };
+    mb.add_event(event).unwrap();
+    let mut harness = window(app, (1280.0, 900.0));
+    select(&mut harness, ids[0]);
+    assert!(says(&harness, "This meeting was called off by its organizer."));
+    assert!(!says(&harness, "It is not on your calendar."));
+    assert!(says(&harness, "This meeting is in a calendar that can't be changed from here."));
+    assert!(hit(&harness, "invitationRemove", ids[0]).is_none());
+}
+
 #[test]
 fn an_update_a_cancellation_and_an_answer_each_say_what_they_are() {
     let update = Meeting { more: "SEQUENCE:2".into(), ..Default::default() };

@@ -1695,16 +1695,21 @@ pub struct Session {
     /// is disabled, the window offers nothing, and no move is put in a request for Gmail's API.
     /// Never saved.
     pub gmail_category_moves: bool,
-    /// Whether calendar and contacts servers (CalDAV and CardDAV, #209) are switched on: the host
-    /// reads `MAILCRAFT_DAV=1` and sets it; off, their commands are disabled and the window offers
-    /// nothing. Ships off until the feature is ready. Never saved.
+    /// Whether calendar servers (CalDAV, #209) are read: a preview, on in the desktop app
+    /// ([`Session::switch_dav`]) and off everywhere else. Off, their commands are disabled and the
+    /// window offers nothing. On, nothing is sent until the owner gives an account a server.
+    /// Never saved.
     pub dav_enabled: bool,
+    /// Whether changes may go up to calendar servers (#209 D6): off unless the desktop app is
+    /// started with `MAILCRAFT_DAV=1`. Ask [`Session::dav_writes_on`], not this. Never saved.
+    pub dav_writes: bool,
     /// When each account's calendar server was last asked which calendars it has (Unix seconds):
     /// the homes are listed again after an hour ([`crate::cmd::dav_sync`]). Never saved.
     pub dav_listed: std::collections::HashMap<Id, i64>,
     /// When each account's calendar server was last asked for anything (a Unix time that goes up
-    /// by at least one at each ask): the one asked longest ago is next, so that every account has its turn. Never saved.
-    pub dav_asked: std::collections::HashMap<Id, i64>,
+    /// by at least one at each ask): the one asked longest ago is next, so that every account has its turn.
+    /// And how many times, so that each of its calendars has its turn at being read first. Never saved.
+    pub dav_asked: std::collections::HashMap<Id, (i64, usize)>,
     /// Resources of a calendar server read in that no event here names, by account and address:
     /// one without an ETag (read again after a day, since nothing else shows that it changed) or
     /// one that gave no event (a to-do, a document that isn't a calendar), so that it is not
@@ -1961,6 +1966,7 @@ impl Session {
             date_region: None,
             gmail_category_moves: crate::gmail::GMAIL_CATEGORY_MOVES,
             dav_enabled: false,
+            dav_writes: false,
             dav_listed: Default::default(),
             dav_asked: Default::default(),
             dav_seen: Default::default(),
@@ -1975,6 +1981,22 @@ impl Session {
         s.normalize();
         s.find_opaque_to_read_again();
         s
+    }
+
+    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: read
+    /// unless it is `0`, and written to only when it is `1`.
+    pub fn switch_dav(&mut self, said: Option<&str>) {
+        let said = said.map(str::trim);
+        self.dav_enabled = said != Some("0");
+        self.dav_writes = said == Some("1");
+    }
+
+    /// Whether a change made here may be sent to a calendar server (#209 D6). The one place this
+    /// is decided: whatever lets a server's calendar be changed, or puts a change in a request,
+    /// asks here and never `dav_enabled`, which only says that calendars are read. Nothing asks
+    /// yet: in this version every change to a server's calendar is refused.
+    pub fn dav_writes_on(&self) -> bool {
+        self.dav_enabled && self.dav_writes
     }
 
     /// A session on an empty mailbox with one local account.
@@ -4766,6 +4788,25 @@ impl Session {
         let now = std::mem::take(&mut self.mailbox);
         let (back, said) = crate::undo::keep_in_step(u.mailbox, &u.touched, &now, self.interface_language);
         self.mailbox = back;
+        // (A calendar server's read under way says only what is new since events that a calendar
+        // put back hasn't, or that went with a change of zone: it isn't taken in, #209.)
+        let mut behind: std::collections::BTreeSet<Id> = crate::undo::dav_back(&self.mailbox, &now).map(|(account, _)| account).collect();
+        // (What went may be gone from the server: whether it is there is asked at the next read.)
+        self.dav_listed.retain(|account, _| !behind.contains(account));
+        if self.mailbox.zone != now.zone {
+            behind.extend(self.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id));
+        }
+        for account in behind {
+            let generation = self.dav_generation.entry(account).or_default();
+            *generation = generation.wrapping_add(1);
+        }
+        // (A calendar of its server's that this mailbox lacks is asked for at once, not at the
+        // next listing in its turn.)
+        for c in now.calendars.iter().filter(|c| crate::cmd::remote::from_dav(&now, c)) {
+            if !self.mailbox.calendars.iter().any(|have| (have.origin.account, &have.origin.id) == (c.origin.account, &c.origin.id)) {
+                self.dav_listed.remove(&c.origin.account);
+            }
+        }
         self.recount(&now);
         // The counts of the mailbox as it was, brought in step with what this puts back, under
         // the revision after (rather than counted again over every message).

@@ -26,6 +26,12 @@ pub const MAX_READ: usize = 2 * MAX_RAW;
 pub const MAX_ACCOUNT_RAW: u64 = 64 * 1024 * 1024;
 /// Most changes one collection's answer carries.
 pub const MAX_CHANGES: usize = 5_000;
+/// What one run brings at most, of all the account's calendars together: events changed or gone,
+/// and bytes of them. The window takes a run in by itself, and holds still while it does: these
+/// keep that under about half a second. The rest comes in the runs that follow.
+pub const MAX_RUN_CHANGES: usize = 2_000;
+pub const MAX_RUN_RAW: usize = 8 * 1024 * 1024;
+const _: () = assert!(MAX_RUN_CHANGES <= MAX_CHANGES);
 /// Longest address kept: what an item's `Origin::id` can hold.
 pub const MAX_HREF: usize = crate::remote::MAX_KEY;
 /// Most known resources a request names (a collection read without a token).
@@ -236,6 +242,9 @@ pub struct DavDownload {
     pub wait: u64,
     /// The origins that took the credential: it is known good there, for this session.
     pub signed_in: Vec<String>,
+    /// The origins that were sent the credential and refused it. One that wasn't reached, or that
+    /// the job never came to, is in neither list: nothing is known of its password.
+    pub refused: Vec<String>,
     /// Addresses of the server's that were left unread: off its origin, or not inside the
     /// collection they were named under.
     pub skipped: u32,

@@ -38,6 +38,11 @@ use crate::{MailApp, now_ms};
 /// How long between two jobs when all is well, and the longest wait after trouble (milliseconds).
 const EVERY: f64 = 60_000.0;
 const LONGEST: f64 = 900_000.0;
+/// How long until the next job while an account has more than one run brings (milliseconds), and
+/// for how many such runs in a row: what an account's calendars hold here at most comes in fewer,
+/// and a server that has something new every time is then read in its turn.
+const SOON: f64 = 5_000.0;
+const MOST_SOON: u32 = 100;
 /// How long a server that refused the passwords it was given is left alone (milliseconds), unless
 /// the account has others by then.
 const REFUSED_FOR: f64 = 4.0 * 3_600_000.0;
@@ -71,6 +76,9 @@ pub(crate) struct DavSync {
     job: Option<(Id, Receiver<DavDone>)>,
     /// When the next job may start (milliseconds), whichever account it is for.
     pub(crate) next: f64,
+    /// While an account has more to come, jobs for it come before the next that any account may
+    /// have: when that one is due. (`next` at 0, for what the owner just set, is for any.)
+    pub(crate) turn: f64,
     /// For each account: jobs in a row that came to trouble, and when it may be asked again
     /// (milliseconds). One account's trouble holds up that account alone.
     pub(crate) trouble: HashMap<Id, (u32, f64)>,
@@ -82,6 +90,12 @@ pub(crate) struct DavSync {
     /// (nothing is sent again, so no lockout) until it has other passwords or settings, or for
     /// [`REFUSED_FOR`].
     pub(crate) refused: HashMap<Id, (u64, f64)>,
+    /// For each account whose last job needed a password it wasn't given: such a hash of what it was
+    /// given. Its back-off ends as soon as the account has other passwords.
+    needed: HashMap<Id, u64>,
+    /// For each account whose last job brought something and stopped at its limits: how many in a
+    /// row did.
+    more: HashMap<Id, u32>,
     /// The key of those hashes: this window's own, never written anywhere.
     key: RandomState,
     /// The settings the job in flight was asked under ([`mailcraft_model::DavServer::identity`]).
@@ -89,6 +103,9 @@ pub(crate) struct DavSync {
     /// Whether the account's servers had a password of their own when the job in flight was
     /// asked: one that comes back under the other rule says nothing of what to hold.
     sent_own: bool,
+    /// The generation of the account's settings the job in flight was asked under: a job whose
+    /// thread died answers with it.
+    sent_generation: u64,
     /// The generation of each account's settings ([`mailcraft_engine::Session::dav_generation`])
     /// the back-off is for, and whether its servers had a password of their own, to see them change.
     settings: HashMap<Id, (u64, bool)>,
@@ -238,7 +255,8 @@ impl MailApp {
                 Ok(done) => done,
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    DavDone { download: DavDownload { account, problem: DavProblem::Unreachable, ..Default::default() } }
+                    let generation = self.dav.sent_generation;
+                    DavDone { download: DavDownload { account, generation, problem: DavProblem::Unreachable, ..Default::default() } }
                 }
             };
             self.dav.job = None;
@@ -262,13 +280,20 @@ impl MailApp {
         if self.dav_secrets_first() {
             return;
         }
-        self.dav.next = now + EVERY;
-        // Accounts to pass over: one in its back-off, or whose server refused what it would be
+        let between = self.dav.next > 0.0 && now < self.dav.turn;
+        self.dav.next = if between { self.dav.turn } else { now + EVERY };
+        // Accounts to pass over: one that has nothing more to come when it isn't the others' turn,
+        // one in its back-off, or whose server refused what it would be
         // given now (left alone for hours, and until it has other passwords).
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
         let mut skip: Vec<Id> = Vec::new();
         for id in ids {
-            if self.dav.trouble.get(&id).is_some_and(|(_, next)| now < *next) {
+            if between && !self.dav.more.get(&id).is_some_and(|runs| *runs <= MOST_SOON) {
+                skip.push(id);
+                continue;
+            }
+            let given = |needed: &u64| self.dav.mark(&self.dav_identity(id), &self.dav_passwords_of(id)) != *needed;
+            if self.dav.trouble.get(&id).is_some_and(|(_, next)| now < *next) && !self.dav.needed.get(&id).is_some_and(given) {
                 skip.push(id);
                 continue;
             }
@@ -289,6 +314,7 @@ impl MailApp {
         let Some(start) = &self.services.dav else { return };
         self.dav.sent = sent;
         self.dav.sent_under = ask.server.clone();
+        self.dav.sent_generation = ask.generation;
         self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let receive = start(DavJob { ask, passwords });
         self.dav.job = Some((account, receive));
@@ -315,6 +341,8 @@ impl MailApp {
     fn take_in_dav(&mut self, done: DavDone) {
         let download = done.download;
         let (account, mut problem, mut signed_in) = (download.account, download.problem, download.signed_in.clone());
+        let refusing = download.refused.clone();
+        let brought = download.collections.iter().any(|c| !c.changes.is_empty());
         let sent = std::mem::take(&mut self.dav.sent);
         let sent_under = std::mem::take(&mut self.dav.sent_under);
         // A job asked under settings that have changed since (another user name, server or
@@ -357,13 +385,20 @@ impl MailApp {
             }
         }
         let now = now_ms();
+        self.dav.needed.remove(&account);
+        if problem == DavProblem::NeedsPassword {
+            let mark = self.dav.mark(&sent_under, &sent);
+            self.dav.needed.insert(account, mark);
+        }
         if problem == DavProblem::WrongPassword {
             // Not held, not sent again (at every back-off: a lockout) until the owner gives
             // another, or for hours (a password changed on the server, a mistaken refusal). Only
-            // what was sent and not taken: a server that took its password keeps it, and one the
-            // owner gave while the job was out hasn't been tried yet.
+            // what a server was sent and refused: one that took its password, or that the job never
+            // came to, keeps it, and one the owner gave while the job was out hasn't been tried yet.
             let refused = |origin: &str, password: &str| {
-                !signed_in.iter().any(|taken| taken == origin) && sent.get(origin).is_some_and(|(sent, _)| sent == password)
+                refusing.iter().any(|o| o == origin)
+                    && !signed_in.iter().any(|taken| taken == origin)
+                    && sent.get(origin).is_some_and(|(sent, _)| sent == password)
             };
             self.dav_passwords.retain(|(held, origin), password| *held != account || !refused(origin, password));
             // A remembered one that was refused isn't offered again, this session or the next: it
@@ -392,6 +427,17 @@ impl MailApp {
         // That the account is full is said again once a run finds room (or the settings change).
         if problem != DavProblem::Full {
             self.dav.full_said.remove(&account);
+        }
+        // What is left comes soon.
+        let runs = self.dav.more.remove(&account).unwrap_or(0).saturating_add(1);
+        if problem == DavProblem::Limits && brought {
+            self.dav.more.insert(account, runs);
+        }
+        let mailbox = &self.session.mailbox;
+        self.dav.more.retain(|id, _| mailbox.account(*id).is_some_and(|a| a.dav.is_some()));
+        if self.dav.more.values().any(|runs| *runs <= MOST_SOON) {
+            self.dav.turn = self.dav.next;
+            self.dav.next = self.dav.turn.min(now + SOON);
         }
         // (A run that stopped at its limits did what it could, and goes on at the next. So does
         // one that found the account full or met errors of the server's: held up, every other

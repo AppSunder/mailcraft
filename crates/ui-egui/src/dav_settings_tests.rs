@@ -7,7 +7,7 @@ use mailcraft_engine::Session;
 use mailcraft_model::{DavProblem, Id};
 use serde_json::json;
 
-use crate::dav_settings::{DavSettings, status};
+use crate::dav_settings::{DavSettings, own_calendars_elsewhere, status};
 use crate::{MailApp, Services};
 
 const NOW: i64 = 1_791_993_600;
@@ -85,7 +85,19 @@ fn a_password_of_their_own_is_held_for_the_origin_the_field_names_and_no_other()
     assert!(d.save(&mut a));
     assert_eq!(a.dav_password(id, CAL).as_deref(), Some("own"));
     assert_eq!(a.dav_password(id, CARD), None, "never lent to another origin");
-    assert_eq!(a.dav_origins_wanting_password(id), vec![CARD.to_string()], "File › Info asks for the contacts' own");
+    assert!(a.dav_origins_wanting_password(id).is_empty(), "contacts aren't read yet: their password isn't asked for");
+}
+
+#[test]
+fn icloud_is_said_to_need_an_app_specific_password() {
+    let (mut a, id) = app();
+    let says = |a: &MailApp, origin| crate::dav_settings::icloud_password(a.session.mailbox.account(id).unwrap(), origin).is_some();
+    assert!(!says(&a, None) && !says(&a, Some(CAL)));
+    assert!(says(&a, Some("https://caldav.icloud.com")) && says(&a, Some("https://p07-caldav.icloud.com")));
+    assert!(!says(&a, Some("https://caldav.icloud.com.example.net")));
+    a.session.mailbox.account_mut(id).unwrap().email = "ada@icloud.com".into();
+    assert!(says(&a, None));
+    assert!(!says(&a, Some(CAL)), "an iCloud mail account whose calendars are elsewhere");
 }
 
 #[test]
@@ -136,6 +148,18 @@ fn the_status_says_nothing_before_a_read_and_names_the_trouble_after_one() {
     assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()), None, "nothing read yet");
     a.dav.shown.insert(id, DavProblem::WrongPassword);
     assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), Some("The server wouldn't sign in."));
+}
+
+/// Address books aren't read yet, so they aren't counted.
+#[test]
+fn only_calendars_are_said_to_be_read() {
+    let (mut a, id) = app();
+    let collection = |href: &str, contacts| mailcraft_model::DavCollectionState { href: href.into(), contacts, ..Default::default() };
+    let (calendar, book) = (collection("/cal/", false), collection("/card/", true));
+    for (collections, said) in [(vec![calendar, book.clone()], Some("1 calendar read")), (vec![book], None)] {
+        a.session.mailbox.account_mut(id).unwrap().dav = Some(mailcraft_model::DavServer { collections, ..Default::default() });
+        assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), said);
+    }
 }
 
 /// An address with no calendars at it is said to be the trouble, and Find is named; once another is
@@ -1080,4 +1104,71 @@ fn the_window_goes_when_another_mailbox_takes_the_place_of_this_one() {
     assert!(a.dav_passwords.is_empty());
     a.drop_secrets_if_replaced();
     assert!(a.dialog.is_none());
+}
+
+/// An account whose own calendars are Google's, or come another way, is told that another server's
+/// address goes in, and isn't given the mail password to send there unless the owner says so. Any
+/// other account isn't told that.
+#[test]
+fn an_account_with_calendars_of_its_own_is_asked_for_another_servers() {
+    let (mut a, id) = app();
+    let told = |a: &MailApp| own_calendars_elsewhere(a.session.mailbox.account(id).unwrap());
+    let own = |a: &MailApp| DavSettings::open(a, id).unwrap().own_password();
+    assert!(told(&a).is_none() && !own(&a));
+    let plain = a.session.mailbox.account(id).unwrap().clone();
+    let changes: [(&str, bool, fn(&mut mailcraft_model::Account)); 6] = [
+        ("Google's sign-in", true, |a| {
+            a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Google, ..Default::default() })
+        }),
+        ("Gmail with an app password", true, |a| a.incoming.as_mut().unwrap().host = "imap.gmail.com".into()),
+        ("a Gmail address", true, |a| a.email = "ada@gmail.com".into()),
+        ("Microsoft's", false, |a| {
+            a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() })
+        }),
+        ("an Exchange server", false, |a| a.kind = mailcraft_model::AccountKind::Exchange),
+        // (Also before its calendars were read.)
+        ("JMAP", false, |a| a.kind = mailcraft_model::AccountKind::Jmap),
+    ];
+    for (which, google, change) in changes {
+        *a.session.mailbox.account_mut(id).unwrap() = plain.clone();
+        change(a.session.mailbox.account_mut(id).unwrap());
+        assert_eq!(told(&a).map(|line| line.contains("Google")), Some(google), "{which}");
+        assert!(own(&a), "{which}");
+    }
+}
+
+/// Find looks for nothing from a Google account's own address, whatever password there is: only
+/// Google is there. An address typed is searched.
+#[test]
+fn find_wants_an_address_for_a_google_account() {
+    let (mut a, id, _shared) = finding();
+    a.session.mailbox.account_mut(id).unwrap().email = "ada@gmail.com".into();
+    let mut d = DavSettings::open(&a, id).unwrap();
+    d.password = "own".into();
+    assert!(!d.find(&a));
+    d.calendars = format!("{CAL}/");
+    assert!(d.find(&a));
+}
+
+/// File › Info doesn't say of a JMAP account whose calendars haven't been read yet that its calendars
+/// aren't set up: its own come from its mail server.
+#[test]
+fn file_info_says_another_servers_calendars_for_a_jmap_account_not_read_yet() {
+    use egui_kittest::kittest::Queryable as _;
+    for (kind, line) in [
+        (mailcraft_model::AccountKind::Imap, "Calendars and contacts: not set up"),
+        (mailcraft_model::AccountKind::Jmap, "Calendars from another server: not set up"),
+    ] {
+        let (mut a, id) = app();
+        a.session.mailbox.account_mut(id).unwrap().kind = kind;
+        assert!(a.session.mailbox.calendars.iter().all(|c| c.origin.account != id));
+        let row = move |ui: &mut egui::Ui, a: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            a.logic(&ctx);
+            let account = a.session.mailbox.account(id).unwrap().clone();
+            crate::dav_settings::info_row(a, ui, &crate::theme::Tokens::get(&ctx), &account);
+        };
+        let h = egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().build_ui_state(row, a);
+        assert!(h.query_by_label(line).is_some(), "{kind:?}");
+    }
 }

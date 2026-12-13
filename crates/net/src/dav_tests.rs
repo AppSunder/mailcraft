@@ -276,14 +276,14 @@ fn a_resource_over_a_megabyte_is_read_whole_for_showing_and_one_over_two_is_neve
 #[test]
 fn a_collection_with_more_than_one_run_takes_goes_on_at_the_next_run() {
     let s = server();
-    let total = mailcraft_model::dav_down::MAX_CHANGES + 300;
+    let total = mailcraft_model::dav_down::MAX_RUN_CHANGES + 300;
     for i in 0..total {
         s.put_directly("shared", &format!("{i}.ics"), "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n").unwrap();
     }
     let out = read(&s, &ask(&s, true, Vec::new()));
     let shared = out.collections.iter().find(|c| c.href == s.collection_url("shared")).unwrap();
     assert!(!shared.complete && shared.sync_token.is_empty());
-    assert_eq!(shared.changes.len(), mailcraft_model::dav_down::MAX_CHANGES);
+    assert_eq!((shared.changes.len(), out.problem), (mailcraft_model::dav_down::MAX_RUN_CHANGES, DavProblem::Limits));
     // The next run is told what is here, and brings the rest.
     let known: Vec<(String, String)> = shared.changes.iter().map(|c| (c.href.clone(), c.etag.clone())).collect();
     let known: Vec<(&str, &str)> = known.iter().map(|(h, e)| (h.as_str(), e.as_str())).collect();
@@ -451,20 +451,173 @@ fn a_change_pass_with_more_deletions_than_a_read_holds_starts_over_by_listing_an
         ask
     };
     // Exactly the cap fits.
-    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_CHANGES), NOW, &Limits::default());
+    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_RUN_CHANGES), NOW, &Limits::default());
     let fits = &out.collections[0];
-    assert!(fits.complete && fits.members.is_none() && fits.sync_token == "new" && fits.changes.len() == MAX_CHANGES);
+    assert!(fits.complete && fits.members.is_none() && fits.sync_token == "new" && fits.changes.len() == MAX_RUN_CHANGES);
     // One more does not: the page is not taken in part (its last deletion would be passed over
     // for good). The collection is listed afresh, and what is not in it is found by its absence.
-    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_CHANGES + 1), NOW, &Limits::default());
+    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_RUN_CHANGES + 1), NOW, &Limits::default());
     let over = &out.collections[0];
     assert!(over.complete, "{:?}", over.sync_token);
     assert_eq!((over.sync_token.as_str(), over.members.as_ref().map(Vec::len)), ("fresh", Some(3)));
     assert!(over.changes.iter().all(|c| !c.gone), "nothing of the page that couldn't be taken whole");
 }
+fn gone(name: &str) -> String {
+    format!("<d:response><d:href>/cal/work/{name}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>")
+}
+
+fn documents(request: &HttpRequest) -> HttpResponse {
+    let wanted = asked(&String::from_utf8_lossy(request.body()));
+    multistatus(&wanted.iter().map(|n| member(&format!("/cal/work/{n}"), "\"1\"", Some(DOC))).collect::<String>())
+}
+
+/// [`collection_ask`] from the token `t1`, with `known` here.
+fn from_token(known: &[&str]) -> DavAsk {
+    let mut ask = collection_ask();
+    ask.collections[0].sync_token = "t1".into();
+    ask.collections[0].known = known.iter().map(|n| DavKnown { href: format!("{ORIGIN}/cal/work/{n}"), etag: "\"1\"".into() }).collect();
+    ask
+}
+
+/// What the server says is deleted is said at once, whatever keeps the documents of the same page
+/// from coming; and the page is asked for again until all of it came.
+#[test]
+fn deletions_come_before_the_documents_of_their_page() {
+    let page = format!("{}{}<d:sync-token>t2</d:sync-token>", listing_of(12), gone("old.ics"));
+    let ask = from_token(&["old.ics"]);
+    let held = Held::new(Some(PASSWORD));
+    let limits = Limits { changes: 10, raw_bytes: 1_000_000, ..Limits::default() };
+    for fails in [None, Some(500), Some(503)] {
+        let page = page.clone();
+        let x = Scripted::new(move |request| match (kind(request), fails) {
+            ("sync", _) => multistatus(&page),
+            ("state", _) => multistatus(""),
+            (_, Some(code)) => HttpResponse::new(code, Vec::new()),
+            _ => documents(request),
+        });
+        let out = run(&ask, &held.lookup(), &x, NOW, &limits);
+        let work = &out.collections[0];
+        assert!(work.changes[0].gone && work.changes[0].href.ends_with("/old.ics"), "{fails:?}: {:?}", out.problem);
+        assert!(!work.complete && work.sync_token == "t1" && work.members.is_none(), "{fails:?}");
+        assert_eq!(work.changes.len(), if fails.is_none() { 10 } else { 1 });
+    }
+}
+
+/// As many deletions as a run holds, of which none is known to be here, and documents too: each run
+/// gets further all the same.
+#[test]
+fn a_page_of_deletions_that_fill_a_run_still_gets_its_documents() {
+    let page = format!("{}{}<d:sync-token>t2</d:sync-token>", listing_of(12), (0..10).map(|n| gone(&format!("gone{n}.ics"))).collect::<String>());
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" => multistatus(&page),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    let mut here: Vec<String> = Vec::new();
+    for n in 1.. {
+        assert!(n < 6, "it doesn't get on: {here:?}");
+        let ask = from_token(&here.iter().map(String::as_str).collect::<Vec<_>>());
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits { changes: 10, ..Limits::default() });
+        let work = &out.collections[0];
+        assert!(work.changes.len() <= 10 && work.members.is_none());
+        here.extend(names(work));
+        if work.complete {
+            assert_eq!((work.sync_token.as_str(), here.len()), ("t2", 12));
+            assert_eq!(work.changes.iter().filter(|c| c.gone).count(), 10);
+            return;
+        }
+    }
+}
+
+/// A page that names one address both ways (no server should): what is there now is read, and no
+/// deletion comes after it.
+#[test]
+fn an_address_that_is_both_deleted_and_changed_is_read() {
+    let names: String = (0..9).map(|n| gone(&format!("{n}.ics"))).collect();
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" => multistatus(&format!("{names}{}<d:sync-token>t2</d:sync-token>", listing_of(9))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    // Also once it is here as it is there, so that nothing of it is asked for.
+    let here: Vec<String> = (0..9).map(|n| format!("{n}.ics")).collect();
+    for known in [Vec::new(), here.iter().map(String::as_str).collect()] {
+        let out = run(&from_token(&known), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits { changes: 10, ..Limits::default() });
+        assert!(out.collections[0].complete && out.collections[0].changes.iter().all(|c| !c.gone), "{known:?}");
+    }
+}
+
+/// Deleted on one page and there again on a later one, as the same version as was here: it is read.
+#[test]
+fn what_a_later_page_names_again_after_its_deletion_is_read() {
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" if String::from_utf8_lossy(request.body()).contains(">t1<") => multistatus(&format!(
+            "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>t2</d:sync-token>",
+            gone("0.ics")
+        )),
+        "sync" => multistatus(&format!("{}<d:sync-token>t3</d:sync-token>", listing_of(2))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    let out = run(&from_token(&["0.ics", "1.ics"]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let work = &out.collections[0];
+    assert!(work.complete && work.sync_token == "t3", "{work:?}");
+    // (The other one is as it was here: not asked for.)
+    let said: Vec<(bool, bool)> = work.changes.iter().map(|c| (c.gone, c.href.ends_with("/0.ics"))).collect();
+    assert_eq!(said, [(true, true), (false, true)], "{work:?}");
+}
+
+/// What a later page fails with doesn't throw away the pages before it: the next run goes on from
+/// there, and lists the collection when the failure is the first thing it meets.
+#[test]
+fn a_later_page_that_fails_every_time_leaves_the_pages_before_it_taken_in() {
+    for (code, body) in [(403, "<d:error xmlns:d=\"DAV:\"><d:valid-sync-token/></d:error>"), (500, ""), (501, ""), (403, "")] {
+        let x = Scripted::new(move |request| match kind(request) {
+            "sync" if String::from_utf8_lossy(request.body()).contains(">t1<") => multistatus(&format!(
+                "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>t2</d:sync-token>",
+                listing_of(3)
+            )),
+            "sync" => HttpResponse::new(code, body.as_bytes().to_vec()),
+            "members" => multistatus(&format!("{}{}", base("/cal/work/", "200 OK"), listing_of(5))),
+            "state" => multistatus(""),
+            _ => documents(request),
+        });
+        let limits = Limits { changes: 5, ..Limits::default() };
+        let out = run(&from_token(&[]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &limits);
+        let work = &out.collections[0];
+        assert_eq!((work.sync_token.as_str(), work.changes.len(), work.complete), ("t2", 3, false), "{code}: {work:?}");
+        assert!(work.members.is_none() && out.problem == DavProblem::Limits, "{code}");
+        let mut ask = from_token(&["0.ics", "1.ics", "2.ics"]);
+        ask.collections[0].sync_token = "t2".into();
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &limits);
+        let work = &out.collections[0];
+        assert!(work.complete && work.members.as_ref().map(Vec::len) == Some(5) && work.changes.len() == 2, "{code}: {work:?}");
+    }
+}
+
+/// What was read by changes and is dropped for a whole listing doesn't count against the run.
+#[test]
+fn a_pass_that_is_dropped_gives_back_what_it_had_taken_of_the_run() {
+    let x = Scripted::new(move |request| match kind(request) {
+        // (Cut short, with no token to go on from.)
+        "sync" => multistatus(&format!(
+            "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response>",
+            listing_of(3)
+        )),
+        "members" => multistatus(&format!("{}{}", base("/cal/work/", "200 OK"), listing_of(5))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    for limits in [Limits { changes: 5, ..Limits::default() }, Limits { raw_bytes: 5 * DOC.len(), ..Limits::default() }] {
+        let out = run(&from_token(&[]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &limits);
+        let work = &out.collections[0];
+        assert!(work.complete && work.changes.len() == 5 && out.problem == DavProblem::None, "{:?}: {}", out.problem, work.changes.len());
+    }
+}
+
 #[test]
 fn a_change_pass_with_more_changes_than_a_read_holds_goes_on_at_the_next_run() {
-    let count = MAX_CHANGES + 1;
+    let count = MAX_RUN_CHANGES + 1;
     let server = || {
         Scripted::new(move |request| match kind(request) {
             // (A server that sends all of them, whatever it was asked for.)
@@ -483,15 +636,14 @@ fn a_change_pass_with_more_changes_than_a_read_holds_goes_on_at_the_next_run() {
     ask.collections[0].sync_token = "old".into();
     let first = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &server(), NOW, &Limits::default());
     let first = &first.collections[0];
-    assert!(!first.complete && first.changes.len() == MAX_CHANGES);
-    assert!(first.sync_token.is_empty(), "the token is of no use: the next run lists the collection");
+    assert!(!first.complete && first.changes.len() == MAX_RUN_CHANGES);
+    assert_eq!(first.sync_token, "old", "the page is asked for again");
     // The engine took them in, and says what is here.
-    let mut ask = collection_ask();
     ask.collections[0].known = first.changes.iter().map(|c| DavKnown { href: c.href.clone(), etag: c.etag.clone() }).collect();
     let second = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &server(), NOW, &Limits::default());
     let second = &second.collections[0];
     assert_eq!(second.changes.len(), 1, "only what is not here yet");
-    assert!(second.complete && second.members.as_ref().map(Vec::len) == Some(count), "so it is done now");
+    assert!(second.complete && second.members.is_none() && second.sync_token == "new", "so it is done now");
 }
 
 #[test]
@@ -614,6 +766,10 @@ fn a_wrong_password_stops_the_run_after_one_try() {
     assert_eq!(out.problem, DavProblem::WrongPassword);
     assert_eq!(x.seen.borrow().len(), 2, "one without, one with the credential: no more (lockouts)");
     assert!(out.signed_in.is_empty());
+    assert_eq!(out.refused, [ORIGIN]);
+    // Under a user name that Basic can't carry, it isn't sent: nobody refused it.
+    let out = run(&DavAsk { username: "a:b".into(), ..collection_ask() }, &held.lookup(), &x, NOW, &Limits::default());
+    assert!(out.problem == DavProblem::WrongPassword && out.refused.is_empty());
 }
 
 #[test]
@@ -768,7 +924,7 @@ fn hostile_answers_never_panic_and_never_hold_more_than_the_caps() {
         let mut ask = collection_ask();
         ask.list_homes = true;
         let out = run(&ask, &held.lookup(), &x, NOW, &Limits::default());
-        assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_CHANGES));
+        assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_RUN_CHANGES));
     }
 }
 
@@ -936,7 +1092,7 @@ mod property {
             ask.list_homes = list;
             let held = Held::new(Some(PASSWORD));
             let out = run(&ask, &held.lookup(), &x, NOW, &Limits::default());
-            prop_assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_CHANGES));
+            prop_assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_RUN_CHANGES));
             prop_assert!(out.wait <= 600);
             prop_assert!(x.seen.borrow().iter().all(|(url, _)| url.starts_with(ORIGIN)));
             prop_assert!(held.asked.borrow().iter().all(|origin| origin == ORIGIN));

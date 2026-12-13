@@ -10,6 +10,8 @@ use super::{bad, fail, needs_message, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 #[cfg(test)]
+mod dav_commands_tests;
+#[cfg(test)]
 mod hostile_tests;
 mod invitation;
 #[cfg(test)]
@@ -122,7 +124,7 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
 /// Whether the event `e` may be changed or deleted here: refused for one in a calendar the account
 /// may only read, and for one in a copy of a calendar on the web (#209). What [`changing`] asks of
 /// one event and a batch asks of each of its items (`selection`), so that the two can't differ.
-fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
+pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
     // (A copy of a calendar on the web is read here, as one the account may only read is.)
     if kept_by(s, e).is_some() || s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
         writable(s, e.calendar)?;
@@ -139,6 +141,12 @@ fn changed(s: &mut Session, before: &Event) -> Result<(), CmdError> {
 /// Whose server keeps an event, in words; `None` for one of the mailbox's own.
 fn kept_by(s: &Session, e: &Event) -> Option<String> {
     remote::keeper(&s.mailbox, &e.origin).map(|a| remote::who(a).to_string())
+}
+
+/// Whether the calendar can only be read here, so that every command that would change what is in it
+/// is refused: whoever asks the owner something first asks nothing about one.
+pub fn only_read(s: &Session, calendar: Id) -> bool {
+    writable(s, calendar).is_err()
 }
 
 /// Whether a calendar is one that an account's server keeps.
@@ -203,6 +211,12 @@ pub(crate) fn resolve_target(s: &Session, e: &Event, v: &Value) -> Result<Target
 /// What of an event a command is about, as the command reads it.
 fn part(s: &Session, e: &Event, v: &Value) -> Result<Part, CmdError> {
     resolve_target(s, e, v).map(|resolved| resolved.part)
+}
+
+/// Whether the command is about one occurrence of the event, which stays in the series' calendar
+/// whatever `calendar` it names. For whoever asks the owner first.
+pub fn about_one(s: &Session, e: &Event, v: &Value) -> bool {
+    matches!(part(s, e, v), Ok(Part::One(_)))
 }
 
 /// The date the occurrence of the series' day `day` starts on here: what the owner is shown for
@@ -500,6 +514,9 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
     // says so; with nothing said, nothing is made.
     let people = if served(s, e.calendar) { e.attendees.len() } else { 0 };
     let kept_here = people > 0 && p::bool(v, "send") == Some(false);
+    if !kept_here {
+        writable(s, e.calendar)?;
+    }
     if kept_here {
         e.calendar = own_calendar_or_new(s)?;
     } else if people > 0 && p::bool(v, "send") != Some(true) {
@@ -802,6 +819,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     } else if moved && served(s, e.calendar) {
         // One of the mailbox's own that goes into a server's calendar: a meeting is then one
         // the server sends invitations for.
+        writable(s, e.calendar)?;
         fits_server(s, &e)?;
         send = may_send(v, e.attendees.len(), TELLS_INVITE)?;
         if send {
@@ -1302,7 +1320,8 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
     let owner = s.mailbox.account(account).map(|a| a.address());
     let (mut moved, mut already, mut kept) = (0usize, 0usize, Vec::new());
     // What the account's calendars have already: the same title at the same time, repeating
-    // the same way. Such an item is on the server; a second one there would help nobody.
+    // the same way. Such an item is on the server; a second one there would help nobody. (What is
+    // on the account's calendar server, #209, is on another server than the one moved to.)
     let twin = |s: &Session, e: &Event| {
         let same = |other: &Event| {
             other.origin.account == account
@@ -1310,7 +1329,8 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
                 && (other.start, other.end, other.all_day) == (e.start, e.end, e.all_day)
                 && other.recurrence == e.recurrence
         };
-        s.mailbox.events.values().any(|other| same(other))
+        let elsewhere = |other: &Event| s.mailbox.calendar(other.calendar).is_some_and(|c| remote::from_dav(&s.mailbox, c));
+        s.mailbox.events.values().any(|other| same(other) && !elsewhere(other))
     };
     for id in ids {
         let Some(before) = s.mailbox.event(id).cloned() else { continue };

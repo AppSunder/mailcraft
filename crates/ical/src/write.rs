@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Writing events and to-dos as iCalendar text.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use mailcraft_model::zoned::instant_of;
 use mailcraft_model::{Address, Event, Importance, OnlineMeeting, OnlineProvider, Response, ShowAs, Task};
@@ -10,8 +10,9 @@ use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 
 use crate::WriteOptions;
 use crate::lines::{fold, param_value};
+use crate::read::changed_day;
 use crate::rrule;
-use crate::values::{escape_text, format_date, format_local, format_utc, valid_time};
+use crate::values::{When, escape_text, format_date, format_local, format_utc, valid_time};
 use crate::zones::{tzid, write_zone};
 
 /// Write a `VCALENDAR` (`VERSION:2.0`, `PRODID:-//MailCraft//MailCraft//EN`) with CRLF line endings
@@ -41,7 +42,40 @@ const SERIES_YEARS: i32 = 10;
 /// RFC 5545 asks. All-day events are dates, which have no zone. Without a `zone` (or with one
 /// the system couldn't name) the times are floating, as [`write()`] writes them.
 pub fn write_in(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Option<Zone>) -> String {
+    write_all(events, tasks, opts, zone, false)
+}
+
+/// [`write_in`] for one series with its changed instances, as [`parse`](crate::parse) gives them
+/// (the uid of each is the series', `#` and the `RECURRENCE-ID`): each is written under the series'
+/// `UID` with its `RECURRENCE-ID` by the series' clock, and the series doesn't skip its day. One
+/// that isn't known to be a day the series skips is left out, as is, without a `zone`, every one
+/// but a whole day.
+pub fn write_series(series: &Event, changed: &[Event], opts: &WriteOptions, zone: Option<Zone>) -> String {
+    let events: Vec<&Event> = std::iter::once(series).chain(changed).collect();
+    write_all(&events, &[], opts, zone, true)
+}
+
+/// `series`: the first event is a series, and the others its changed instances.
+fn write_all(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Option<Zone>, series: bool) -> String {
     let zone = zone.filter(|zone| !zone.is_local());
+    let series = events.first().copied().filter(|_| series);
+    // The days of the series that are written as changed instances: each once.
+    let mut days: HashSet<Date> = HashSet::new();
+    // (Each event, with the day it stands in for. What is no day of the series isn't written.)
+    let events: Vec<(&Event, Option<(&Event, Date)>)> = match series {
+        None => events.iter().map(|event| (*event, None)).collect(),
+        Some(series) => {
+            // (Without a zone, the day of a whole-day series that is named as a day, with no time.)
+            let dated =
+                |event: &Event| series.all_day && event.uid.rsplit_once('#').is_some_and(|(_, day)| matches!(When::parse(day), Some(When::Date(_))));
+            let day = |event: &Event| match zone {
+                Some(here) => changed_day(series, event, &|instant| here.offset_at(instant)),
+                None => dated(event).then(|| changed_day(series, event, &|_| 0)).flatten(),
+            };
+            let changed = events.iter().skip(1).filter_map(|event| Some((*event, Some((series, day(event)?)))));
+            std::iter::once((series, None)).chain(changed.filter(|(_, of)| of.is_some_and(|(_, day)| days.insert(day)))).collect()
+        }
+    };
     let mut out = String::new();
     fold(&mut out, "BEGIN:VCALENDAR");
     fold(&mut out, "VERSION:2.0");
@@ -53,7 +87,7 @@ pub fn write_in(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: O
     if let Some(here) = zone {
         // The zones the events name, each with the years its times fall in.
         let mut named: BTreeMap<String, (Zone, i32, i32)> = BTreeMap::new();
-        for event in events.iter().filter(|event| !event.all_day) {
+        for (event, _) in events.iter().filter(|(event, _)| !event.all_day) {
             let times = Zoned::of(event, here);
             let last = match &event.recurrence {
                 Some(rule) => rule.until.map_or(times.first.date.year.saturating_add(SERIES_YEARS), |until| until.year),
@@ -71,8 +105,8 @@ pub fn write_in(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: O
         }
     }
     let stamp = format_utc(opts.now);
-    for event in events {
-        write_event(&mut out, event, &stamp, zone);
+    for (event, of) in &events {
+        write_event(&mut out, event, &stamp, zone, *of, &|day| of.is_none() && days.contains(&day));
     }
     for task in tasks {
         write_task(&mut out, task, &stamp);
@@ -150,20 +184,48 @@ fn is_blank(address: &Address) -> bool {
     address.name.trim().is_empty() && address.email.trim().is_empty()
 }
 
-fn write_event(out: &mut String, e: &Event, stamp: &str, zone: Option<Zone>) {
+/// The day `day` of the series `e` as a property names it: `EXDATE`, or `RECURRENCE-ID`. The same
+/// value type as `DTSTART`, so other programs match the day to an occurrence.
+fn series_day(name: &str, e: &Event, day: Date, zoned: Option<&(Zone, Zoned)>) -> String {
+    let start = valid_time(e.start);
+    if e.all_day {
+        return format!("{name};VALUE=DATE:{}", format_date(day));
+    }
+    let Some((here, times)) = zoned else { return format!("{name}:{}", format_local(DateTime { date: day, ..start })) };
+    let offset_at = |instant: Timestamp| here.offset_at(instant);
+    let instant = e.occurrence_instant(day, &offset_at);
+    // As the rule names the occurrence by the series' clock (RFC 5545 §3.8.5.3): on a day
+    // the clocks skip its time, that is not what the clock shows at the occurrence
+    // (Pacific/Apia skipped 30 December 2011: a series at midnight names the 30th, which
+    // the clock shows as midnight on the 31st).
+    let named = DateTime { date: times.first.date.add_days(start.date.days_until(day)), ..times.first };
+    if times.start_zone != Zone::UTC && times.start_zone.instant(named) == instant {
+        format!("{name};TZID={}:{}", param_value(&tzid(times.start_zone)), format_local(named))
+    } else {
+        zoned_time(name, instant, times.start_zone)
+    }
+}
+
+/// `of`: the series `e` is a changed instance of, and the day it stands in for. `changed`: whether
+/// a day of `e` is written as such an instance, and so isn't skipped.
+fn write_event(out: &mut String, e: &Event, stamp: &str, zone: Option<Zone>, of: Option<(&Event, Date)>, changed: &dyn Fn(Date) -> bool) {
     fold(out, "BEGIN:VEVENT");
-    let uid = e.uid.trim();
+    let uid = of.map_or(&e.uid, |(series, _)| &series.uid).trim();
     if uid.is_empty() {
         text(out, "UID", &format!("mailcraft-{}@mailcraft.local", e.id));
     } else {
         text(out, "UID", uid);
     }
     fold(out, &format!("DTSTAMP:{stamp}"));
+    let in_zones = |e: &Event| zone.filter(|_| !e.all_day).map(|here| (here, Zoned::of(e, here)));
+    if let Some((series, day)) = of {
+        fold(out, &series_day("RECURRENCE-ID", series, day, in_zones(series).as_ref()));
+    }
     let start = valid_time(e.start);
     let end = valid_time(e.end).max(start);
     // In its zones, when the zone the calendar is shown in is known; the times as they are
     // otherwise.
-    let zoned = zone.filter(|_| !e.all_day).map(|here| (here, Zoned::of(e, here)));
+    let zoned = in_zones(e);
     if e.all_day {
         // The end is exclusive: a time left on it still counts its day in.
         let mut last = if end.seconds_of_day() > 0 { end.date.add_days(1) } else { end.date };
@@ -202,26 +264,8 @@ fn write_event(out: &mut String, e: &Event, stamp: &str, zone: Option<Zone>) {
             None => fold(out, &format!("RRULE:{}", rrule::format_for(recurrence, start, e.all_day))),
         }
     }
-    for day in &e.exceptions {
-        // The same value type as DTSTART, so other programs match the day to an occurrence.
-        if e.all_day {
-            fold(out, &format!("EXDATE;VALUE=DATE:{}", format_date(*day)));
-        } else if let Some((here, times)) = &zoned {
-            let offset_at = |instant: Timestamp| here.offset_at(instant);
-            let instant = e.occurrence_instant(*day, &offset_at);
-            // As the rule names the occurrence by the series' clock (RFC 5545 §3.8.5.3): on a day
-            // the clocks skip its time, that is not what the clock shows at the occurrence
-            // (Pacific/Apia skipped 30 December 2011: a series at midnight names the 30th, which
-            // the clock shows as midnight on the 31st).
-            let named = DateTime { date: times.first.date.add_days(start.date.days_until(*day)), ..times.first };
-            if times.start_zone != Zone::UTC && times.start_zone.instant(named) == instant {
-                fold(out, &format!("EXDATE;TZID={}:{}", param_value(&tzid(times.start_zone)), format_local(named)));
-            } else {
-                fold(out, &zoned_time("EXDATE", instant, times.start_zone));
-            }
-        } else {
-            fold(out, &format!("EXDATE:{}", format_local(DateTime { date: *day, ..start })));
-        }
+    for day in e.exceptions.iter().filter(|day| !changed(**day)) {
+        fold(out, &series_day("EXDATE", e, *day, zoned.as_ref()));
     }
     text(out, "SUMMARY", &e.title);
     if !e.location.is_empty() {

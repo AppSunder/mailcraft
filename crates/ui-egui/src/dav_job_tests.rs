@@ -110,6 +110,62 @@ fn a_job_is_started_with_the_homes_passwords_and_its_answer_is_taken_in_once() {
     assert!(a.dav_passwords.is_empty());
 }
 
+/// On by default, and still the host is asked for no read and no search until the owner gives an
+/// account a calendar server (#209).
+#[test]
+fn an_untouched_install_asks_no_server_for_anything() {
+    let mut session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+    session.switch_dav(None);
+    assert!(session.dav_enabled);
+    let store = Arc::new(crate::dav_secret_read_tests::Store::default());
+    let read = || store.asked.load(std::sync::atomic::Ordering::SeqCst);
+    let mut a = MailApp::new(session, Services { secrets: Some(store.clone()), ..Services::default() });
+    a.autosave = false;
+    let started = Arc::new(Mutex::new(0usize));
+    let (jobs, searches) = (started.clone(), started.clone());
+    a.services.dav = Some(Box::new(move |_| {
+        *jobs.lock().unwrap() += 1;
+        std::sync::mpsc::channel().1
+    }));
+    a.services.dav_find = Some(Box::new(move |_| {
+        *searches.lock().unwrap() += 1;
+        std::sync::mpsc::channel().1
+    }));
+    let mut id = 0;
+    for email in ["ada@icloud.com", "ada@fastmail.com", "ada@example.org"] {
+        id = a.execute("account.add", json!({"email": email, "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+        a.passwords.insert(id, "mail".into());
+    }
+    let look = |a: &mut MailApp| {
+        for _ in 0..3 {
+            a.dav.next = 0.0;
+            a.dav_tick();
+        }
+    };
+    look(&mut a);
+    // Looking at the settings is not setting a server up.
+    a.execute("ui.dialog", json!({"name": "davSettings", "id": id})).unwrap();
+    assert!(a.dialog.is_some());
+    look(&mut a);
+    assert_eq!(*started.lock().unwrap(), 0);
+    assert!(!a.dav.secrets.is_reading());
+    assert_eq!(read(), 0, "nothing is looked up in the credential store");
+    // (The same window does ask once there is a server.)
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    look(&mut a);
+    assert_eq!(*started.lock().unwrap(), 1);
+    // (And the store is asked once a server has a password of its own.)
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "separatePassword": true})).unwrap();
+    for _ in 0..2_000 {
+        look(&mut a);
+        if read() > 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(read(), 1);
+}
+
 #[test]
 fn nothing_starts_while_the_feature_is_off_or_without_a_host() {
     let (mut a, _) = app(false);
@@ -150,6 +206,8 @@ fn failing_job(a: &mut MailApp, problem: mailcraft_model::DavProblem) -> Arc<Mut
             server: job.ask.server.clone(),
             generation: job.ask.generation,
             problem,
+            // (It refuses what it was sent.)
+            refused: job.passwords.keys().cloned().collect(),
             ..Default::default()
         };
         send.send(DavDone { download }).unwrap();
@@ -189,6 +247,34 @@ fn a_password_the_server_refused_is_not_sent_again_until_the_owner_gives_another
     a.dav_tick();
     assert_eq!(jobs.lock().unwrap().len(), 3);
     assert_eq!(jobs.lock().unwrap()[2].get(HOME).map(String::as_str), Some("new"));
+}
+
+/// A read that needed a password waits its back-off only while there is none: given one, the mail
+/// password too, the account is read at the next job. One the server refuses then is not sent again.
+#[test]
+fn a_password_typed_after_one_was_needed_ends_the_back_off() {
+    let (mut a, id) = app(false);
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::NeedsPassword);
+    let ticks = |a: &mut MailApp| {
+        for _ in 0..3 {
+            a.dav.next = 0.0;
+            a.dav_tick();
+            a.dav_tick();
+        }
+    };
+    ticks(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1, "it waits while there is no password");
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::WrongPassword);
+    a.passwords.insert(id, "mail".into());
+    ticks(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1, "read at once, and not again");
+    assert_eq!(jobs.lock().unwrap()[0].get(HOME).map(String::as_str), Some("mail"));
+    // Nor does the same password end it when the server says again that it needs one.
+    let (mut a, id) = app(false);
+    a.passwords.insert(id, "mail".into());
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::NeedsPassword);
+    ticks(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1);
 }
 
 #[test]
@@ -353,6 +439,39 @@ fn r_a_job_whose_thread_died_is_trouble_and_waits_its_back_off() {
     assert!(a.dav.trouble.contains_key(&id), "not tried again every minute");
 }
 
+/// The same after the account's servers were changed in the session: nothing in the stand-in for its
+/// answer says it was asked under other settings. And one changed while the job was out still does.
+#[test]
+fn a_job_whose_thread_died_waits_its_back_off_after_the_servers_were_changed() {
+    let (mut a, id) = app(false);
+    a.passwords.insert(id, "mail".into());
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/other/")]})).unwrap();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    assert_ne!(a.session.dav_generation.get(&id).copied().unwrap_or(0), 0);
+    let starts: Arc<Mutex<u32>> = Arc::default();
+    let seen = starts.clone();
+    a.services.dav = Some(Box::new(move |_| {
+        *seen.lock().unwrap() += 1;
+        std::sync::mpsc::channel().1
+    }));
+    for _ in 0..6 {
+        a.dav.next = 0.0;
+        a.dav_tick();
+    }
+    assert_eq!(*starts.lock().unwrap(), 1, "asked once, then its back-off");
+    assert_eq!(a.dav.trouble.get(&id).map(|(failing, _)| *failing), Some(1));
+    assert_eq!(a.dav_trouble(id), Some(mailcraft_model::DavProblem::Unreachable), "File › Info says it");
+    // Asked again after the back-off, and the servers put away and set again while it is out.
+    a.dav.trouble.clear();
+    a.dav.next = 0.0;
+    a.dav_tick();
+    assert_eq!(*starts.lock().unwrap(), 2);
+    a.execute("account.davOff", json!({"id": id})).unwrap();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    a.dav_tick();
+    assert!(!a.dav.trouble.contains_key(&id), "it says nothing of the account as it is now");
+}
+
 #[test]
 fn no_job_starts_while_the_credential_store_is_still_being_read() {
     // The first job of a session came before the store's answer, ended in `NeedsPassword` and
@@ -443,6 +562,7 @@ fn held_job(a: &mut MailApp, problem: mailcraft_model::DavProblem, took: &[&str]
             generation: job.ask.generation,
             problem,
             signed_in: took.clone(),
+            refused: job.passwords.keys().filter(|origin| !took.contains(origin)).cloned().collect(),
             ..Default::default()
         };
         waiting.lock().unwrap().push((send, download));
@@ -560,4 +680,59 @@ fn the_wait_for_a_password_ends_when_the_servers_take_the_mail_password() {
     let given = jobs.lock().unwrap().iter().map(|passwords| passwords.get(HOME).cloned()).collect::<Vec<_>>();
     assert_eq!(given, [Some("mail".to_string())]);
     assert!(a.dav_trouble(id).is_none());
+}
+
+/// While one account's calendars still arrive, the turns in between are that account's: another
+/// is asked no more often than without it, all being well, full or failing.
+#[test]
+fn an_account_that_still_arrives_does_not_hurry_another() {
+    use mailcraft_model::DavProblem;
+    for other in [DavProblem::None, DavProblem::Full, DavProblem::ServerErrors, DavProblem::Limits] {
+        let (mut a, first) = app(false);
+        let second =
+            a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+        a.execute("account.davSet", json!({"id": second, "calendarHomes": [format!("{HOME}/cal/bo/")]})).unwrap();
+        let asked: Arc<Mutex<Vec<Id>>> = Arc::default();
+        let seen = asked.clone();
+        a.services.dav = Some(Box::new(move |job: DavJob| {
+            seen.lock().unwrap().push(job.ask.account);
+            let (send, receive) = std::sync::mpsc::channel();
+            let mut download = DavDownload {
+                account: job.ask.account,
+                email: job.ask.email.clone(),
+                server: job.ask.server.clone(),
+                generation: job.ask.generation,
+                problem: other,
+                ..Default::default()
+            };
+            if job.ask.account == first {
+                let collection = format!("{HOME}/cal/ada/work/");
+                let change = DavChange { href: format!("{collection}a.ics"), gone: true, ..Default::default() };
+                download.problem = DavProblem::Limits;
+                download.collections = vec![DavRead { href: collection, state: DavReadState::Read, changes: vec![change], ..Default::default() }];
+            }
+            send.send(DavDone { download }).unwrap();
+            receive
+        }));
+        // (The first two turns are the two accounts' in their turn.)
+        for _ in 0..2 {
+            a.dav.next = 0.0;
+            a.dav_tick();
+            a.dav_tick();
+        }
+        let turns = |a: &mut MailApp, asked: &Mutex<Vec<Id>>| {
+            asked.lock().unwrap().clear();
+            for _ in 0..6 {
+                assert!(a.dav.next < crate::now_ms() + 10_000.0, "{other:?}: there is more");
+                a.dav.next = crate::now_ms() - 1.0;
+                a.dav_tick();
+                a.dav_tick();
+            }
+            asked.lock().unwrap().clone()
+        };
+        assert_eq!(turns(&mut a, &asked), [first; 6], "{other:?}");
+        // Its own turn comes all the same.
+        a.dav.turn = crate::now_ms() - 1.0;
+        assert_eq!(turns(&mut a, &asked), [second, first, first, first, first, first], "{other:?}");
+    }
 }

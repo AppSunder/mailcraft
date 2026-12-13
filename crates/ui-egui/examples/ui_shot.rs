@@ -742,8 +742,8 @@ fn main() {
     session.index_words = true;
     // Zimbra accounts, being tested, when a line of the script says so (`{"zimbra": true}`).
     session.zimbra = lines.iter().any(|l| l.get("zimbra").and_then(serde_json::Value::as_bool) == Some(true));
-    // (Calendar and contacts servers, as the app has them: `MAILCRAFT_DAV=1`, #209.)
-    session.dav_enabled = std::env::var("MAILCRAFT_DAV").is_ok_and(|v| v == "1");
+    // (Calendar servers, as the app has them, #209.)
+    session.switch_dav(std::env::var("MAILCRAFT_DAV").ok().as_deref());
     // A stand-in for the host's part in signing in, when a line of the script speaks to one.
     let host: Arc<Mutex<Host>> = Default::default();
     let stood_in = lines.iter().any(|l| l.get("host").is_some());
