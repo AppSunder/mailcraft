@@ -567,26 +567,28 @@ fn a_whole_days_changed_day_stays_that_day_when_the_zone_changes() {
     }
 }
 
-/// Every changed day that names nobody is given its series' organizer, but not one of a length that
-/// thousands of copies of would fill the memory.
+/// Every changed day that names nobody is given its series' organizer, but not at a length that
+/// thousands of copies of would fill the memory: a name is cut, an address never is.
 #[test]
 fn a_huge_organizer_is_not_copied_to_every_changed_day() {
-    let read = |name: &str| {
+    let read = |name: &str, email: &str| {
         let days: String = (0..500)
             .map(|n| {
                 format!("BEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID:20261013T10{:02}{:02}Z\r\nDTSTART:20261013T110000Z\r\nEND:VEVENT\r\n", n / 60, n % 60)
             })
             .collect();
-        let series = format!(
-            "BEGIN:VEVENT\r\nUID:s\r\nORGANIZER;CN={name}:mailto:bo@example.org\r\nDTSTART:20261012T100000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\n"
-        );
+        let series =
+            format!("BEGIN:VEVENT\r\nUID:s\r\nORGANIZER;CN={name}:mailto:{email}\r\nDTSTART:20261012T100000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\n");
         parse(&format!("BEGIN:VCALENDAR\r\n{series}{days}END:VCALENDAR\r\n"), &|_| 0).events
     };
     let held =
         |events: &[Event]| events.iter().skip(1).filter_map(|e| e.organizer.as_ref()).map(|who| who.name.len() + who.email.len()).sum::<usize>();
-    let usual = read("Bo");
-    assert!(usual.len() == 501 && usual.iter().all(|e| e.organizer.as_ref().is_some_and(|who| who.email == "bo@example.org")));
-    assert_eq!(held(&read(&"x".repeat(500_000))), 0);
+    for name in ["Bo".to_owned(), "é".repeat(250_000)] {
+        let events = read(&name, "bo@example.org");
+        assert!(events.len() == 501 && events.iter().all(|e| e.organizer.as_ref().is_some_and(|who| who.email == "bo@example.org")));
+        assert!(held(&events) <= 500 * 2_048);
+    }
+    assert_eq!(held(&read("Bo", &format!("{}@example.org", "x".repeat(500_000)))), 0);
 }
 
 /// A changed instance is written as one only when that is asked for, and one for a day: anything
