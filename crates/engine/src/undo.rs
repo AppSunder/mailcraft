@@ -40,7 +40,7 @@ use mailcraft_model::contact_sync::ContactField;
 use mailcraft_model::sync::RemoteFlags;
 use mailcraft_model::sync::{DraftState, MovingOut, ServerMessage, same_category};
 use mailcraft_model::{
-    AccountKind, Calendar, DavServer, Event, Folder, FolderKind, Id, Mailbox, Message, Pending, Queued, RETURNED_LISTINGS, category_key,
+    Account, AccountKind, Calendar, DavServer, Event, Folder, FolderKind, Id, Mailbox, Message, Pending, Queued, RETURNED_LISTINGS, category_key,
 };
 
 /// What a change did to the mail of the Microsoft accounts: the messages and folders it changed,
@@ -536,12 +536,26 @@ fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
     out.sent_copies_unwanted = list;
 }
 
+/// What a JMAP account's server last said of itself is learnt, not done by the owner: an undo (or redo) to
+/// `out` keeps it as `now` has it, for an account at the same server (#1524: without it, the pictures
+/// of a server that fetches them would be downloaded past it). Under another address the server's "no" may
+/// be that address's alone, so only its "yes" is.
+fn servers_word_stays(out: &mut Mailbox, now: &Mailbox) {
+    for a in &mut out.accounts {
+        let at = |a: &Account| a.jmap.as_ref().map(|server| server.session.trim().to_string());
+        let Some(is) = now.account(a.id).filter(|is| at(is).is_some() && at(is) == at(a)) else { continue };
+        let same = is.email.trim().eq_ignore_ascii_case(a.email.trim());
+        a.encrypted_bodies = is.encrypted_bodies || (a.encrypted_bodies && !same);
+    }
+}
+
 /// `target`, the mailbox an undo (or redo) goes back to, with the Microsoft accounts' mail kept in
 /// step with `now`; `touched` is what the change being undone did. Answers the mailbox and what
 /// couldn't be undone, in words.
 pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, lang: mailcraft_i18n::Lang) -> (Mailbox, Vec<String>) {
     // Ids are never given out twice, whatever the undo brings back.
     out.ids_after(now);
+    servers_word_stays(&mut out, now);
     // The certificates Digital signatures brought are what was learnt, not what the owner did
     // (#30): an undo leaves them, and puts back only the keys the change imported, removed or
     // changed, never taking a revocation away or marking a key Verified.
