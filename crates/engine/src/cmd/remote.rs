@@ -3925,7 +3925,7 @@ fn keep_unsent(mailbox: &mut Mailbox, account: Id, gone: &[Id]) -> Vec<Dropped> 
 }
 
 /// Remove the calendars `ids` and their events from the mailbox, and the changes of those events
-/// that still waited, but for deletions, which are sent. (Only those: what else is given up is for a path that tells the owner, as
+/// that still waited, but for deletions: what those took away went before. (Only those: what else is given up is for a path that tells the owner, as
 /// [`settle_changes`].) How many events went. (Calendars opened by address that the
 /// owner removes, #70.)
 pub(crate) fn forget_calendars(mailbox: &mut Mailbox, ids: &[Id]) -> usize {

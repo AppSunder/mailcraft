@@ -671,10 +671,7 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 let existing = key
                     .as_ref()
                     .and_then(|k| own_uids.get(k).copied())
-                    .filter(|(id, _)| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)))
-                    // (A changed day that names nobody has its series' organizer now; one that an
-                    // earlier version took in has none.)
-                    .or_else(|| e.origin.original.and_then(|_| own_uids.get(&(e.uid.clone(), String::new())).copied()));
+                    .filter(|(id, _)| s.mailbox.event(*id).is_some_and(|have| crate::cmd::calendar::same_organizer(have, &e)));
                 // What a file brings is the owner's, on this computer, until the owner moves it
                 // (#1050): never into a calendar that an account's server keeps, where it would
                 // look sent and never be, and where nothing would offer to send it.

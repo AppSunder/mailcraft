@@ -579,23 +579,23 @@ fn a_changed_day_in_another_document_is_not_forwarded_with_the_series() {
     assert!(out.contains("Clinic"), "{out}");
 }
 
-/// A changed day that an earlier version took in without its series' organizer is the same one when
-/// its file is opened again.
+/// A changed day of somebody's series with the UID of the owner's own is put beside the owner's, and
+/// takes nothing away.
 #[test]
-fn a_changed_day_taken_in_without_an_organizer_is_not_there_twice() {
-    let text = [
-        vevent("UID:far\r\nORGANIZER:mailto:ann@example.org\r\nDTSTART:20261012T140000Z\r\nRRULE:FREQ=DAILY;COUNT=20"),
-        vevent("UID:far\r\nRECURRENCE-ID:20261022T140000Z\r\nSUMMARY:Clinic\r\nDTSTART:20261022T150000Z"),
-    ]
-    .concat();
+fn another_organizers_changed_day_never_takes_the_place_of_the_owners() {
+    let rule = "DTSTART:20261012T140000Z\r\nRRULE:FREQ=DAILY;COUNT=20";
+    let file = |who: &str, title: &str| {
+        let series = vevent(&format!("UID:far\r\n{who}SUMMARY:{title}\r\n{rule}"));
+        let day = vevent(&format!("UID:far\r\nRECURRENCE-ID:20261022T140000Z\r\nSUMMARY:{title} moved\r\nDTSTART:20261022T150000Z"));
+        crate::cmd::base64_encode(calendar_of(&format!("{series}{day}")).as_bytes())
+    };
     let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0);
-    let data = crate::cmd::base64_encode(calendar_of(&text).as_bytes());
-    s.run("file.import", &json!({"name": "c.ics", "data": data})).unwrap();
-    let count = s.mailbox.events.len();
-    let day = s.mailbox.events.values().find(|e| e.title == "Clinic").unwrap().id;
-    s.mailbox.event_mut(day).unwrap().organizer = None;
-    s.run("file.import", &json!({"name": "c.ics", "data": data})).unwrap();
-    assert_eq!(s.mailbox.events.len(), count);
+    for data in [file("", "Mine"), file("ORGANIZER:mailto:ann@example.org\r\n", "Ann")] {
+        s.run("file.import", &json!({"name": "c.ics", "data": data})).unwrap();
+    }
+    for title in ["Mine", "Mine moved", "Ann", "Ann moved"] {
+        assert_eq!(s.mailbox.events.values().filter(|e| e.title == title).count(), 1, "{title}");
+    }
 }
 
 /// A series whose times have no zone takes its changed day along, as any other does.

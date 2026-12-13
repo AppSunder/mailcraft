@@ -277,11 +277,12 @@ impl Reader<'_> {
             // `RECURRENCE-ID` is a time without a zone, the instant that is (by the series' clock).
             // (An organizer far longer than any is not copied: a file may have thousands of such days.)
             let fits = |who: &Address| who.name.len().saturating_add(who.email.len()) <= MAX_INHERITED;
-            let said = self
-                .file
-                .events
-                .get(index)
-                .map(|series| (series.organizer.as_ref().filter(|who| fits(who)).cloned(), series.occurrence_instant(day, self.offset_at)));
+            let said = self.file.events.get(index).map(|series| {
+                // (A whole day is named by its midnight in UTC, whatever zone the calendar is shown in.)
+                let instant =
+                    if series.all_day { DateTime::at_midnight(day).to_timestamp(0) } else { series.occurrence_instant(day, self.offset_at) };
+                (series.organizer.as_ref().filter(|who| fits(who)).cloned(), instant)
+            });
             if let (Some((organizer, instant)), Some(event)) = (said, self.file.events.get_mut(changed)) {
                 event.organizer = event.organizer.take().or(organizer);
                 event.origin.original = event.origin.original.or(Some(instant));
@@ -391,6 +392,9 @@ pub(crate) fn changed_day(series: &Event, event: &Event, offset_at: OffsetAt) ->
         When::Date(day) => Stamp::plain(When::Date(day)),
         // (The day as written counts where the series has that occurrence at the instant: on a day
         // the clocks skip, the instant alone is the day after. [`day_written`])
+        When::Local(written) if series.all_day && DateTime::at_midnight(written.date).to_timestamp(0) == seconds => {
+            Stamp::plain(When::Date(written.date))
+        }
         When::Local(written) if series.zone().is_none() && series.occurrence_instant(written.date, offset_at) == seconds => {
             Stamp::plain(When::Local(written))
         }

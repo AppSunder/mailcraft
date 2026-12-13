@@ -551,6 +551,22 @@ fn a_changed_day_of_a_series_without_a_zone_is_the_day_it_names() {
     }
 }
 
+/// A changed day of a whole-day series, named with a time, is that day in whichever zone the calendar
+/// is shown later, and never the deleted one beside it.
+#[test]
+fn a_whole_days_changed_day_stays_that_day_when_the_zone_changes() {
+    let file = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART;VALUE=DATE:20261012\r\nRRULE:FREQ=DAILY;COUNT=9\r\n\
+        EXDATE;VALUE=DATE:20261013\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID:20261014T000000\r\nSUMMARY:Moved\r\n\
+        DTSTART;VALUE=DATE:20261015\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let zones = ["UTC", "Asia/Tokyo", "America/New_York"].map(zone);
+    for (read, shown) in zones.iter().flat_map(|read| zones.iter().map(move |shown| (*read, *shown))) {
+        let events = read_in(file, read).events;
+        let text = write_series(&events[0], &events[1..], &options(), Some(shown), &|_| 0);
+        assert!(text.contains("RECURRENCE-ID;VALUE=DATE:20261014") && text.contains("SUMMARY:Moved"), "{} {}: {text}", read.id(), shown.id());
+        assert!(text.contains("EXDATE;VALUE=DATE:20261013") && text.matches("EXDATE").count() == 1, "{text}");
+    }
+}
+
 /// Every changed day that names nobody is given its series' organizer, but not one of a length that
 /// thousands of copies of would fill the memory.
 #[test]
