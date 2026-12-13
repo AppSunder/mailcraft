@@ -71,7 +71,7 @@ pub struct Seen {
     pub bare: bool,
 }
 /// Most events one resource is taken to hold (a series with its changed occurrences).
-const MAX_PER_RESOURCE: usize = 1_000;
+pub(super) const MAX_PER_RESOURCE: usize = 1_000;
 /// Most calendars a mailbox has (as for those made elsewhere).
 pub(crate) const MAX_CALENDARS: usize = 200;
 /// Longest line (a title, a place, a name, a category) and note kept of a server's event, and

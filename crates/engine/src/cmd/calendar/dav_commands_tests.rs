@@ -402,3 +402,45 @@ fn a_calendar_servers_meeting_is_sent_on_as_mail_with_the_item() {
     }
     assert!(outbox(&w.s).is_empty() && w.s.mailbox.event_changes.is_empty());
 }
+
+/// The days of a series that were changed on the server go with it, as changed days of the
+/// series, in the mail and in a saved file; a day deleted there is in neither.
+#[test]
+fn a_series_takes_its_moved_days_along_and_not_its_deleted_ones() {
+    let mut w = world("IMAP");
+    // The 22nd moved to the 23rd at three, the 29th moved by two hours (named in UTC), 5 November deleted.
+    let series = SERIES.replace("RRULE", "EXDATE;TZID=America/New_York:20261105T100000\r\nRRULE");
+    let moved = "END:VEVENT\r\nBEGIN:VEVENT\r\nUID:series\r\nRECURRENCE-ID;TZID=America/New_York:20261022T100000\r\nSUMMARY:Weekly, moved\r\n\
+        DTSTART;TZID=America/New_York:20261023T150000\r\nDTEND;TZID=America/New_York:20261023T160000\r\n\
+        ORGANIZER;CN=Bo Marsh:mailto:bo@example.org\r\nATTENDEE;CN=Ada:mailto:ada@example.org\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT5M\r\nEND:VALARM\r\n\
+        END:VEVENT\r\nBEGIN:VEVENT\r\nUID:series\r\nRECURRENCE-ID:20261029T140000Z\r\nSUMMARY:Weekly, later\r\n\
+        DTSTART:20261029T160000Z\r\nDTEND:20261029T170000Z\r\n";
+    let account = w.account;
+    apply(&mut w.s, account, None, vec![read(vec![change("s.ics", "\"2\"", &ics("", &format!("{series}{moved}")))], true, false, "token-2")]);
+    assert_eq!(w.s.mailbox.event(w.series).unwrap().exceptions.len(), 3);
+    w.s.run("calendar.forward", &json!({"id": w.series, "to": "dana@example.org", "send": true})).unwrap();
+    let mailed = String::from_utf8_lossy(&outbox(&w.s)[0].attachments[0].data).into_owned();
+    assert!(!mailed.contains("ATTENDEE") && !mailed.contains("VALARM"), "{mailed}");
+    let mut saved = |v: Value| {
+        let answer = w.s.run("file.exportCalendar", &v).unwrap();
+        String::from_utf8(crate::cmd::base64_decode(answer["data"].as_str().unwrap()).unwrap()).unwrap()
+    };
+    let (one, all) = (saved(json!({"id": w.series})), saved(json!({"calendar": w.calendar})));
+    for (what, text) in [("mail", mailed), ("event", one), ("calendar", all)] {
+        // One series for another program: the changed days have its UID, and are not skipped by it.
+        assert_eq!(text.matches("UID:series\r\n").count(), 3, "{what}: {text}");
+        assert_eq!(text.matches("RECURRENCE-ID;TZID=America/New_York:").count(), 2, "{what}: {text}");
+        assert!(text.contains("RECURRENCE-ID;TZID=America/New_York:20261029T100000"), "{what}: {text}");
+        assert_eq!(text.matches("EXDATE").count(), 1, "{what}: {text}");
+        assert!(text.contains("EXDATE;TZID=America/New_York:20261105T100000"), "{what}: {text}");
+        // And read back it is what it was.
+        let events = mailcraft_ical::parse(&text, &|_| 0).events;
+        let series = events.iter().find(|e| e.recurrence.is_some()).unwrap();
+        let mut skipped = series.exceptions.clone();
+        skipped.sort();
+        assert_eq!(skipped.iter().map(|d| d.iso()).collect::<Vec<_>>(), ["2026-10-22", "2026-10-29", "2026-11-05"], "{what}");
+        let start = |title: &str| events.iter().find(|e| e.title == title).unwrap().start.iso();
+        assert!(start("Weekly, moved").starts_with("2026-10-23T19:00"), "{what}: {text}");
+        assert!(start("Weekly, later").starts_with("2026-10-29T16:00"), "{what}: {text}");
+    }
+}

@@ -1209,24 +1209,27 @@ fn reply_message(
 /// own calendars. It is for the Outbox of the mailbox's first account that sends its mail.
 ///
 /// What the owner made of the item for their own use (its reminder, its categories, that it is
-/// private) and who else is invited stay here: the file says what, when and where.
+/// private) and who else is invited stay here: the file says what, when and where. A series takes
+/// the days of it that were changed along.
 pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: &str) -> Result<Message, CmdError> {
     let sends = |account: &&mailcraft_model::Account| account.kind.sends_mail() && s.mailbox.folder_of_kind(account.id, FolderKind::Outbox).is_some();
     let owner = s.mailbox.default_account().filter(sends).or_else(|| s.mailbox.accounts.iter().find(sends));
     let owner = owner.cloned().ok_or_else(|| fail("No account here has a mail server to send this through."))?;
     let outbox = s.mailbox.folder_of_kind(owner.id, FolderKind::Outbox).ok_or_else(|| fail("this account has no Outbox folder"))?;
-    let item = Event {
+    let item = |event: &Event| Event {
         attendees: Vec::new(),
         categories: Vec::new(),
         reminder_minutes: None,
         private: false,
         proposals: Vec::new(),
-        origin: Origin::default(),
+        origin: Origin { original: event.origin.original, ..Origin::default() },
         ..event.clone()
     };
+    let items: Vec<Event> = std::iter::once(event).chain(super::changed_days(s, event)).map(item).collect();
+    let items: Vec<&Event> = items.iter().collect();
     let now = s.now();
     // (With its times as the item has them: in its own zone, or the one the calendar is shown in.)
-    let ics = mailcraft_ical::write_in(&[&item], &[], &WriteOptions { method: "PUBLISH".into(), now }, Some(s.zone()));
+    let ics = mailcraft_ical::write_in(&items, &[], &WriteOptions { method: "PUBLISH".into(), now }, Some(s.zone()));
     let title: String = event.title.chars().filter(|c| !c.is_control()).take(200).collect();
     let twelve = s.dated().conventions.twelve_hour; // text for recipients: the language's clock, not the owner's display choice
     let when = if event.all_day {
