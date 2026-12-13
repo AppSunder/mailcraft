@@ -979,6 +979,9 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     }
     match id {
         "compose.discard" if writing => return Access::Asked(Class::Delete),
+        // Agreeing that the account's server keeps mail it can read, from now on (#1523), is the owner's
+        // every time too. (Here, as it is a send already: what is asked below is of the others.)
+        "mail.sendAgain" if agrees_to_readable_copies(s, params) => return Access::Asked(Class::Send),
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
@@ -1009,8 +1012,6 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         // A message that was to go Digitally signed going without: the owner says so in the
         // window, every time, whatever `--allow` says (turning Sign on is the agent's to do).
         "compose.sign" if sign_turns_off(s, params) => Access::Asked(Class::Send),
-        // Agreeing that the account's server keeps mail it can read, from now on (#1523): as above.
-        "mail.sendAgain" if agrees_to_readable_copies(s, params) => Access::Asked(Class::Send),
         "mail.unsubscribe" if sends => Access::Owner(Class::Send),
         // A command that closes the message being written, or puts another in its place, saves
         // what isn't saved of it first (#442). Letting that go instead (`discard`) is throwing it
