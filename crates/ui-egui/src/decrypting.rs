@@ -201,6 +201,7 @@ impl MailApp {
         if gone != self.decryption_gen {
             self.decryption_gen = gone;
             crate::reading::forget_layouts(ctx, |m| self.session.decrypted_view_gone(m));
+            crate::mail_view::forget_previews(ctx, |m| self.session.decrypted_view_gone(m));
             self.session.layouts_dropped();
         }
     }

@@ -744,3 +744,54 @@ fn a_clear_invitation_beside_an_encrypted_message_is_listed_and_hides_no_file() 
     assert!(shown(&harness, "invite.ics") && shown(&harness, "not encrypted"), "the invitation isn't listed");
     assert!(shown(&harness, "secret.pdf"), "a file of what was encrypted is hidden");
 }
+
+/// The list as it is drawn: what a row says of a message that is open, for an account whose server stores
+/// every message encrypted (#1520) and for any other; and that it goes with the message.
+#[test]
+fn the_row_of_an_opened_message_shows_its_words_only_where_the_server_cant_say() {
+    for by_server in [true, false] {
+        let (mut app, ids, _) = app_with(1);
+        app.overlay_scroll_bars = false;
+        for a in &mut app.session.mailbox.accounts {
+            a.encrypted_bodies = by_server;
+        }
+        app.session.mailbox_changed();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, app: &mut MailApp| {
+                    let ctx = ui.ctx().clone();
+                    app.logic(&ctx);
+                    app.ui(ui);
+                },
+                app,
+            );
+        harness.run_steps(4);
+        assert!(harness.state().hit.rect("message", ids[0]).is_some(), "the message is in view");
+        let line = |harness: &egui_kittest::Harness<'static, MailApp>| crate::mail_view::remembered_preview(&harness.ctx, ids[0]).unwrap_or_default();
+        let clip = |app: &MailApp| crate::reading::row_marks(&app.session, app.session.mailbox.message(ids[0]).unwrap()).1;
+        assert!(!line(&harness).contains(SECRET));
+        // (Its file is the encrypted message itself: no paperclip where every message has one.)
+        assert_eq!(clip(harness.state()), !by_server);
+        let s = &mut harness.state_mut().session;
+        let job = s.begin_decrypt(ids[0]).unwrap();
+        s.finish_decrypt(ids[0], job.token, Ok(plain(true)));
+        harness.state_mut().decrypted_drawn = None;
+        harness.run_steps(3);
+        assert_eq!(line(&harness).contains(SECRET), by_server);
+        if by_server {
+            assert!(harness.state().decrypted_drawn.is_some(), "a screenshot for an agent waits");
+        }
+        // Let go of, with its row and the reading pane drawn no more: the line is forgotten.
+        harness.state_mut().run("view.readingPane", json!({"value": "off"})).unwrap();
+        harness.state_mut().run("view.filter", json!({"value": "flagged"})).unwrap();
+        harness.run_steps(3);
+        assert_eq!(line(&harness).contains(SECRET), by_server, "kept while it is open");
+        harness.state_mut().session.forget_decryption(ids[0]);
+        harness.run_steps(3);
+        assert!(!line(&harness).contains(SECRET), "the words of a message that was let go of are still in the list");
+    }
+}

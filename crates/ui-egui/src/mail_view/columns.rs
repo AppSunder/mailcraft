@@ -201,7 +201,7 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
             _ => String::new(),
         };
         let icon = match column {
-            Column::Attachments if crate::reading::list_marks(m).1 => Some("attach"),
+            Column::Attachments if crate::reading::row_marks(&app.session, m).1 => Some("attach"),
             Column::Importance if m.importance == Importance::High => Some("highImportance"),
             Column::Importance if m.importance == Importance::Low => Some("lowImportance"),
             Column::Flag if m.flag == FlagStatus::Flagged => Some("flag"),
@@ -249,7 +249,7 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
                 None
             };
             // A meeting that came by mail wears its mark, as in the list without columns.
-            let meeting = crate::reading::list_marks(m).0;
+            let meeting = crate::reading::row_marks(&app.session, m).0;
             for mark in [meeting, m.pinned.then_some("pin"), response].into_iter().flatten() {
                 icons::paint(&p, Rect::from_center_size(pos2(left + 7.0, cell.center().y), vec2(12.0, 12.0)), mark, t.text_dim, t.accent);
                 left += 16.0;
