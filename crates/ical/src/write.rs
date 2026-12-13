@@ -48,7 +48,7 @@ pub fn write_in(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: O
 /// [`write_in`] for one series with its changed instances, as [`parse`](crate::parse) gives them
 /// (the uid of each is the series', `#` and the `RECURRENCE-ID`): each is written under the series'
 /// `UID` with its `RECURRENCE-ID` by the series' clock, and the series doesn't skip its day. One
-/// that is no day the series skips is an event of its own, as is every one without a `zone`.
+/// that isn't known to be a day the series skips is left out, as is every one without a `zone`.
 pub fn write_series(series: &Event, changed: &[Event], opts: &WriteOptions, zone: Option<Zone>) -> String {
     let events: Vec<&Event> = std::iter::once(series).chain(changed).collect();
     write_all(&events, &[], opts, zone, true)
@@ -57,6 +57,18 @@ pub fn write_series(series: &Event, changed: &[Event], opts: &WriteOptions, zone
 /// `series`: the first event is a series, and the others its changed instances.
 fn write_all(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Option<Zone>, series: bool) -> String {
     let zone = zone.filter(|zone| !zone.is_local());
+    let series = events.first().copied().filter(|_| series);
+    // The days of the series that are written as changed instances: each once.
+    let mut days: HashSet<Date> = HashSet::new();
+    // (Each event, with the day it stands in for. What is no day of the series isn't written.)
+    let events: Vec<(&Event, Option<(&Event, Date)>)> = match series {
+        None => events.iter().map(|event| (*event, None)).collect(),
+        Some(series) => {
+            let day = |event: &Event| zone.and_then(|here| changed_day(series, event, &|instant| here.offset_at(instant)));
+            let changed = events.iter().skip(1).filter_map(|event| Some((*event, Some((series, day(event)?)))));
+            std::iter::once((series, None)).chain(changed.filter(|(_, of)| of.is_some_and(|(_, day)| days.insert(day)))).collect()
+        }
+    };
     let mut out = String::new();
     fold(&mut out, "BEGIN:VCALENDAR");
     fold(&mut out, "VERSION:2.0");
@@ -68,7 +80,7 @@ fn write_all(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Opti
     if let Some(here) = zone {
         // The zones the events name, each with the years its times fall in.
         let mut named: BTreeMap<String, (Zone, i32, i32)> = BTreeMap::new();
-        for event in events.iter().filter(|event| !event.all_day) {
+        for (event, _) in events.iter().filter(|(event, _)| !event.all_day) {
             let times = Zoned::of(event, here);
             let last = match &event.recurrence {
                 Some(rule) => rule.until.map_or(times.first.date.year.saturating_add(SERIES_YEARS), |until| until.year),
@@ -86,16 +98,8 @@ fn write_all(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Opti
         }
     }
     let stamp = format_utc(opts.now);
-    let series = events.first().copied().filter(|_| series);
-    // The days of the series that are written as changed instances: each once.
-    let mut days: HashSet<Date> = HashSet::new();
-    let mut of: Vec<Option<(&Event, Date)>> = Vec::with_capacity(events.len());
-    for event in events {
-        let day = series.zip(zone).and_then(|(series, here)| Some((series, changed_day(series, event, &|instant| here.offset_at(instant))?)));
-        of.push(day.filter(|(_, day)| days.insert(*day)));
-    }
-    for (n, (event, of)) in events.iter().zip(of).enumerate() {
-        write_event(&mut out, event, &stamp, zone, of, &|day| n == 0 && days.contains(&day));
+    for (event, of) in &events {
+        write_event(&mut out, event, &stamp, zone, *of, &|day| of.is_none() && days.contains(&day));
     }
     for task in tasks {
         write_task(&mut out, task, &stamp);

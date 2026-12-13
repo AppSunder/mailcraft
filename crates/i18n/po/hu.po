@@ -30137,7 +30137,7 @@ msgid "this series has too many cancelled days"
 msgstr "Ez a sorozat túl sok törölt nap"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "Ez a sorozat túl sok változás nap"

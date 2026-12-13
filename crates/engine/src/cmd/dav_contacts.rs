@@ -285,6 +285,8 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
             let tag = if read.complete { tag } else { c.ctag.clone() };
             // (One that stopped short with nothing to go on from leaves the token where it was.)
             let token = if read.complete || !token.is_empty() { token } else { c.sync_token.clone() };
+            // (Part of the way, though nothing was new here: the rest isn't left for a quarter of an hour.)
+            more |= !read.complete && token != c.sync_token;
             if (&c.sync_token, &c.ctag) != (&token, &tag) {
                 (c.sync_token, c.ctag) = (token, tag);
                 changed = true;
