@@ -472,8 +472,8 @@ msgstr ""
 msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
 msgstr ""
 
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/remote.rs crates/ui-egui/src/dialogs.rs
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
 msgstr ""
 
@@ -10172,7 +10172,7 @@ msgid "New Mailbox"
 msgstr ""
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 msgid "New Meeting"
 msgstr ""
 
@@ -11473,8 +11473,8 @@ msgstr ""
 msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
 msgstr ""
 
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/dialogs.rs
 msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
 msgstr ""
 

@@ -172,7 +172,15 @@ ORGANIZER;CN=Bo:mailto:bo@example.org\r\nATTENDEE:mailto:ada@example.org\r\nEND:
             a.session.sel.event = Some(gym);
             a.session.sel.event_day = mailcraft_time::Date::new(2026, 12, 8);
             let said = a.run(id, params);
-            (asked(&mut a).map(|(_, _, question)| question.title), said.is_err())
+            let question = asked(&mut a).map(|(_, _, question)| question);
+            // (What is always refused is never among the ways on.)
+            if writes && let Some(q) = question.as_ref().filter(|_| id != "calendar.respond") {
+                let mut offered = vec![&q.with];
+                offered.extend(q.more.iter().map(|(_, with)| with));
+                let only = if id == "calendar.delete" { json!({"scope": "series"}) } else { json!({"send": false}) };
+                assert_eq!(offered, vec![&only], "{id}");
+            }
+            (question.map(|q| q.title), said.is_err())
         };
         let refused = (None, true);
         let only_on = |title: &str| if writes { (Some(title.to_string()), false) } else { refused.clone() };
@@ -182,7 +190,7 @@ ORGANIZER;CN=Bo:mailto:bo@example.org\r\nATTENDEE:mailto:ada@example.org\r\nEND:
         assert_eq!(asks("calendar.delete", json!({"id": gym})), only_on("Delete Recurring Item"));
         assert_eq!(
             asks("calendar.new", json!({"title": "New", "start": start, "attendees": "bo@example.org", "calendar": calendar})),
-            only_on("Send This Invitation?")
+            only_on("New Meeting")
         );
         for (id, params) in [
             ("calendar.delete", json!({"id": event})),

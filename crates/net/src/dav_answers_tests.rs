@@ -83,6 +83,52 @@ fn the_question_is_asked_in_a_run_that_stops_at_its_limits() {
     assert_eq!((out.problem, schedules(&out, "Work")), (DavProblem::Limits, Some(true)));
 }
 
+/// Two servers behind one account: the first with another password by now, or asking to be left
+/// alone (`busy`), or unreachable; the second goes dead when its calendars are read (`dead`).
+struct Two<'a> {
+    first: &'a StandIn,
+    second: &'a StandIn,
+    busy: bool,
+    dead: bool,
+}
+
+impl HttpExchange for Two<'_> {
+    fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        if request.url().starts_with(ORIGIN) {
+            let answer = self.first.exchange(request)?;
+            return Ok(if self.busy { HttpResponse::new(503, Vec::new()).with_field("retry-after", "600") } else { answer });
+        }
+        if self.dead {
+            return Err(TransportError::Unreachable);
+        }
+        self.second.exchange(request)
+    }
+}
+
+/// What stopped an answer on one server is what the run ends with, however the read of the other
+/// ended: at the run's limits, or with a trouble of its own that says less.
+#[test]
+fn what_stopped_an_answer_is_said_over_the_limits_of_the_run() {
+    const OTHER: &str = "https://cal.example.net";
+    for (busy, dead) in [(false, false), (true, false), (false, true)] {
+        let first = StandIn::new(ORIGIN, USER, if busy { PASSWORD } else { "changed" }).unwrap();
+        first.add_calendar("work", "Work", false);
+        let second = StandIn::new(OTHER, USER, PASSWORD).unwrap();
+        second.add_calendar("big", "Big", false);
+        for n in 0..10 {
+            second.put_directly("big", &format!("{n}.ics"), &meeting("ACCEPTED").replace("UID:m1", &format!("UID:n{n}"))).unwrap();
+        }
+        let mut ask = DavAsk { list_homes: true, ..answer(&first, "\"1\"") };
+        ask.homes.push(format!("{OTHER}/dav/cal/owner/"));
+        let x = Two { first: &first, second: &second, busy, dead };
+        let out = run(&ask, &|_| Some(PASSWORD.to_string()), &x, 1_791_993_600, &Limits { changes: 4, ..Limits::default() });
+        let expected = if busy { (DavProblem::Busy, 600) } else { (DavProblem::WrongPassword, 0) };
+        assert_eq!((out.problem, out.wait), expected, "{busy} {dead}");
+        assert_eq!(out.collections.iter().map(|c| c.changes.len()).sum::<usize>(), if dead { 0 } else { 4 }, "the other's came");
+        assert!(first.seen().iter().filter(|r| r.credential).count() <= 1, "one request with the password, not one more");
+    }
+}
+
 /// A server that stumbles over one method: what it answers (`None`: the connection breaks), after
 /// handling the request or instead of it.
 struct Stumbles<'a> {

@@ -2013,12 +2013,21 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     if matches!(id, "calendar.new" | "calendar.newMeeting") {
         // A new meeting in a calendar an account's server keeps: the server sends the invitations.
         let Some(Mail::Invitation(n)) = mail_of(&app.session, id, params).filter(|_| has("title") && !has("send")) else { return None };
+        let keep = tl!("Don't Send, Keep on This Computer");
+        // (A calendar server's calendar takes no meeting from here, sent or not: keeping it on this
+        // computer is the one way on.)
+        let into = params.get("calendar").and_then(Value::as_u64).unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(&app.session));
+        if mailcraft_engine::cmd::remote::dav_takes(&app.session, into) {
+            let why = tl!(
+                "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+            );
+            return Some(Question::new(tl!("New Meeting"), format!("{} {why}", invited_line(n)), keep, json!({"send": false})));
+        }
         let text = format!(
             "{} {}",
             invited_line(n),
             tl!("Send the invitation to them? The account's server sends it by mail as soon as the meeting is saved.")
         );
-        let keep = tl!("Don't Send, Keep on This Computer");
         return Some(Question::new(tl!("Send This Invitation?"), text, tl!("Send"), json!({"send": true})).or(keep, json!({"send": false})));
     }
     // A batch of calendar items is asked about as the set it names, never as the one in focus:
@@ -2077,6 +2086,12 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
             _ => tl!("Change Recurring Item"),
         };
         let name: String = e.title.chars().filter(|c| !c.is_control()).take(80).collect();
+        // (On a calendar server only the whole series can go.)
+        if id == "calendar.delete" && mailcraft_engine::cmd::remote::dav_takes(&app.session, e.calendar) {
+            let why =
+                tl!("One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server.");
+            return Some(Question::new(title, format!("\"{name}\"\n\n{why}"), tl!("The Entire Series"), json!({"scope": "series"})));
+        }
         let text = crate::i18n::fmt(
             tl!("\"{name}\" is one of a series. Do you mean just the one on {day}, or the entire series?"),
             &[("name", &name), ("day", &crate::dates::long(day))],

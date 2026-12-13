@@ -378,9 +378,10 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             (c.unread, c.unread_at, c.unread_for) = (0, None, 0);
         }
         let mut never_read = false;
-        // (While the answer is out, `retry_at` is when it may next count as not seen.)
+        // (While the answer is out, `retry_at` is when it may next count as not seen. One further
+        // off was noted by a clock that was ahead.)
         let not_seen = |failures: &mut u32, next: &mut i64| {
-            if *next <= now {
+            if *next <= now || *next > now.saturating_add(TRY_EVERY) {
                 (*failures, *next) = (failures.saturating_add(1), now.saturating_add(TRY_EVERY));
             }
         };

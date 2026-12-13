@@ -569,8 +569,8 @@ msgstr "A naptárváltást még nem lehetett elküldeni, és újra meg kell pró
 msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
 msgstr "A naptárkiszolgáló megjegyzés nélkül küldi el a válaszát. Semmi sem lett elküldve: válaszoljon megjegyzés nélkül, és írjon inkább a szervezőnek."
 
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/remote.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
 msgstr "A naptárkiszolgáló naptára innen fogad találkozókat, megbeszéléseket még nem: a kiszolgáló maga is küldhetne meghívókat. Tartsa a megbeszélést egy ezen a számítógépen lévő naptárban."
@@ -12251,7 +12251,7 @@ msgid "New Mailbox"
 msgstr "Új postafiók"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "Új értekezlet"
@@ -13814,8 +13814,8 @@ msgstr "Miután a kiszolgáló elfogadta, a MailCraft a rendszer hitelesítőada
 msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
 msgstr "Egy naptárkiszolgálón lévő sorozat egyetlen napjára innen csak akkor lehet válaszolni, ha azt a napot külön módosították. Válaszoljon a teljes sorozatra, vagy arra a napra a kiszolgálón."
 
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
 msgstr "A naptárkiszolgálón lévő sorozat egyetlen napja innen még nem törölhető: törölje az egész sorozatot, vagy azt a napot a kiszolgálón."

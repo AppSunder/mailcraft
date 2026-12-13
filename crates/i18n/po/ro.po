@@ -568,8 +568,8 @@ msgstr "O modificare a calendarului nu a putut fi trimisă încă și va fi reî
 msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
 msgstr "Un server de calendar trimite răspunsul dvs. fără notă. Nu s-a trimis nimic: răspundeți fără notă și scrieți în schimb organizatorului."
 
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/remote.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
 msgstr "Un calendar al unui server de calendare acceptă de aici programări, dar încă nu ședințe: serverul ar putea trimite singur invitații. Păstrați ședința într-un calendar de pe acest computer."
@@ -12295,7 +12295,7 @@ msgid "New Mailbox"
 msgstr "Cutie poștală nouă"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "Întâlnire nouă"
@@ -13858,8 +13858,8 @@ msgstr "După ce serverul o acceptă, MailCraft o păstrează în depozitul de a
 msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
 msgstr "La o singură zi a unei serii de pe un server de calendar se poate răspunde de aici numai dacă acea zi a fost modificată separat. Răspundeți la toată seria, sau la acea zi pe server."
 
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
 msgstr "O zi dintr-o serie de pe un server de calendare nu poate fi încă ștearsă de aici: ștergeți toată seria sau acea zi pe server."

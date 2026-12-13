@@ -566,8 +566,8 @@ msgstr "Non è stato ancora possibile inviare una modifica al calendario; verrà
 msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
 msgstr "Un server del calendario invia la risposta senza nota. Non è stato inviato nulla: rispondere senza nota e scrivere invece all'organizzatore."
 
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/remote.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
 msgstr "Un calendario di un server di calendari accetta appuntamenti da qui, ma non ancora riunioni: il server potrebbe inviare inviti da solo. Tieni la riunione in un calendario di questo computer."
@@ -12254,7 +12254,7 @@ msgid "New Mailbox"
 msgstr "Nuova cassetta postale"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "Nuova riunione"
@@ -13814,8 +13814,8 @@ msgstr "Una volta accettata dal server, MailCraft la conserva nell’archivio de
 msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
 msgstr "A un solo giorno di una serie su un server del calendario si può rispondere da qui solo se quel giorno è stato modificato a parte. Rispondere all'intera serie, o a quel giorno sul server."
 
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
 msgstr "Un giorno di una serie su un server di calendari non può ancora essere eliminato da qui: elimina l'intera serie, o quel giorno sul server."

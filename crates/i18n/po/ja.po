@@ -566,8 +566,8 @@ msgstr "予定表の変更をまだ送信できませんでした。再試行さ
 msgid "A calendar server sends your answer without a note. Nothing was sent: answer without one, and write to the organizer instead."
 msgstr "予定表サーバーはメモなしで回答を送信します。何も送信されていません。メモなしで回答し、代わりに開催者にメールを書いてください。"
 
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/remote.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
 msgstr "予定表サーバーの予定表には、ここから予定を登録できますが、会議はまだ登録できません。サーバーが自動的に招待を送信する可能性があります。会議はこのコンピューター上の予定表に保存してください。"
@@ -12250,7 +12250,7 @@ msgid "New Mailbox"
 msgstr "新しいメールボックス"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "新しい会議"
@@ -13813,8 +13813,8 @@ msgstr "サーバーが受け入れると、MailCraft はファイル › オプ
 msgid "One day of a series on a calendar server can be answered from here only when that day was changed on its own. Answer the whole series, or that day on the server."
 msgstr "予定表サーバー上の定期的なアイテムの 1 日分にここから回答できるのは、その日が個別に変更されている場合だけです。定期的なアイテム全体に回答するか、その日についてはサーバー上で回答してください。"
 
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
 msgstr "予定表サーバー上の定期的なアイテムの1日だけを、まだここから削除できません。定期的なアイテム全体を削除するか、サーバー上でその日を削除してください。"

@@ -941,6 +941,25 @@ fn quick_runs_dont_use_up_the_tries_of_an_answer() {
     assert!(given_up.is_some(), "and not for ever");
 }
 
+/// The answer went up while the computer's clock was a year ahead: with the clock right again, it
+/// is given up after its tries all the same, not a year later.
+#[test]
+fn a_clock_that_was_ahead_leaves_no_answer_out_for_ever() {
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    accept(&mut s, "Review");
+    ask(&mut s, account);
+    let now = s.clock.now;
+    s.clock.now = now.map(|now| now + 365 * 86_400);
+    apply(&mut s, account, None, Some(DavPutOver::Done), vec![change("\"1\"", &said("NEEDS-ACTION"))]);
+    s.clock.now = now;
+    let given_up = (0..super::dav_answers::MAX_TRIES).find(|_| {
+        s.clock.now = s.clock.now.map(|now| now + 60);
+        assert!(ask(&mut s, account).answers.is_empty(), "never put again");
+        apply(&mut s, account, None, None, vec![change("\"1\"", &said("NEEDS-ACTION"))])["unanswered"] != json!([])
+    });
+    assert!(given_up.is_some());
+}
+
 /// A meeting on a calendar that a listing brought after a step of the owner's: undone, the step
 /// and the answer go and the calendar stays; done again, the one answer is there to send.
 #[test]

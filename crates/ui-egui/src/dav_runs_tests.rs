@@ -6,7 +6,7 @@
 //! stand-in of `mailcraft-dav`.
 
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
@@ -306,4 +306,77 @@ fn what_waits_to_go_up_goes_at_once_and_once_during_a_long_first_read() {
     let answers = &w.app.session.mailbox.event(event).unwrap().attendees;
     assert_eq!(answers[0].response, mailcraft_model::Response::Accepted);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two servers behind one account: the first refuses the password, or says when to come back, as an
+/// appointment goes up, while the second is in a long first read. The window says so and holds to
+/// it: the refused password goes once, not with every run of the other's read, and what the other
+/// brought is here.
+#[test]
+fn a_server_that_refuses_is_left_alone_while_another_is_in_a_long_first_read() {
+    const OTHER: &str = "https://cal.example.net";
+    for busy in [false, true] {
+        let mut w = world(&["work"], Limits::default());
+        w.app.session.switch_dav(Some("1"));
+        put(&w.server, "work", [1], "");
+        // (What the first is once its password is another one.)
+        let locked = Arc::new(StandIn::new(ORIGIN, USER, "changed").unwrap());
+        let second = StandIn::new(OTHER, USER, "pw").unwrap();
+        second.add_calendar("big", "big", false);
+        put(&second, "big", 0..200, "");
+        let homes = [ORIGIN, OTHER].map(|origin| format!("{origin}/dav/cal/owner/"));
+        w.app.execute("account.davSet", json!({"id": w.account, "calendarHomes": homes})).unwrap();
+        let (refuses, seen) = (Arc::new(AtomicBool::new(false)), w.runs.clone());
+        let x = Two { first: w.server.clone(), locked: locked.clone(), second, busy, refuses: refuses.clone() };
+        w.app.services.dav = Some(Box::new(move |job: DavJob| {
+            let download = mailcraft_net::dav::run(&job.ask, &|origin| job.passwords.get(origin).cloned(), &x, NOW, &small(10));
+            seen.lock().unwrap().push(download.clone());
+            let (send, receive) = std::sync::mpsc::channel();
+            send.send(DavDone { download }).unwrap();
+            receive
+        }));
+        for _ in 0..3 {
+            assert_eq!(w.run().0.problem, DavProblem::Limits);
+        }
+        let calendar = w.app.session.mailbox.events.values().find(|e| e.title == "work-1").unwrap().calendar;
+        let had = w.here("big").len();
+        refuses.store(true, Ordering::SeqCst);
+        w.app.execute("calendar.new", json!({"title": "new", "start": "2026-12-02T10:00", "calendar": calendar})).unwrap();
+        let before = w.runs.lock().unwrap().len();
+        for _ in 0..12 {
+            w.app.dav.next = 0.0;
+            w.app.dav_tick();
+        }
+        let problem = if busy { DavProblem::Busy } else { DavProblem::WrongPassword };
+        let after: Vec<DavProblem> = w.runs.lock().unwrap()[before..].iter().map(|d| d.problem).collect();
+        assert_eq!(after, vec![problem], "one run, and then it is left alone");
+        assert_eq!(locked.seen().iter().filter(|r| r.credential).count(), usize::from(!busy), "the password goes once");
+        assert_eq!(w.here("big").len(), had + 10, "what the other brought is here");
+        assert_eq!(w.app.session.mailbox.event_changes.len(), 1, "and what was made still waits");
+        if busy {
+            let until = w.app.dav.trouble.get(&w.account).map_or(0.0, |(_, until)| *until);
+            assert!(until - now_ms() > 500_000.0, "as long as it said");
+        }
+    }
+}
+
+/// Two origins; the first refuses everything once `refuses` is set: the password (as `locked`
+/// does), or for now (`busy`).
+struct Two {
+    first: Arc<StandIn>,
+    locked: Arc<StandIn>,
+    second: StandIn,
+    busy: bool,
+    refuses: Arc<AtomicBool>,
+}
+
+impl HttpExchange for Two {
+    fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        match (request.url().starts_with(ORIGIN), self.refuses.load(Ordering::SeqCst)) {
+            (false, _) => self.second.exchange(request),
+            (true, false) => self.first.exchange(request),
+            (true, true) if self.busy => Ok(HttpResponse::new(503, Vec::new()).with_field("retry-after", "600")),
+            (true, true) => self.locked.exchange(request),
+        }
+    }
 }

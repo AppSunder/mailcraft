@@ -312,7 +312,7 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         return out;
     }
     let ended = run.work(ask, &homes, left_out, &mut out);
-    if let Err(Fail::Stop(problem)) = ended {
+    if let Some(problem) = run.worst(&ended) {
         out.problem = problem;
     } else if run.errors {
         // (So that the window says it, rather than the run going round the same failure quietly.)
@@ -327,6 +327,16 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
 }
 
 impl Run<'_> {
+    /// What a run that `ended` so is said to have stopped at. An origin that refused the password,
+    /// and then what stopped a change, come before how the read of the others ended: told of that
+    /// alone (there is more to read, mostly), the window would be back in seconds with the same
+    /// password.
+    fn worst(&self, ended: &Result<(), Fail>) -> Option<DavProblem> {
+        let refused = |site: &Site| site.stopped == Some(DavProblem::WrongPassword) && !self.signed_in.contains(&site.key);
+        let read = if let Err(Fail::Stop(problem)) = ended { Some(*problem) } else { None };
+        self.sites.iter().any(refused).then_some(DavProblem::WrongPassword).or(self.write_stop).or(read)
+    }
+
     fn add_site(&mut self, url: &str) -> bool {
         let Some(key) = mailcraft_model::origin_of(url) else { return false };
         if self.sites.iter().any(|site| site.key == key) {
@@ -571,8 +581,7 @@ impl Run<'_> {
         if matches!(ended, Ok(()) | Err(Fail::Stop(DavProblem::Limits))) {
             self.ask_scheduling(out);
         }
-        ended?;
-        self.write_stop.map_or(Ok(()), |problem| Err(Fail::Stop(problem)))
+        ended
     }
 
     /// Reads each collection in its turn, until the run has brought as much as it may.
@@ -678,7 +687,8 @@ impl Run<'_> {
                     }
                 }
                 Verdict::Wait(seconds) => {
-                    self.wait = seconds;
+                    // (The longest, when several servers say so.)
+                    self.wait = self.wait.max(seconds);
                     return Err(Fail::Stop(DavProblem::Busy));
                 }
                 _ => {
