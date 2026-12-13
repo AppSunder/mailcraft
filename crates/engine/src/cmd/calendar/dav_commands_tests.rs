@@ -507,6 +507,29 @@ fn an_event_with_the_name_of_a_changed_day_is_not_forwarded_with_the_series() {
     }
 }
 
+/// A changed day that names another organizer is of another meeting with the same UID, and stays
+/// here; one that names the same, or nobody, is the series'.
+#[test]
+fn a_changed_day_of_another_organizers_meeting_is_not_forwarded_with_the_series() {
+    let a = "ORGANIZER:mailto:ann@example.org\r\n";
+    for (series, day, goes) in [
+        (a, "ORGANIZER:mailto:ben@example.org\r\n", false),
+        ("", "ORGANIZER:mailto:ben@example.org\r\n", false),
+        (a, "ORGANIZER:MAILTO:Ann@Example.org\r\n", true),
+        (a, "", true),
+        ("", "", true),
+    ] {
+        let text = [
+            vevent(&format!("UID:far\r\n{series}DTSTART:20261012T140000Z\r\nRRULE:FREQ=DAILY;COUNT=20\r\nEXDATE:20261022T140000Z")),
+            vevent(&format!("UID:far\r\n{day}RECURRENCE-ID:20261022T140000Z\r\nSUMMARY:Clinic\r\nDESCRIPTION:Results\r\nDTSTART:20261022T150000Z")),
+        ]
+        .concat();
+        let out = forwarded(false, &text, &|_| {}).unwrap();
+        assert_eq!((out.contains("Clinic"), out.contains("Results"), out.contains("RECURRENCE-ID")), (goes, goes, goes), "{series}{day}: {out}");
+        assert_eq!(out.contains("EXDATE:20261022T140000Z"), !goes, "{series}{day}: {out}");
+    }
+}
+
 /// More changed days than go in one mail: it is said, and no series goes that skips them.
 #[test]
 fn a_series_with_too_many_changed_days_is_not_forwarded_without_them() {
