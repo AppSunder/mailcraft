@@ -30,7 +30,7 @@ const SMIME_OWNER: &[u8] = include_bytes!("../../../crates/smime/testdata/owner.
 const SMIME_KIT: &[u8] = include_bytes!("../../../crates/smime/testdata/kit.enc.der");
 const FAKE_SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----\n\niQEzBAABCAAdFiEE\n=abcd\n-----END PGP SIGNATURE-----\n";
 
-fn secret(user_id: &str, seed: u64) -> SignedSecretKey {
+pub(crate) fn secret(user_id: &str, seed: u64) -> SignedSecretKey {
     let mut params = SecretKeyParamsBuilder::default();
     params.version(KeyVersion::V4).key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(user_id.into());
     let mut sub = SubkeyParamsBuilder::default();
@@ -39,7 +39,7 @@ fn secret(user_id: &str, seed: u64) -> SignedSecretKey {
     params.build().unwrap().generate(StdRng::seed_from_u64(seed)).unwrap()
 }
 
-fn public(secret: &SignedSecretKey) -> Vec<u8> {
+pub(crate) fn public(secret: &SignedSecretKey) -> Vec<u8> {
     SignedPublicKey::from(secret.clone()).to_bytes().unwrap()
 }
 
@@ -85,7 +85,7 @@ fn read(sent: &Message, secret: &SignedSecretKey) -> Option<Vec<u8>> {
     read_bytes(sent.original_bytes()?, secret)
 }
 
-fn read_bytes(body: &[u8], secret: &SignedSecretKey) -> Option<Vec<u8>> {
+pub(crate) fn read_bytes(body: &[u8], secret: &SignedSecretKey) -> Option<Vec<u8>> {
     let text = String::from_utf8_lossy(body);
     let start = text.find("-----BEGIN PGP MESSAGE-----")?;
     let end = text.find("-----END PGP MESSAGE-----")? + "-----END PGP MESSAGE-----".len();

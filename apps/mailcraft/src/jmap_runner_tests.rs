@@ -500,6 +500,53 @@ fn mail_is_uploaded_imported_into_sent_and_submitted_over_http() {
     assert_eq!(served.requests.load(Ordering::Relaxed), server.seen().len());
 }
 
+/// A server that keeps only encrypted mail (#1523): the copy for Sent is encrypted to the owner's own OpenPGP
+/// key, and what goes to others is the message. Without a key nothing goes up.
+#[test]
+fn a_copy_for_a_server_that_keeps_only_encrypted_mail_is_encrypted_to_the_owners_key() {
+    use crate::encrypting_tests::{public, read_bytes, secret};
+    fn key(format: SignatureFormat, address: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        assert_eq!((format, address), (SignatureFormat::OpenPgp, "ada@example.org"));
+        Ok(public(&secret("Ada <ada@example.org>", 72)))
+    }
+    fn none(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        Err("no key".into())
+    }
+    let message = Message {
+        id: 41,
+        from: Address::new("Ada", "ada@example.org"),
+        to: vec![Address::new("", "bob@example.org")],
+        subject: "Lunch".into(),
+        message_id: "lunch-1@example.org".into(),
+        date: 1_791_993_600,
+        body: Body { text: "The vault code is 4417.".into(), html: None },
+        ..Default::default()
+    };
+    let go = |look| {
+        let (server, _) = filled();
+        server.with(|d| {
+            d.identity("ada@example.org");
+            d.encrypted_bodies = Some(serde_json::json!({"emailImportArguments": ["header"], "emailSubmissionArguments": ["plaintextBlobId"]}));
+        });
+        let served = serve(&server);
+        let sends = vec![SendUp { message: 41, mime: Some(Box::new(message.clone())), ..Default::default() }];
+        let request = JmapMailRequest { sends, ..run_request(&served.session, "ada@example.org", true) };
+        let (mut pieces, stop) = (Vec::new(), Stop::new(Arc::new(AtomicBool::new(false))));
+        run_mail_sealing(&request, TOKEN, &stop, &DraftSealer::looking_with(look), &mut |piece| pieces.push(piece));
+        (server, sent_of(&pieces))
+    };
+    let (server, sent) = go(key);
+    assert_eq!(sent, [(41, SendOutcome::Sent)]);
+    server.with(|d| {
+        let (submitted, copy) = (&d.submitted[0], d.email(&d.submitted[0].email).unwrap());
+        assert!(String::from_utf8_lossy(&submitted.raw).contains("4417") && !String::from_utf8_lossy(&copy.raw).contains("4417"));
+        assert_eq!(read_bytes(&copy.raw, &secret("Ada <ada@example.org>", 72)).as_ref(), Some(&submitted.raw));
+    });
+    let (server, sent) = go(none);
+    assert!(matches!(&sent[..], [(41, SendOutcome::Held { lost: false, why })] if why.ends_with("couldn't be encrypted: no key")), "{sent:?}");
+    assert!(!server.seen().iter().any(|seen| seen.path.starts_with("/jmap/upload/")));
+}
+
 #[test]
 fn a_retry_date_is_no_answer_while_the_clock_is_not_set() {
     // A computer just booted, its clock still in 1970.

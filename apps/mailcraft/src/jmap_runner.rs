@@ -38,13 +38,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::Duration;
 
+use mailcraft_engine::cmd::encrypting::Sealer;
 use mailcraft_jmap::fetch::{failed_fetch, fetch_messages};
 use mailcraft_jmap::{
-    Connection, Credentials, Error, HttpExchange, HttpRequest, HttpResponse, RequestKind, RetryAfter, TransportError, UnixTime, failed_run, sync_mail,
+    Connection, Credentials, Error, HttpExchange, HttpRequest, HttpResponse, RequestKind, RetryAfter, TransportError, UnixTime, failed_run,
+    sync_mail_sealing,
 };
+use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::sync::{GraphFetchResult, JmapFetchRequest, JmapMailRequest, JmapMailResult};
 use mailcraft_net::NetError;
 use mailcraft_ui_egui::jmap_mail::{JmapFetchJob, JmapJob};
+
+use crate::encrypting::DraftSealer;
 
 /// A job's own stop: the window's flag (Stop, another mailbox opened), which is shared and set back
 /// for the next run, latched into one that is the job's alone.
@@ -207,12 +212,25 @@ pub(crate) fn run_mail(job: JmapJob, wake: &egui::Context) -> Receiver<JmapMailR
 
 /// [`run_mail`] on this thread: every piece through `emit`, the last one not partial.
 pub(crate) fn run_mail_with(request: &JmapMailRequest, secret: &str, stop: &Stop, emit: &mut dyn FnMut(JmapMailResult)) {
+    run_mail_sealing(request, secret, stop, &DraftSealer::looking_with(openpgp_key), emit);
+}
+
+/// The owner's own OpenPGP key for `address`: one GnuPG has the secret half of here, whose User ID names the
+/// address and which can be encrypted to now. Never a key that only came in with a message.
+fn openpgp_key(format: SignatureFormat, address: &str, signing: Option<&str>, now: i64) -> Result<Vec<u8>, String> {
+    crate::encrypting::own_key(format, address, signing, now)
+        .map_err(|_| "no OpenPGP key of your own for this account's address, in use now, was found with GnuPG on this computer".into())
+}
+
+/// [`run_mail_with`], with what encrypts to the owner's own key for a server that keeps only encrypted mail.
+fn run_mail_sealing(request: &JmapMailRequest, secret: &str, stop: &Stop, sealer: &DraftSealer, emit: &mut dyn FnMut(JmapMailResult)) {
     let Some(credentials) = credentials(&request.email, request.bearer, secret) else {
         return emit(failed_run(request, &Error::CredentialsRefused));
     };
+    let seal = |address: &str, message: &[u8]| sealer.seal(SignatureFormat::OpenPgp, address, message, mailcraft_time::now());
     crate::block_on::block_on(async {
         match Connection::connect(Transport::new(stop.clone()), &request.session, credentials).await {
-            Ok(connection) => sync_mail(&connection, request, stop.flag(), emit).await,
+            Ok(connection) => sync_mail_sealing(&connection, request, Some(&seal), stop.flag(), emit).await,
             // Stopped while signing in: as before anything was read.
             Err(Error::Transport(TransportError::Aborted)) if stop.stopped() => emit(stopped(request)),
             Err(error) => emit(failed_run(request, &error)),
