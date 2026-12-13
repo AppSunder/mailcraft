@@ -5593,9 +5593,10 @@ impl Session {
                         drop(counts_before);
                     }
                     self.counts_through(&changes, (rev_before, messages_at_run), stood, counts_aside);
-                    if history && wipes_history(id) {
+                    if history && (wipes_history(id) || dav_changed(&before.mailbox, &self.mailbox)) {
                         // The mail is gone from this computer (#177): no step brings it back,
-                        // and none holds its content on disk.
+                        // and none holds its content on disk. (Or a server's calendars and
+                        // contacts came or went, [`dav_changed`].)
                         self.dirty = true;
                         self.history.clear();
                         self.redo.clear();
@@ -5732,6 +5733,20 @@ fn changes_owners_message(before: Option<&Compose>, now: Option<&Compose>) -> bo
 /// to undo, as the content they remove would have to stay on disk for it.
 fn wipes_history(id: &str) -> bool {
     matches!(id, "account.remove" | "account.removeSharedMailbox")
+}
+
+/// Whether an account was given a calendar or contacts server, another one, or none (#209). No
+/// step is undone past that: its settings would come back without what was read from it, or go
+/// and leave that behind, and the next read would make it all a second time.
+fn dav_changed(before: &Mailbox, now: &Mailbox) -> bool {
+    before.accounts.iter().filter(|a| a.may_have_dav()).any(|was| {
+        let Some(is) = now.account(was.id) else { return false };
+        match (&was.dav, &is.dav) {
+            (None, None) => false,
+            (Some(a), Some(b)) => a.is_another_server(b) || was.contacts_in_dav() != is.contacts_in_dav(),
+            _ => true,
+        }
+    })
 }
 
 /// Whether an attachment is a calendar part (an invitation, an answer to one).

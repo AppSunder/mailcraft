@@ -33004,6 +33004,10 @@ msgid "−Lines"
 msgstr "−Wiersze"
 
 #, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "Zapisanie niczego nie wysyła. Kontakty nie są jeszcze odczytywane: adres jest przechowywany do czasu, gdy będą."
+
+#, fuzzy
 #~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 #~ msgstr "Znajdź loguje się naraz tylko do jednego serwera: zostaw jeden z dwóch adresów pusty."
 

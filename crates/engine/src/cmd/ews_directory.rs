@@ -141,7 +141,7 @@ pub fn ews_directory_request(
         .mailbox
         .calendars
         .iter()
-        .filter(|calendar| calendar.origin.account == account)
+        .filter(|calendar| calendar.origin.account == account && !super::remote::from_dav(&s.mailbox, calendar))
         .map(|calendar| mailcraft_model::remote::CalendarAsk {
             calendar: calendar.origin.id.clone(),
             series: super::remote::expected_series(s, account, &calendar.origin.id, from, to),

@@ -32790,6 +32790,10 @@ msgid "−Lines"
 msgstr "−Linhas"
 
 #, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "Salvar não envia nada. Os contatos ainda não são lidos: o endereço fica guardado para quando forem."
+
+#, fuzzy
 #~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 #~ msgstr "Localizar entra em um servidor por vez: deixe um dos dois endereços vazio."
 

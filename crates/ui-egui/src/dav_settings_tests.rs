@@ -7,7 +7,7 @@ use mailcraft_engine::Session;
 use mailcraft_model::{DavProblem, Id};
 use serde_json::json;
 
-use crate::dav_settings::{DavSettings, status};
+use crate::dav_settings::{DavSettings, status, worth_offering};
 use crate::{MailApp, Services};
 
 const NOW: i64 = 1_791_993_600;
@@ -1092,4 +1092,97 @@ fn the_window_goes_when_another_mailbox_takes_the_place_of_this_one() {
     assert!(a.dav_passwords.is_empty());
     a.drop_secrets_if_replaced();
     assert!(a.dialog.is_none());
+}
+
+/// What `draw` puts on the screen.
+fn shown(mut draw: impl FnMut(&mut egui::Ui)) -> Vec<String> {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    // (A window is measured in its first frame, and drawn in the next.)
+    ctx.run_ui(egui::RawInput::default(), &mut draw).textures_delta.clear();
+    let mut out = ctx.run_ui(egui::RawInput::default(), draw);
+    out.textures_delta.clear();
+    fn text(shape: &egui::Shape, into: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => into.push(t.galley.text().to_string()),
+            egui::Shape::Vec(all) => all.iter().for_each(|s| text(s, into)),
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    out.shapes.iter().for_each(|c| text(&c.shape, &mut all));
+    all
+}
+
+/// Switched off, what was read before stays here and can only be read: the way to stop using it
+/// stays with it, and nothing else of the preview.
+#[test]
+fn switched_off_an_account_with_servers_can_still_stop_using_them() {
+    let (mut a, id) = app();
+    let t = crate::theme::Tokens::light();
+    let row = |a: &mut MailApp| {
+        let account = a.session.mailbox.account(id).unwrap().clone();
+        shown(|ui| crate::dav_settings::info_row(a, ui, &t, &account))
+    };
+    let stop = "Stop using these servers".to_string();
+    a.session.switch_dav(Some("0"));
+    assert!(row(&mut a).is_empty());
+    a.session.switch_dav(None);
+    a.execute("account.davSet", json!({"id": id, "contactHomes": [format!("{CARD}/ada/")]})).unwrap();
+    assert!(!row(&mut a).contains(&stop));
+    a.session.switch_dav(Some("0"));
+    let shown = row(&mut a);
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert!(shown[0].contains("cards.example.org") && shown[1] == stop);
+}
+
+/// An IMAP account that signs in with Microsoft has its contacts there: a contacts address typed
+/// for it isn't read, and the window says so.
+#[test]
+fn the_window_says_when_a_contacts_address_is_not_read() {
+    let (mut a, id) = app();
+    let t = crate::theme::Tokens::light();
+    let said = |a: &mut MailApp| {
+        let mut d = DavSettings::open(a, id).unwrap();
+        d.contacts = format!("{CARD}/ada/");
+        let texts = shown(|ui| {
+            let _ = crate::dav_settings::show(ui.ctx(), &mut d, a, &t, false);
+        });
+        texts.iter().any(|t| t == "Contacts at this address aren't read for this kind of account.")
+    };
+    assert!(!said(&mut a));
+    let account = a.session.mailbox.account_mut(id).unwrap();
+    account.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
+    assert!(said(&mut a));
+}
+
+/// File › Info offers to set calendar servers up only where that brings something: not for a
+/// Google account, nor one whose calendars come another way. One that has some keeps its line, to
+/// change them or stop using them.
+#[test]
+fn info_offers_calendar_servers_only_where_they_bring_something() {
+    let (mut a, id) = app();
+    let offered = |a: &MailApp| worth_offering(&a.session.mailbox, a.session.mailbox.account(id).unwrap());
+    assert!(offered(&a));
+    let plain = a.session.mailbox.account(id).unwrap().clone();
+    let changes: [(&str, fn(&mut mailcraft_model::Account)); 4] = [
+        ("Google's sign-in", |a| a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Google, ..Default::default() })),
+        ("Microsoft's", |a| a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() })),
+        ("Gmail with an app password", |a| a.incoming.as_mut().unwrap().host = "imap.gmail.com".into()),
+        ("an Exchange server", |a| a.kind = mailcraft_model::AccountKind::Exchange),
+    ];
+    for (which, change) in changes {
+        *a.session.mailbox.account_mut(id).unwrap() = plain.clone();
+        change(a.session.mailbox.account_mut(id).unwrap());
+        assert!(!offered(&a), "{which}");
+        a.session.mailbox.account_mut(id).unwrap().dav =
+            Some(mailcraft_model::DavServer { calendar_homes: vec!["https://dav.example.org/cal/ada/".into()], ..Default::default() });
+        assert!(offered(&a), "{which}: it has some");
+    }
+    // A JMAP account is offered them until its own server's calendars are here.
+    *a.session.mailbox.account_mut(id).unwrap() = mailcraft_model::Account { kind: mailcraft_model::AccountKind::Jmap, ..plain };
+    assert!(offered(&a));
+    let origin = mailcraft_model::Origin { account: id, id: "K1".into(), ..Default::default() };
+    a.session.mailbox.calendars.push(mailcraft_model::Calendar { id: 900, origin, ..Default::default() });
+    assert!(!offered(&a));
 }

@@ -1293,14 +1293,17 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         books_dropped = dav.collections.iter().filter(|c| c.contacts).map(|c| c.href.clone()).collect();
         dav.collections.retain(|c| !c.contacts);
     }
+    let unsent = super::dav_contacts::unsent(&s.mailbox, id, dav_dropped.as_ref().unwrap_or(&books_dropped));
     *s.mailbox.account_mut(id)? = a;
     if !books_dropped.is_empty() {
         s.mailbox.keep_dav_as_own(id, &books_dropped);
+        super::dav_contacts::forget_cards(s, id);
     }
     if let Some(collections) = dav_dropped {
         super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
     }
+    let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
     // Its online archive goes by its address, name and colour (#1834 review).
     s.mailbox.refresh_archive_of(id);
     if let Some(archive) = archive_goes {
@@ -1340,7 +1343,11 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             s.mailbox.message_mut(m)?.stale = false;
         }
     }
-    Ok(json!({"id": id}))
+    let mut done = json!({"id": id});
+    if !messages.is_empty() {
+        done["messages"] = json!(messages);
+    }
+    Ok(done)
 }
 
 /// Every folder the server has of `account`, and of the shared mailboxes opened through it, is

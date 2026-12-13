@@ -408,3 +408,30 @@ fn a_token_sign_in_never_goes_to_its_calendar_servers() {
         assert!(a.mail_secret_never_to_dav() && a.dav_own_password() && !a.dav_may_use_mail_password(origin));
     }
 }
+
+/// Only what was under a home that went goes, and everything under another sign-in.
+#[test]
+fn what_a_change_of_the_settings_leaves() {
+    let state = |href: &str, contacts: bool| crate::DavCollectionState { href: href.into(), contacts, ..Default::default() };
+    let (cal, card, odd) = ("https://dav.example.org/cal/ada/work/", "https://dav.example.org/card/ada/people/", "https://dav.example.org/shared/x/");
+    let was = DavServer {
+        calendar_homes: vec!["https://dav.example.org/cal/ada/".into(), "https://dav.example.org/cal/team/".into()],
+        contact_homes: vec!["https://dav.example.org/card/ada/".into()],
+        collections: vec![state(cal, false), state(odd, false), state(card, true)],
+        ..Default::default()
+    };
+    let now = |calendars: &[&str], contacts: &[&str]| DavServer {
+        calendar_homes: calendars.iter().map(|h| h.to_string()).collect(),
+        contact_homes: contacts.iter().map(|h| h.to_string()).collect(),
+        ..Default::default()
+    };
+    let (ada, team, book) = ("https://dav.example.org/cal/ada", "https://dav.example.org/cal/team/", "https://dav.example.org/card/ada/");
+    assert!(was.left_by(&now(&[team, ada], &[book])).is_empty(), "the same homes");
+    assert!(was.left_by(&now(&[team, ada, "https://b.example.org/"], &[book])).is_empty(), "one more");
+    assert_eq!(was.left_by(&now(&[ada], &[book])), [odd], "nothing says whose home it was in");
+    assert_eq!(was.left_by(&now(&[team], &[book])), [cal, odd]);
+    assert_eq!(was.left_by(&now(&["https://dav.example.org/cal/ad", team], &[book])), [cal, odd], "a home ends at a segment");
+    assert_eq!(was.left_by(&now(&[ada, team], &[])), [card]);
+    assert_eq!(was.left_by(&DavServer { username: "eve".into(), ..now(&[ada, team], &[book]) }).len(), 3);
+    assert_eq!(was.left_by(&DavServer { trusted: "ab".into(), ..now(&[ada, team], &[book]) }).len(), 3);
+}

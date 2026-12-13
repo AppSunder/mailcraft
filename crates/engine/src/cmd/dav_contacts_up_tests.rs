@@ -702,3 +702,121 @@ fn whatever_is_lost_both_sides_end_the_same() {
     }
     d.settle();
 }
+
+/// Whatever ends the use of an address book (another server, another home, Stop using, a sign-in
+/// whose own server keeps the contacts), what waited to be sent to it is told of: what was changed
+/// is kept on this computer, and a deletion may have to be made again.
+#[test]
+fn changes_that_waited_for_a_server_no_longer_used_are_told_of() {
+    let ways = [
+        ("account.davSet", json!({"contactHomes": ["https://cards.example.net/ada/"]})),
+        ("account.davSet", json!({"username": "grace"})),
+        ("account.davSet", json!({"contactHomes": [], "calendarHomes": ["https://dav.example.org/cal/ada/"]})),
+        ("account.davOff", json!({})),
+        ("account.edit", json!({"auth": "oauth2", "provider": "microsoft"})),
+    ];
+    for (command, params) in ways {
+        let mut d = desk("told");
+        d.server.put(&format!("{BOOK}ben.vcf"), &card("uid-ben", "Ben"));
+        d.server.put(&format!("{BOOK}eve.vcf"), &card("uid-eve", "Eve"));
+        d.read();
+        let cleo = d.make();
+        d.set("title", "Analyst");
+        let ben = d.s.mailbox.contacts.values().find(|c| c.name() == "Ben").unwrap().id;
+        d.s.run("people.delete", &json!({"id": ben})).unwrap();
+        // (A change of the password's rule ends nothing.)
+        let answer = d.s.run("account.davSet", &json!({"id": d.id, "separatePassword": true})).unwrap();
+        assert_eq!((answer["messages"].clone(), d.s.mailbox.contact_changes.len()), (json!([]), 3));
+        let mut with = params.clone();
+        with["id"] = json!(d.id);
+        let answer = d.s.run(command, &with).unwrap();
+        assert_eq!(
+            answer["messages"],
+            json!([
+                "Contacts kept on this computer, because what was changed in them wasn't sent: 2.",
+                "Contacts deleted here that may still be on the server, because it wasn't told: 1."
+            ]),
+            "{command} {params}"
+        );
+        assert!(d.s.mailbox.contact_changes.is_empty() && d.s.mailbox.contact_folders.is_empty());
+        assert!(d.s.mailbox.contact(cleo).is_some_and(|c| c.folder == 0) && d.here().title == "Analyst" && d.here().folder == 0);
+        assert!(d.s.run("edit.undo", &json!({})).is_err(), "nothing is undone past it");
+    }
+}
+
+/// A new home beside the one in use ends nothing: what waits still goes up.
+#[test]
+fn a_change_of_another_home_leaves_what_waits() {
+    let mut d = desk("beside");
+    d.set("title", "Analyst");
+    let homes = json!({"id": d.id, "contactHomes": [HOME, "https://cards.example.net/ada/"], "calendarHomes": ["https://dav.example.org/cal/ada/"]});
+    assert_eq!(d.s.run("account.davSet", &homes).unwrap()["messages"], json!([]));
+    d.note();
+    d.read();
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Change]);
+    assert!(d.server.one().contains("TITLE:Analyst") && d.server.one().contains(ODD));
+}
+
+/// A contact on its way from one account to this server goes back there, and is told of.
+#[test]
+fn a_contact_on_its_way_to_a_server_no_longer_used_stays_where_it_was() {
+    let mut d = desk("way");
+    let other =
+        d.s.run("account.add", &json!({"email": "grace@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    d.s.run("account.davSet", &json!({"id": other, "contactHomes": [HOME]})).unwrap();
+    let there = d.s.mailbox.alloc_id();
+    let folder = mailcraft_model::contact_sync::ContactFolder {
+        id: there,
+        account: other,
+        name: "Work".into(),
+        remote: BOOK.into(),
+        writable: true,
+        ..Default::default()
+    };
+    d.s.mailbox.contact_folders.push(folder);
+    let (id, book) = (d.ada(), d.book());
+    // (Ada is Grace's, and is moved to Ada's address book.)
+    let c = d.s.mailbox.contact_mut(id).unwrap();
+    (c.folder, c.origin.account) = (there, other);
+    d.s.run("people.move", &json!({"id": id, "folder": book})).unwrap();
+    let answer = d.s.run("account.davOff", &json!({"id": d.id})).unwrap();
+    assert_eq!(answer["messages"], json!(["Contacts that stay where they were, because they weren't moved to the server yet: 1."]));
+    assert_eq!(d.here().folder, there);
+    assert!(d.s.mailbox.contact_changes.is_empty());
+}
+
+/// Nothing a server answers to a write touches a contact kept on this computer.
+#[test]
+fn an_answer_to_a_write_never_touches_a_contact_of_this_computer() {
+    let mut d = desk("mine");
+    let mine = d.s.run("people.new", &json!({"displayName": "Ada", "folder": 0, "notes": "Mine"})).unwrap()["id"].as_u64().unwrap();
+    let before = d.s.mailbox.contact(mine).unwrap().clone();
+    let ada = d.s.mailbox.contacts.values().find(|c| c.folder != 0).unwrap().id;
+    d.s.run("people.edit", &json!({"id": ada, "title": "Analyst"})).unwrap();
+    let w = d.ask().writes[0].clone();
+    for result in [DavWriteResult::Written, DavWriteResult::Conflict, DavWriteResult::Refused, DavWriteResult::Looked] {
+        for gone in [true, false] {
+            let card = Some(DavChange { href: w.href.clone(), etag: "\"x\"".into(), raw: (!gone).then(|| card("uid-ada", "Eve")), gone });
+            let one = DavWritten { contact: mine, kind: w.kind, href: w.href.clone(), result, card, status: 403 };
+            d.take_in(DavDownload { written: vec![one], ..Default::default() });
+            assert_eq!(d.s.mailbox.contact(mine), Some(&before));
+        }
+    }
+    d.server.cards.clear();
+    d.read();
+    d.settle();
+    d.s.run("account.davOff", &json!({"id": d.id})).unwrap();
+    assert_eq!(d.s.mailbox.contact(mine), Some(&before));
+}
+
+/// A new contact goes to the address book when it may be written, as to a Microsoft account's.
+#[test]
+fn a_new_contact_goes_to_the_first_address_book_that_may_be_written() {
+    let mut d = desk("default");
+    d.s.run("account.add", &json!({"email": "grace@example.com", "auth": "oauth2", "provider": "microsoft"})).unwrap();
+    let book = d.book();
+    assert_eq!(super::contacts_remote::default_contact_folder(&d.s), Ok(book));
+    let folder = d.s.mailbox.contact_folders.iter_mut().find(|f| f.id == book).unwrap();
+    folder.writable = false;
+    assert_ne!(super::contacts_remote::default_contact_folder(&d.s), Ok(book));
+}

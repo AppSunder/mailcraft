@@ -11,7 +11,7 @@
 //! when the owner lets sign-ins be remembered (`dav_secret_read.rs`).
 
 use egui::Ui;
-use mailcraft_model::{Id, origin_of};
+use mailcraft_model::Id;
 use serde_json::json;
 
 use crate::MailApp;
@@ -44,10 +44,7 @@ impl MailApp {
             return Vec::new();
         }
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.may_have_dav() && a.dav_own_password()) else { return Vec::new() };
-        let Some(server) = a.dav.as_ref() else { return Vec::new() };
-        let contacts = server.contact_homes.iter().filter(|_| a.contacts_in_dav());
-        let read: Vec<String> = server.calendar_homes.iter().chain(contacts).filter_map(|home| origin_of(home)).collect();
-        server.home_origins().into_iter().filter(|origin| read.contains(origin) && self.dav_password(account, origin).is_none()).collect()
+        a.dav_read_origins().into_iter().filter(|origin| self.dav_password(account, origin).is_none()).collect()
     }
 }
 

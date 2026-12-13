@@ -75,6 +75,12 @@ impl Memory {
         self.seen.remove(&account);
     }
 
+    /// The account is due again: its last run ended in trouble that says nothing of its contacts,
+    /// or before it got to them. The host's own back-off says when.
+    pub fn ask_again(&mut self, account: Id) {
+        self.asked.remove(&account);
+    }
+
     fn note(&mut self, account: Id, href: &str, seen: Option<Seen>) {
         let cards = self.seen.entry(account).or_default();
         match seen {
@@ -93,12 +99,61 @@ fn books(mailbox: &Mailbox, account: Id) -> HashMap<&str, Id> {
     mailbox.contact_folders.iter().filter(|f| f.account == account && !f.is_main()).map(|f| (f.remote.as_str(), f.id)).collect()
 }
 
+/// The changes waiting to go to the address books `hrefs` of the account, before those stop being
+/// used: the owner is told what became of them ([`unsent_lines`]).
+pub(super) fn unsent(mailbox: &Mailbox, account: Id, hrefs: &[String]) -> Vec<(Id, ContactChangeKind)> {
+    let folders: HashSet<Id> = books(mailbox, account).into_iter().filter(|(href, _)| hrefs.iter().any(|h| h == href)).map(|(_, id)| id).collect();
+    mailbox.contact_changes.iter().filter(|n| folders.contains(&n.folder)).map(|n| (n.contact, n.kind)).collect()
+}
+
+/// What became of the changes `unsent` once their address books went from here. A line a kind,
+/// with how many, however many there were.
+pub(super) fn unsent_lines(mailbox: &Mailbox, unsent: &[(Id, ContactChangeKind)]) -> Vec<String> {
+    let deleted = unsent.iter().filter(|(_, kind)| *kind == ContactChangeKind::Delete).count();
+    let here = |id: Id| mailbox.contact(id).is_some_and(|c| c.folder == 0);
+    let kept = unsent.iter().filter(|(id, kind)| *kind != ContactChangeKind::Delete && here(*id)).count();
+    let back = unsent.len() - deleted - kept;
+    let mut lines = Vec::new();
+    if kept > 0 {
+        lines.push(said!("Contacts kept on this computer, because what was changed in them wasn't sent: {n}.", n = kept).to_string());
+    }
+    if back > 0 {
+        lines.push(said!("Contacts that stay where they were, because they weren't moved to the server yet: {n}.", n = back).to_string());
+    }
+    if deleted > 0 {
+        lines.push(said!("Contacts deleted here that may still be on the server, because it wasn't told: {n}.", n = deleted).to_string());
+    }
+    lines
+}
+
 /// The address books `hrefs` of the account go from here (its settings were taken away or name
 /// another server), with their contacts; one with a change not sent yet stays on this computer.
 /// Whether anything went.
 pub(super) fn forget_books(s: &mut Session, account: Id, hrefs: &HashSet<&str>) -> bool {
     let stay = books(&s.mailbox, account).into_keys().filter(|href| !hrefs.contains(href)).map(str::to_string).collect();
-    drop_gone_folders(&mut s.mailbox, account, &[JmapContactPlace { owner: FolderOwner::Own, books: stay, ..Default::default() }]).0
+    let gone = drop_gone_folders(&mut s.mailbox, account, &[JmapContactPlace { owner: FolderOwner::Own, books: stay, ..Default::default() }]).0;
+    s.dav_contacts.listed.remove(&account);
+    s.dav_contacts.ask_again(account);
+    if let Some(seen) = s.dav_contacts.seen.get_mut(&account) {
+        seen.retain(|_, r| !hrefs.contains(r.collection.as_str()));
+    }
+    sweep_cards(s, account);
+    gone
+}
+
+/// The account's contacts aren't kept on a contacts server any more, and stay here: what is kept
+/// beside them for reading it goes.
+pub(super) fn forget_cards(s: &mut Session, account: Id) {
+    s.dav_contacts.forget(account);
+    sweep_cards(s, account);
+}
+
+/// Lets go of the cards of contacts that aren't here any more, nor waiting to go from the server.
+fn sweep_cards(s: &Session, account: Id) {
+    let Some(file) = s.path.as_deref() else { return };
+    let waiting = s.mailbox.contact_changes.iter().filter(|n| n.account == account && !n.remote.is_empty()).map(|n| n.remote.clone());
+    let contacts = s.mailbox.contacts.values().filter(|c| c.origin.account == account && !c.origin.id.is_empty());
+    sweep(file, account, &contacts.map(|c| c.origin.id.clone()).chain(waiting).collect());
 }
 
 // ---- asking ---------------------------------------------------------------------------------
@@ -264,13 +319,8 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
         s.dav_contacts.asked.remove(&account);
     }
     drop(cards);
-    if download.listing.as_ref().is_some_and(|l| l.complete && !l.capped)
-        && let Some(file) = s.path.as_deref()
-    {
-        let waiting = s.mailbox.contact_changes.iter().filter(|n| n.account == account && !n.remote.is_empty()).map(|n| n.remote.clone());
-        let contacts = s.mailbox.contacts.values().filter(|c| c.origin.account == account && !c.origin.id.is_empty());
-        let here: HashSet<String> = contacts.map(|c| c.origin.id.clone()).chain(waiting).collect();
-        sweep(file, account, &here);
+    if download.listing.as_ref().is_some_and(|l| l.complete && !l.capped) {
+        sweep_cards(s, account);
     }
     if changed {
         s.dirty = true;
@@ -349,6 +399,7 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
             seen.retain(|_, r| keep.contains(r.collection.as_str()));
         }
     }
+    let here: HashSet<String> = books(&s.mailbox, account).into_keys().map(str::to_string).collect();
     for book in listed {
         let Some(d) = s.mailbox.account_mut(account)?.dav.as_mut() else { break };
         let fits = d.collections.len() < DavServer::MAX_COLLECTIONS;
@@ -356,6 +407,11 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
             Some(c) => {
                 if (&c.name, c.read_only, &c.components) != (&book.name, book.read_only, &book.components) {
                     (c.name, c.read_only, c.components) = (book.name.clone(), book.read_only, book.components.clone());
+                    changed = true;
+                }
+                // (Its folder went, and its contacts with it: what was read of it is read again.)
+                if !here.contains(&c.href) && !(c.sync_token.is_empty() && c.ctag.is_empty()) {
+                    (c.sync_token, c.ctag) = (String::new(), String::new());
                     changed = true;
                 }
             }

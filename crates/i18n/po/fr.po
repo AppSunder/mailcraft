@@ -32109,6 +32109,10 @@ msgid "−Lines"
 msgstr "−Lignes"
 
 #, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "Enregistrer n'envoie rien. Les contacts ne sont pas encore lus : l'adresse est conservée pour quand ils le seront."
+
+#, fuzzy
 #~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 #~ msgstr "Rechercher ne se connecte qu’à un serveur à la fois : laissez l’une des deux adresses vide."
 

@@ -123,13 +123,22 @@ fn uploaded(_: &mut Session, _: &Value) -> CmdResult {
     Err(fail(NOT_YET))
 }
 
-/// The account has no calendar server any more, or another one: what the old one gave goes (its
-/// calendars, named by `collections`, their events and the documents kept as they came), and the
-/// homes are listed afresh. Nothing else of the account is touched: what a Graph sign-in gave it
+/// The account has no calendar server any more, or another one, or fewer homes: what it gave in
+/// `collections` goes (its calendars, their events, its address books, their contacts and the
+/// documents kept as they came), and the homes are listed afresh. What its other collections gave
+/// stays, while the account has any. Nothing else of the account is touched: what a Graph sign-in gave it
 /// (calendars, events, to-dos, contacts) and what waits to be sent to it stay, as does whatever
 /// was made here.
 pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String]) {
-    forget_server(s, account);
+    let some_stay = s.mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| !d.collections.is_empty());
+    if some_stay {
+        forget_asked(s, account);
+        if let Some(seen) = s.dav_seen.get_mut(&account) {
+            seen.retain(|_, r| !collections.contains(&r.collection));
+        }
+    } else {
+        forget_server(s, account);
+    }
     let hrefs: HashSet<&str> = collections.iter().map(String::as_str).collect();
     let followed: Vec<Id> =
         s.mailbox.calendars.iter().filter(|c| c.origin.account == account && hrefs.contains(c.origin.id.as_str())).map(|c| c.id).collect();
@@ -167,6 +176,11 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     }
     s.mailbox.calendars.retain(|c| !followed_set.contains(&c.id) || stays.contains(&c.id));
     let books = super::dav_contacts::forget_books(s, account, &hrefs);
+    #[cfg(not(target_arch = "wasm32"))]
+    if some_stay && let Some(file) = s.path.clone() {
+        let events = s.mailbox.events.values().filter(|e| e.origin.account == account && !e.origin.id.is_empty());
+        crate::dav_raw::sweep(&file, account, &events.map(|e| resource_of(&e.origin.id).to_string()).collect());
+    }
     if !followed.is_empty() || books {
         s.dirty = true;
         s.mailbox_changed();
@@ -178,16 +192,21 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
 /// when it was listed, asked and what it was seen to have are forgotten, and the documents kept
 /// as they came are dropped. Every path that drops an account's settings comes here (#2419).
 pub(super) fn forget_server(s: &mut Session, account: Id) {
-    let generation = s.dav_generation.entry(account).or_default();
-    *generation = generation.wrapping_add(1);
-    s.dav_listed.remove(&account);
-    s.dav_asked.remove(&account);
+    forget_asked(s, account);
     s.dav_seen.remove(&account);
     s.dav_contacts.forget(account);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(file) = s.path.clone() {
         crate::dav_raw::drop_all(&file, account);
     }
+}
+
+/// A read asked for before this is not taken in, and the homes are listed afresh at the next one.
+fn forget_asked(s: &mut Session, account: Id) {
+    let generation = s.dav_generation.entry(account).or_default();
+    *generation = generation.wrapping_add(1);
+    s.dav_listed.remove(&account);
+    s.dav_asked.remove(&account);
 }
 
 /// The part of an item's key that is its resource's address.
@@ -454,6 +473,10 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
                 changed = true;
             }
         }
+    }
+    // A meeting answered here before the server had it goes, now that the server's copy is here.
+    if reads > 0 && super::calendar::merge_answered_copies(s, account) > 0 {
+        changed = true;
     }
     if changed || took.added + took.updated + took.removed + took.calendars > 0 {
         s.dirty = true;

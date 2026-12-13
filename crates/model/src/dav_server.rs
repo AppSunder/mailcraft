@@ -303,6 +303,8 @@ impl DavServer {
     /// Whether `other` is another server than this: other homes, another user name or another
     /// pinned certificate. What was kept for the old one (the collections' tokens, the secrets
     /// held for it) is not given to the new.
+    ///
+    /// [`DavServer::left_by`] says what of it goes.
     pub fn is_another_server(&self, other: &DavServer) -> bool {
         let homes = |s: &DavServer| {
             let mut all: Vec<(bool, String)> = s
@@ -314,9 +316,37 @@ impl DavServer {
             all.sort();
             all
         };
-        homes(self) != homes(other)
-            || self.username.trim() != other.username.trim()
-            || self.trusted.trim().to_lowercase() != other.trusted.trim().to_lowercase()
+        homes(self) != homes(other) || !self.signs_in_as(other)
+    }
+
+    /// Whether `other` has the same user name and the same pinned certificate.
+    fn signs_in_as(&self, other: &DavServer) -> bool {
+        self.username.trim() == other.username.trim() && self.trusted.trim().to_lowercase() == other.trusted.trim().to_lowercase()
+    }
+
+    /// The collections (their addresses) that go when these settings become `now`. All of them
+    /// under another user name or certificate; else only those of a kind (calendars, contacts)
+    /// that lost a home, and of that only those under none of the homes that stay.
+    pub fn left_by(&self, now: &DavServer) -> Vec<String> {
+        let trimmed = |homes: &[String]| -> Vec<String> { homes.iter().map(|h| h.trim().trim_end_matches('/').to_string()).collect() };
+        let goes = |was: &[String], now: &[String], href: &str| {
+            let (was, now) = (trimmed(was), trimmed(now));
+            let under = |home: &String| href.strip_prefix(home.as_str()).is_some_and(|rest| rest.starts_with('/'));
+            !was.iter().all(|h| now.contains(h)) && !was.iter().any(|h| now.contains(h) && under(h))
+        };
+        let same = self.signs_in_as(now);
+        self.collections
+            .iter()
+            .filter(|c| {
+                !same
+                    || if c.contacts {
+                        goes(&self.contact_homes, &now.contact_homes, &c.href)
+                    } else {
+                        goes(&self.calendar_homes, &now.calendar_homes, &c.href)
+                    }
+            })
+            .map(|c| c.href.clone())
+            .collect()
     }
 }
 
@@ -362,10 +392,23 @@ impl crate::Account {
     /// Not those of an account whose own server keeps them (Exchange server, JMAP): each contacts
     /// folder belongs to one server, and what waits to be sent for the account goes to that one.
     pub fn contacts_in_dav(&self) -> bool {
-        self.may_have_dav()
-            && self.kind == crate::AccountKind::Imap
-            && !self.keeps_contacts()
-            && self.dav.as_ref().is_some_and(|d| !d.contact_homes.is_empty())
+        self.may_have_contacts_in_dav() && self.dav.as_ref().is_some_and(|d| !d.contact_homes.is_empty())
+    }
+
+    /// The origins of its servers that are signed in to, each once: the calendar homes', and the
+    /// contact homes' when its contacts are read there. The password of any other is neither asked
+    /// for nor looked up.
+    pub fn dav_read_origins(&self) -> Vec<String> {
+        let Some(server) = self.dav.as_ref() else { return Vec::new() };
+        let contacts = server.contact_homes.iter().filter(|_| self.contacts_in_dav());
+        let read: Vec<String> = server.calendar_homes.iter().chain(contacts).filter_map(|home| origin_of(home)).collect();
+        server.home_origins().into_iter().filter(|origin| read.contains(origin)).collect()
+    }
+
+    /// Whether a contacts server named in the account's settings is read: no other server keeps
+    /// its contacts (an Exchange server, a JMAP server, Microsoft for one that signs in there).
+    pub fn may_have_contacts_in_dav(&self) -> bool {
+        self.may_have_dav() && self.kind == crate::AccountKind::Imap && !self.keeps_contacts()
     }
 
     /// Whether the account's mail secret never goes to a calendar or contacts server, whatever a

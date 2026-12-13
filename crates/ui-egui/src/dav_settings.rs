@@ -19,7 +19,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use egui::Ui;
 use mailcraft_engine::cmd::dav_account::may_have;
-use mailcraft_model::{Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, origin_of, provider};
+use mailcraft_model::{Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, OAuthProvider, origin_of, provider};
 use serde_json::json;
 
 use crate::dav_find::{DavFindEvent, DavFindJob};
@@ -341,6 +341,11 @@ impl DavSettings {
         card.is_some() && origin_of(self.calendars.trim()).is_some_and(|cal| Some(cal) != card)
     }
 
+    /// Whether a contacts address is all there is.
+    fn contacts_alone(&self) -> bool {
+        self.calendars.trim().is_empty() && !self.contacts.trim().is_empty()
+    }
+
     /// Whether another mailbox took the place of the one the window was opened in.
     pub(crate) fn replaced(&self, app: &MailApp) -> bool {
         app.session.openings() != self.opening
@@ -535,8 +540,9 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             ui.add(egui::TextEdit::singleline(&mut d.contacts).hint_text("https://dav.example.org/addressbooks/ada/").desired_width(f32::INFINITY)),
         );
         hint(ui, t, tl!("The https:// addresses your provider gives for calendars (CalDAV) and contacts (CardDAV). Either may be left empty."));
-        // (Its own server keeps them: an Exchange server's, a JMAP account's.)
-        let reads_contacts = account.kind == AccountKind::Imap;
+        // (Its own server keeps them: an Exchange server's, a JMAP account's, Microsoft's.)
+        let reads_contacts = account.may_have_contacts_in_dav();
+        let unread = !reads_contacts && d.contacts_alone();
         if !reads_contacts && !d.contacts.trim().is_empty() {
             hint(ui, t, tl!("Contacts at this address aren't read for this kind of account."));
         }
@@ -569,7 +575,8 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             if reads_contacts && d.contacts_elsewhere() {
                 hint(ui, t, tl!("The contacts are on another server: File › Info asks for its password."));
             }
-            let said = if remember {
+            // (A server nothing is read from isn't signed in to: its password is never taken, nor kept.)
+            let said = if remember && !unread {
                 tl!("Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it.")
             } else {
                 tl!("MailCraft keeps it in memory until you close the app. It is never written to disk.")
@@ -671,12 +678,11 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             ui.label(egui::RichText::new(d.error.as_str()).color(t.red));
         }
         if set_up {
-            stop = ui
-                .link(tl!("Stop using these servers"))
-                .on_hover_text(tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."))
-                .clicked();
+            stop = ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked();
         }
-        hint(ui, t, tl!("Saving sends nothing itself. MailCraft then reads the servers on its own."));
+        if !unread {
+            hint(ui, t, tl!("Saving sends nothing itself. MailCraft then reads the servers on its own."));
+        }
         let ready = !(d.calendars.trim().is_empty() && d.contacts.trim().is_empty());
         let (ok, cancel) = buttons(ui, tl!("Save"), ready);
         submit = ok || (enter && ready);
@@ -706,10 +712,47 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     Outcome::Open
 }
 
+fn stop_tip() -> &'static str {
+    tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are.")
+}
+
+/// Where the account's calendars and contacts are, in a line.
+fn server_line(a: &Account) -> String {
+    let host = a.dav.as_ref().and_then(|server| server.home_origins().first().map(|o| host_shown(o))).unwrap_or_default();
+    crate::i18n::fmt(tl!("Calendars and contacts: {server}"), &[("server", &host)])
+}
+
+/// Whether File › Info has a line for the account's calendar servers: it has some, or it could use
+/// one. Not a Google account, whose calendars can't be read this way, nor one whose calendars
+/// come another way already (Microsoft, an Exchange server, JMAP). What the commands accept is
+/// [`may_have`] alone.
+pub(crate) fn worth_offering(mailbox: &mailcraft_model::Mailbox, a: &Account) -> bool {
+    let provider = a.oauth.as_ref().map(|o| o.provider);
+    a.dav.is_some()
+        || !(a.is_gmail()
+            || matches!(provider, Some(OAuthProvider::Google | OAuthProvider::Microsoft))
+            || a.kind == AccountKind::Exchange
+            || mailbox.calendars.iter().any(|c| c.origin.account == a.id))
+}
+
 /// The account's line in File › Info: where its calendars and contacts are and how the last read
-/// went, with a way to set them up or change them. Only while the feature is on.
+/// went, with a way to set them up or change them. While the feature is off, only what is set up,
+/// with a way to stop using it: what was read before stays here and can't be changed. Set Up only
+/// where that would bring something ([`worth_offering`]).
 pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
-    if !app.session.dav_enabled || !may_have(a) {
+    if !app.session.dav_enabled && a.dav.is_some() {
+        ui.horizontal(|ui| {
+            ui.add_space(36.0);
+            ui.label(egui::RichText::new(server_line(a)).font(regular(11.5)).color(t.text_dim));
+            if ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked()
+                && let Err(e) = app.execute("account.davOff", json!({"id": a.id}))
+            {
+                app.status(e);
+            }
+        });
+        ui.add_space(4.0);
+    }
+    if !app.session.dav_enabled || !may_have(a) || !worth_offering(&app.session.mailbox, a) {
         return;
     }
     let status = status(app, a);
@@ -717,10 +760,7 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
         ui.add_space(36.0);
         let (line, link) = match a.dav.as_ref() {
             None => (tl!("Calendars and contacts: not set up").to_string(), tl!("Set Up…")),
-            Some(server) => {
-                let host = server.home_origins().first().map(|o| host_shown(o)).unwrap_or_default();
-                (crate::i18n::fmt(tl!("Calendars and contacts: {server}"), &[("server", &host)]), tl!("Change…"))
-            }
+            Some(_) => (server_line(a), tl!("Change…")),
         };
         ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
         if ui.link(link).on_hover_text(tl!("Where this account's calendars and contacts are kept")).clicked() {
