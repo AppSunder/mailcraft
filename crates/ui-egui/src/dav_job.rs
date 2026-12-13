@@ -325,10 +325,14 @@ impl MailApp {
     }
 
     /// How long until [`dav_tick`](Self::dav_tick) has something to start: an idle window is to be
-    /// woken then. `None` when it has nothing to do, or an answer is on its way (which wakes it).
+    /// woken then. `None` when it has nothing to do.
     pub(crate) fn dav_due_in(&self) -> Option<std::time::Duration> {
         let any = self.session.mailbox.accounts.iter().any(|a| a.dav.is_some());
-        if !self.session.dav_enabled || !any || self.services.dav.is_none() || self.dav.job.is_some() || self.offline() {
+        // (An answer wakes it; a job whose thread died doesn't, and is looked after then.)
+        if self.session.dav_enabled && self.dav.job.is_some() {
+            return Some(std::time::Duration::from_secs(60));
+        }
+        if !self.session.dav_enabled || !any || self.services.dav.is_none() || self.offline() {
             return None;
         }
         // (At least a second: what it waits for may be something else than the clock.)
@@ -432,6 +436,10 @@ impl MailApp {
             // another, or for hours (a password changed on the server, a mistaken refusal). Only
             // what a server was sent and refused: one that took its password and never refused it, or
             // that the job never came to, keeps it, and one the owner gave while the job was out hasn't been tried yet.
+            // (What each would be given now, before what was refused goes.)
+            let now_given = self.dav_passwords_of(account);
+            let newer = |origin: &String| now_given.get(origin).is_some_and(|(now, _)| sent.get(origin).is_some_and(|(sent, _)| sent != now));
+            let replaced = !refusing.is_empty() && refusing.iter().all(newer);
             let refused =
                 |origin: &str, password: &str| refusing.iter().any(|o| o == origin) && sent.get(origin).is_some_and(|(sent, _)| sent == password);
             self.dav_passwords.retain(|(held, origin), password| *held != account || !refused(origin, password));
@@ -463,6 +471,14 @@ impl MailApp {
             if !contacts || self.dav_shares_refusal(account, &refusing) {
                 self.dav.refused.insert(account, (mark, now));
             }
+            // The owner has given others since for all that were refused: those are tried at the next
+            // turn, with no back-off, and nothing is said of them.
+            if replaced {
+                problem = DavProblem::None;
+                if contacts {
+                    self.session.dav_contacts.ask_again(account);
+                }
+            }
         }
         let wait = applied.get("wait").and_then(Value::as_f64).unwrap_or(0.0) * 1000.0;
         for line in applied.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
@@ -474,7 +490,7 @@ impl MailApp {
         if problem == DavProblem::Limits && brought {
             self.dav.more.insert((account, contacts), runs);
         } else if !matches!(problem, DavProblem::None | DavProblem::Limits | DavProblem::Full | DavProblem::ServerErrors)
-            && !self.dav_contacts_apart(account)
+            && if problem == DavProblem::WrongPassword { self.dav_shares_refusal(account, &refusing) } else { !self.dav_contacts_apart(account) }
         {
             self.dav.more.remove(&(account, !contacts));
         }

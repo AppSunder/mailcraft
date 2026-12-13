@@ -576,6 +576,7 @@ fn held_job(a: &mut MailApp, problem: mailcraft_model::DavProblem, took: &[&str]
             email: job.ask.email.clone(),
             server: job.ask.server.clone(),
             generation: job.ask.generation,
+            contacts: job.ask.contacts,
             problem,
             signed_in: took.clone(),
             refused: job.passwords.keys().filter(|origin| !took.contains(origin)).cloned().collect(),
@@ -593,7 +594,7 @@ type Jobs = Arc<Mutex<Vec<std::collections::HashMap<String, String>>>>;
 fn until_taken_in(a: &mut MailApp, id: Id) {
     for _ in 0..2_000 {
         a.dav_tick();
-        if a.dav.refused.contains_key(&id) {
+        if a.dav.refused.contains_key(&id) || a.dav.contacts.refused.contains_key(&id) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -601,18 +602,40 @@ fn until_taken_in(a: &mut MailApp, id: Id) {
     panic!("the refusal was never taken in");
 }
 
+/// A password given while the job was out with another, which was refused, stays and is tried at the
+/// next turn: the back-off and what is said are the old one's, and that one isn't sent again.
 #[test]
-fn a_password_given_while_the_refused_job_was_out_is_kept() {
-    let (mut a, id) = app(true);
-    let (jobs, go) = held_job(&mut a, mailcraft_model::DavProblem::WrongPassword, &[]);
-    a.dav_passwords.insert((id, HOME.into()), "old".into());
+fn a_password_given_while_the_refused_job_was_out_is_kept_and_tried_next() {
+    for contacts in [false, true] {
+        let (mut a, id) = app(true);
+        if contacts {
+            a.execute("account.davSet", json!({"id": id, "calendarHomes": [], "contactHomes": [format!("{HOME}/card/ada/")]})).unwrap();
+        }
+        let (jobs, go) = held_job(&mut a, mailcraft_model::DavProblem::WrongPassword, &[]);
+        a.dav_passwords.insert((id, HOME.into()), "old".into());
+        a.dav_tick();
+        assert_eq!(jobs.lock().unwrap().len(), 1, "the job is out with the old password");
+        // The owner gives another before its answer comes.
+        assert!(a.hold_dav_password(id, HOME, "new"));
+        go.send(()).unwrap();
+        until_taken_in(&mut a, id);
+        assert_eq!(a.dav_password(id, HOME).as_deref(), Some("new"), "what was refused was the old one, not this");
+        assert!(a.dav.shown.is_empty() && a.dav.contacts.shown.is_empty(), "{contacts}: nothing is said of the new one");
+        a.dav.next = 0.0;
+        a.dav_tick();
+        let sent: Vec<_> = jobs.lock().unwrap().iter().map(|job| job[HOME].clone()).collect();
+        assert_eq!(sent, ["old", "new"], "{contacts}");
+    }
+}
+
+/// While a job is out the window still wakes now and then: a job whose thread died says nothing.
+#[test]
+fn a_window_whose_job_is_out_is_woken_to_look_after_it() {
+    let (mut a, _) = app(false);
+    let (jobs, _go) = held_job(&mut a, mailcraft_model::DavProblem::None, &[]);
     a.dav_tick();
-    assert_eq!(jobs.lock().unwrap().len(), 1, "the job is out with the old password");
-    // The owner gives another before its answer comes.
-    assert!(a.hold_dav_password(id, HOME, "new"));
-    go.send(()).unwrap();
-    until_taken_in(&mut a, id);
-    assert_eq!(a.dav_password(id, HOME).as_deref(), Some("new"), "what was refused was the old one, not this");
+    assert_eq!(jobs.lock().unwrap().len(), 1);
+    assert_eq!(a.dav_due_in(), Some(std::time::Duration::from_secs(60)));
 }
 
 /// A server that took the password first and refused it later in the same run refused it.

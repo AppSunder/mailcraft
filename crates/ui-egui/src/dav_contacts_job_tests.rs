@@ -207,16 +207,24 @@ fn a_refusal_holds_up_those_that_would_ask_that_server_again() {
     }
 }
 
-/// Calendars that have more to come go on soon, though a contacts server of its own can't be reached.
+/// Calendars that have more to come go on soon, though a contacts server of its own can't be
+/// reached, or one that isn't theirs refuses the password.
 #[test]
 fn calendars_that_still_arrive_go_on_when_another_contacts_server_fails() {
-    for (contacts, goes_on) in [(CONTACTS, true), (CALENDARS, false)] {
-        let (mut a, id, jobs) = answering(&[CALENDARS], &[contacts], [(DavProblem::Limits, &[]), (DavProblem::Unreachable, &[])]);
+    let (down, refused) = (DavProblem::Unreachable, DavProblem::WrongPassword);
+    for (contacts, problem, by, goes_on) in [
+        (&[CONTACTS][..], down, &[][..], true),
+        (&[CALENDARS][..], down, &[][..], false),
+        (&[CALENDARS, CONTACTS][..], down, &[][..], false),
+        (&[CALENDARS, CONTACTS][..], refused, &[CONTACTS][..], true),
+        (&[CALENDARS, CONTACTS][..], refused, &[CALENDARS][..], false),
+    ] {
+        let (mut a, id, jobs) = answering(&[CALENDARS], contacts, [(DavProblem::Limits, &[]), (problem, by)]);
         a.dav.contacts = crate::dav_contacts_job::ContactsTurn::after(true);
         turn(&mut a);
         turn(&mut a);
-        assert_eq!(*jobs.lock().unwrap(), [false, true], "{contacts}");
-        assert_eq!(a.dav.arriving(id, false), goes_on, "{contacts}");
+        assert_eq!(*jobs.lock().unwrap(), [false, true], "{contacts:?} {problem:?} {by:?}");
+        assert_eq!(a.dav.arriving(id, false), goes_on, "{contacts:?} {problem:?} {by:?}");
     }
 }
 
@@ -273,6 +281,23 @@ fn a_refusal_stays_said_while_the_same_password_is_given_again() {
             let status = crate::dav_settings::status(&a, &account);
             assert_eq!(status.as_deref() == Some("The server wouldn't sign in."), said, "{calendars} {password}: {status:?}");
         }
+    }
+}
+
+/// A password that is refused is what the owner can do something about: it is said before the other
+/// kind's errors, for as long as it holds the reads up.
+#[test]
+fn a_refused_password_is_said_before_the_others_errors() {
+    for other in [DavProblem::ServerErrors, DavProblem::Full] {
+        let (mut a, id, jobs) = answering(&[CALENDARS], &[CONTACTS], [(other, &[]), (DavProblem::WrongPassword, &[CONTACTS])]);
+        turn(&mut a);
+        turn(&mut a);
+        assert_eq!(jobs.lock().unwrap().len(), 2);
+        let account = a.session.mailbox.account(id).unwrap().clone();
+        let said = |a: &MailApp| crate::dav_settings::status(a, &account).unwrap();
+        assert_eq!(said(&a), "The server wouldn't sign in.", "{other:?}");
+        (a.dav.contacts.refused, a.dav.contacts.trouble) = Default::default();
+        assert_ne!(said(&a), "The server wouldn't sign in.", "{other:?}: it holds nothing up any more");
     }
 }
 

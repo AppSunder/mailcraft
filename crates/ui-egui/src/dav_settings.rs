@@ -485,8 +485,15 @@ fn hint(ui: &mut Ui, t: &Tokens, text: &str) {
 /// What the account's last read of its calendar servers came to, in words; `None` before any did.
 pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
     let server = a.dav.as_ref()?;
-    // (The calendars' trouble first: the contacts' may be the same one.)
-    let trouble = app.dav_trouble(a.id).or_else(|| {
+    // (A refused password that holds reads up first, whichever's it is: the owner can give another.)
+    let now = crate::now_ms();
+    let (dav, refusal) = (&app.dav, Some(&DavProblem::WrongPassword));
+    let holds =
+        |contacts: bool, refused: Option<&(u64, f64)>| app.dav_still_refused(a.id, refused.copied(), now) || app.dav_waits(a.id, contacts, now);
+    let refused = (dav.shown.get(&a.id) == refusal && holds(false, dav.refused.get(&a.id)))
+        || (dav.contacts.shown.get(&a.id) == refusal && holds(true, dav.contacts.refused.get(&a.id)));
+    // (Then the calendars' trouble: the contacts' may be the same one.)
+    let trouble = refusal.copied().filter(|_| refused).or_else(|| app.dav_trouble(a.id)).or_else(|| {
         app.dav.contacts.shown.get(&a.id).copied().filter(|p| {
             // (What is said of an address without calendars is of the calendars' folder.)
             *p != DavProblem::NotCalendarServer
