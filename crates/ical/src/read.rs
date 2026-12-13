@@ -361,8 +361,9 @@ fn series_day(series: &Event, at: &Stamp, offset_at: OffsetAt) -> Date {
 }
 
 /// The day of `series` that `event`, a changed instance of it, stands in for: one the series leaves
-/// out. `named` is its `RECURRENCE-ID` as it was written (the tail of the uid this reader gives it).
-pub(crate) fn changed_day(series: &Event, event: &Event, named: &str, offset_at: OffsetAt) -> Option<Date> {
+/// out. Its `RECURRENCE-ID`, as it was written, is the tail of the uid this reader gives it.
+pub(crate) fn changed_day(series: &Event, event: &Event, offset_at: OffsetAt) -> Option<Date> {
+    let named = event.uid.strip_prefix(series.uid.as_str())?.strip_prefix('#')?;
     let when = match (When::parse(named)?, event.origin.original) {
         (When::Local(_), Some(instant)) => When::Utc(DateTime::from_timestamp(instant, 0)),
         (when, _) => when,

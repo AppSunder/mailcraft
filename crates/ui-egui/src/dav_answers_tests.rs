@@ -202,3 +202,57 @@ ORGANIZER;CN=Bo:mailto:bo@example.org\r\nATTENDEE:mailto:ada@example.org\r\nEND:
         assert!(!home.groups.iter().flat_map(|g| &g.items).any(|item| item.command.as_ref().is_some_and(|(id, _)| *id == "calendar.propose")));
     }
 }
+
+/// While another account's calendars still arrive, run after run, an answer waits for its own
+/// account's turn and no longer: the runs in between don't put that turn off.
+#[test]
+fn an_answer_keeps_its_turn_while_another_account_arrives() {
+    let (mut a, event, _folder) = app("turn", true, "");
+    let first = a.session.mailbox.event(event).unwrap().origin.account;
+    let second =
+        a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("account.davSet", json!({"id": second, "calendarHomes": ["https://dav.example.org/cal/bo/"]})).unwrap();
+    let asked: std::sync::Arc<std::sync::Mutex<Vec<(Id, usize)>>> = Default::default();
+    let seen = asked.clone();
+    a.services.dav = Some(Box::new(move |job: crate::DavJob| {
+        seen.lock().unwrap().push((job.ask.account, job.ask.answers.len()));
+        let mut download = DavDownload {
+            account: job.ask.account,
+            email: job.ask.email.clone(),
+            server: job.ask.server.clone(),
+            generation: job.ask.generation,
+            ..Default::default()
+        };
+        if job.ask.account == second {
+            let change = DavChange { href: "https://dav.example.org/cal/bo/work/a.ics".into(), gone: true, ..Default::default() };
+            let href = "https://dav.example.org/cal/bo/work/".to_string();
+            download.problem = mailcraft_model::DavProblem::Limits;
+            download.collections = vec![DavRead { href, state: DavReadState::Read, changes: vec![change], ..Default::default() }];
+        }
+        let (send, receive) = std::sync::mpsc::channel();
+        send.send(crate::DavDone { download }).unwrap();
+        receive
+    }));
+    let run = |a: &mut MailApp, next: f64| {
+        a.dav.next = next;
+        a.dav_tick();
+        a.dav_tick();
+        asked.lock().unwrap().pop().unwrap()
+    };
+    assert_eq!([run(&mut a, 0.0).0, run(&mut a, 0.0).0], [first, second]);
+    a.execute("calendar.respond", json!({"id": event, "response": "accept", "send": true})).unwrap();
+    let turn = a.dav.turn;
+    assert!(turn <= crate::now_ms() + 60_000.0);
+    for _ in 0..20 {
+        assert_eq!(run(&mut a, crate::now_ms() - 1.0), (second, 0));
+        assert_eq!(a.dav.turn, turn, "not put off");
+        assert!(a.dav.next <= turn);
+    }
+    // The minute is over.
+    a.dav.turn = crate::now_ms() - 1.0;
+    assert_eq!(run(&mut a, crate::now_ms() - 1.0), (first, 1));
+    a.dav.turn = crate::now_ms() - 1.0;
+    assert_eq!(run(&mut a, crate::now_ms() - 1.0), (second, 0));
+    a.dav.turn = crate::now_ms() - 1.0;
+    assert_eq!(run(&mut a, crate::now_ms() - 1.0), (first, 0), "once");
+}

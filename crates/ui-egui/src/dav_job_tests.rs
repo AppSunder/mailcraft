@@ -740,3 +740,58 @@ fn what_the_server_did_counts_after_an_undo_and_not_after_other_settings() {
         assert_eq!(a.session.mailbox.event_changes.len(), usize::from(settings), "settings: {settings}");
     }
 }
+
+/// While one account's calendars still arrive, the turns in between are that account's: another
+/// is asked no more often than without it, all being well, full or failing.
+#[test]
+fn an_account_that_still_arrives_does_not_hurry_another() {
+    use mailcraft_model::DavProblem;
+    for other in [DavProblem::None, DavProblem::Full, DavProblem::ServerErrors, DavProblem::Limits] {
+        let (mut a, first) = app(false);
+        let second =
+            a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+        a.execute("account.davSet", json!({"id": second, "calendarHomes": [format!("{HOME}/cal/bo/")]})).unwrap();
+        let asked: Arc<Mutex<Vec<Id>>> = Arc::default();
+        let seen = asked.clone();
+        a.services.dav = Some(Box::new(move |job: DavJob| {
+            seen.lock().unwrap().push(job.ask.account);
+            let (send, receive) = std::sync::mpsc::channel();
+            let mut download = DavDownload {
+                account: job.ask.account,
+                email: job.ask.email.clone(),
+                server: job.ask.server.clone(),
+                generation: job.ask.generation,
+                problem: other,
+                ..Default::default()
+            };
+            if job.ask.account == first {
+                let collection = format!("{HOME}/cal/ada/work/");
+                let change = DavChange { href: format!("{collection}a.ics"), gone: true, ..Default::default() };
+                download.problem = DavProblem::Limits;
+                download.collections = vec![DavRead { href: collection, state: DavReadState::Read, changes: vec![change], ..Default::default() }];
+            }
+            send.send(DavDone { download }).unwrap();
+            receive
+        }));
+        // (The first two turns are the two accounts' in their turn.)
+        for _ in 0..2 {
+            a.dav.next = 0.0;
+            a.dav_tick();
+            a.dav_tick();
+        }
+        let turns = |a: &mut MailApp, asked: &Mutex<Vec<Id>>| {
+            asked.lock().unwrap().clear();
+            for _ in 0..6 {
+                assert!(a.dav.next < crate::now_ms() + 10_000.0, "{other:?}: there is more");
+                a.dav.next = crate::now_ms() - 1.0;
+                a.dav_tick();
+                a.dav_tick();
+            }
+            asked.lock().unwrap().clone()
+        };
+        assert_eq!(turns(&mut a, &asked), [first; 6], "{other:?}");
+        // Its own turn comes all the same.
+        a.dav.turn = crate::now_ms() - 1.0;
+        assert_eq!(turns(&mut a, &asked), [second, first, first, first, first, first], "{other:?}");
+    }
+}

@@ -225,18 +225,6 @@ fn own_calendar(s: &Session) -> Id {
     own.map_or(0, |c| c.id)
 }
 
-/// The days of the series `e` that were changed on their own, as they were read from an iCalendar
-/// file or a calendar server: each is an event of its calendar whose uid is the series', `#` and
-/// the `RECURRENCE-ID`. As many as a calendar server's series may have.
-pub(crate) fn changed_days<'a>(s: &'a Session, e: &Event) -> Vec<&'a Event> {
-    let (calendar, uid) = (e.calendar, e.uid.trim());
-    if e.recurrence.is_none() || uid.is_empty() {
-        return Vec::new();
-    }
-    let of = |other: &&Event| other.calendar == calendar && other.uid.rsplit_once('#').is_some_and(|(base, _)| base == uid);
-    s.mailbox.events.values().map(|other| other.as_ref()).filter(of).take(super::dav_sync::MAX_PER_RESOURCE).collect()
-}
-
 /// Which part of an event that repeats a command is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {

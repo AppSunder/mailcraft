@@ -76,6 +76,9 @@ pub(crate) struct DavSync {
     job: Option<(Id, Receiver<DavDone>)>,
     /// When the next job may start (milliseconds), whichever account it is for.
     pub(crate) next: f64,
+    /// While an account has more to come, jobs for it come before the next that any account may
+    /// have: when that one is due. (`next` at 0, for what the owner just set, is for any.)
+    pub(crate) turn: f64,
     /// For each account: jobs in a row that came to trouble, and when it may be asked again
     /// (milliseconds). One account's trouble holds up that account alone.
     pub(crate) trouble: HashMap<Id, (u32, f64)>,
@@ -280,12 +283,18 @@ impl MailApp {
         if self.dav_secrets_first() {
             return;
         }
-        self.dav.next = now + EVERY;
-        // Accounts to pass over: one in its back-off, or whose server refused what it would be
+        let between = self.dav.next > 0.0 && now < self.dav.turn;
+        self.dav.next = if between { self.dav.turn } else { now + EVERY };
+        // Accounts to pass over: one that has nothing more to come when it isn't the others' turn,
+        // one in its back-off, or whose server refused what it would be
         // given now (left alone for hours, and until it has other passwords).
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
         let mut skip: Vec<Id> = Vec::new();
         for id in ids {
+            if between && !self.dav.more.get(&id).is_some_and(|runs| *runs <= MOST_SOON) {
+                skip.push(id);
+                continue;
+            }
             let given = |needed: &u64| self.dav.mark(&self.dav_identity(id), &self.dav_passwords_of(id)) != *needed;
             if self.dav.trouble.get(&id).is_some_and(|(_, next)| now < *next) && !self.dav.needed.get(&id).is_some_and(given) {
                 skip.push(id);
@@ -453,7 +462,8 @@ impl MailApp {
         let mailbox = &self.session.mailbox;
         self.dav.more.retain(|id, _| mailbox.account(*id).is_some_and(|a| a.dav.is_some()));
         if self.dav.more.values().any(|runs| *runs <= MOST_SOON) {
-            self.dav.next = self.dav.next.min(now + SOON);
+            self.dav.turn = self.dav.next;
+            self.dav.next = self.dav.turn.min(now + SOON);
         }
         // (A run that stopped at its limits did what it could, and goes on at the next. So does
         // one that found the account full or met errors of the server's: held up, every other

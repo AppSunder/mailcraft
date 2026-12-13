@@ -970,8 +970,8 @@ fn an_answer_goes_and_comes_back_with_undo_on_a_calendar_that_came_after_a_step(
     assert_eq!((answer_of(&s, "Later"), ask(&mut s, account).answers.len()), (Response::Accepted, 1));
 }
 
-/// The server names a changed day by the clock of another zone than the series': sent on and saved,
-/// the series has it on that very day, and doesn't skip it.
+/// The server names a changed day by the clock of another zone than the series': sent on, the
+/// series has it on that very day, and doesn't skip it.
 #[test]
 fn a_series_sent_on_names_its_changed_day_as_the_server_does() {
     // (Ten in New York is three in London.)
@@ -991,11 +991,7 @@ fn a_series_sent_on_names_its_changed_day_as_the_server_does() {
         assert!(s.mailbox.event_changes.is_empty(), "nothing for the server");
         let mail = s.mailbox.messages.values().find(|m| m.subject.starts_with("FW:")).unwrap();
         let mailed = String::from_utf8_lossy(&mail.attachments[0].data).into_owned();
-        let saved = run(&mut s, "file.exportCalendar", json!({"id": weekly}));
-        let saved = String::from_utf8(crate::cmd::base64_decode(saved["data"].as_str().unwrap()).unwrap()).unwrap();
-        for text in [mailed, saved] {
-            assert!(text.contains("RECURRENCE-ID;TZID=America/New_York:20270614T100000\r\n") && !text.contains("EXDATE"), "{named}: {text}");
-            assert_eq!(text.matches("UID:s1\r\n").count(), 2, "{named}: {text}");
-        }
+        assert!(mailed.contains("RECURRENCE-ID;TZID=America/New_York:20270614T100000\r\n") && !mailed.contains("EXDATE"), "{named}: {mailed}");
+        assert_eq!(mailed.matches("UID:s1\r\n").count(), 2, "{named}: {mailed}");
     }
 }

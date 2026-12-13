@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Writing events and to-dos as iCalendar text.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use mailcraft_model::zoned::instant_of;
-use mailcraft_model::{Address, Event, Id, Importance, OnlineMeeting, OnlineProvider, Response, ShowAs, Task};
+use mailcraft_model::{Address, Event, Importance, OnlineMeeting, OnlineProvider, Response, ShowAs, Task};
 use mailcraft_time::{Date, DateTime, Timestamp, Zone};
 
 use crate::WriteOptions;
@@ -41,12 +41,21 @@ const SERIES_YEARS: i32 = 10;
 /// rule in its zone's days, its `UNTIL` in UTC and its skipped days as times in the zone, as
 /// RFC 5545 asks. All-day events are dates, which have no zone. Without a `zone` (or with one
 /// the system couldn't name) the times are floating, as [`write()`] writes them.
-///
-/// A changed instance of a series, as [`parse`](crate::parse) gives one (its uid is the series',
-/// `#` and the `RECURRENCE-ID`), is written as that when its series, in the same calendar, is
-/// written too: under the series' `UID`, with its `RECURRENCE-ID` by the series' clock, and the
-/// series doesn't skip the day. Without its series it is an event of its own.
 pub fn write_in(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Option<Zone>) -> String {
+    write_all(events, tasks, opts, zone, false)
+}
+
+/// [`write_in`] for one series with its changed instances, as [`parse`](crate::parse) gives them
+/// (the uid of each is the series', `#` and the `RECURRENCE-ID`): each is written under the series'
+/// `UID` with its `RECURRENCE-ID` by the series' clock, and the series doesn't skip its day. One
+/// that is no day the series skips is an event of its own, as is every one without a `zone`.
+pub fn write_series(series: &Event, changed: &[Event], opts: &WriteOptions, zone: Option<Zone>) -> String {
+    let events: Vec<&Event> = std::iter::once(series).chain(changed).collect();
+    write_all(&events, &[], opts, zone, true)
+}
+
+/// `series`: the first event is a series, and the others its changed instances.
+fn write_all(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Option<Zone>, series: bool) -> String {
     let zone = zone.filter(|zone| !zone.is_local());
     let mut out = String::new();
     fold(&mut out, "BEGIN:VCALENDAR");
@@ -77,38 +86,21 @@ pub fn write_in(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: O
         }
     }
     let stamp = format_utc(opts.now);
-    let changed = zone.map(|here| changed_days(events, here)).unwrap_or_default();
-    let days: HashSet<(usize, Date)> = changed.values().copied().collect();
-    for (n, event) in events.iter().enumerate() {
-        let of = changed.get(&n).and_then(|(series, day)| Some((*events.get(*series)?, *day)));
-        write_event(&mut out, event, &stamp, zone, of, &|day| days.contains(&(n, day)));
+    let series = events.first().copied().filter(|_| series);
+    // The days of the series that are written as changed instances: each once.
+    let mut days: HashSet<Date> = HashSet::new();
+    let mut of: Vec<Option<(&Event, Date)>> = Vec::with_capacity(events.len());
+    for event in events {
+        let day = series.zip(zone).and_then(|(series, here)| Some((series, changed_day(series, event, &|instant| here.offset_at(instant))?)));
+        of.push(day.filter(|(_, day)| days.insert(*day)));
+    }
+    for (n, (event, of)) in events.iter().zip(of).enumerate() {
+        write_event(&mut out, event, &stamp, zone, of, &|day| n == 0 && days.contains(&day));
     }
     for task in tasks {
         write_task(&mut out, task, &stamp);
     }
     fold(&mut out, "END:VCALENDAR");
-    out
-}
-
-/// Which of `events` are changed instances of a series among them: for each, by its index, the
-/// index of the series and the day it stands in for. No day of a series twice.
-fn changed_days(events: &[&Event], here: Zone) -> HashMap<usize, (usize, Date)> {
-    let mut series: HashMap<(Id, &str), usize> = HashMap::new();
-    for (n, event) in events.iter().enumerate().filter(|(_, e)| e.recurrence.is_some() && !e.uid.trim().is_empty()) {
-        series.entry((event.calendar, event.uid.trim())).or_insert(n);
-    }
-    let mut out = HashMap::new();
-    let mut taken = HashSet::new();
-    for (n, event) in events.iter().enumerate().filter(|(_, e)| e.recurrence.is_none()) {
-        let Some((uid, named)) = event.uid.rsplit_once('#') else { continue };
-        let Some(of) = series.get(&(event.calendar, uid)).copied() else { continue };
-        let day = events.get(of).and_then(|series| changed_day(series, event, named, &|instant| here.offset_at(instant)));
-        if let Some(day) = day
-            && taken.insert((of, day))
-        {
-            out.insert(n, (of, day));
-        }
-    }
     out
 }
 
