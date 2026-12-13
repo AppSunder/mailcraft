@@ -996,17 +996,17 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
 /// Whether what is here of a field of a message (`none`: nothing is) gives way to what the header says
 /// that came with it, for a server that stores messages encrypted and `listed` this much of the field
 /// (#1520). Never what it listed whole, nobody and no words included. Of a `sealed` message the header may
-/// say less or something else, so it only fills in for nothing, which is then still nothing listed, or goes
-/// on where a listing was cut short (`completes`), which is then still a part; of a plain one it is its own.
+/// say less or something else, so it only fills in for nothing, or goes on where a listing was cut short
+/// (`completes`); of a plain one it is its own. What is here is then the header's: nothing listed, so that
+/// no rule goes by what the header added.
 fn gives_way(listed: &mut Listed, sealed: bool, none: bool, completes: bool) -> bool {
     match *listed {
         Listed::Whole => false,
-        _ if none || !sealed => {
+        was if none || !sealed || (completes && was == Listed::Part) => {
             *listed = Listed::Nothing;
             true
         }
-        Listed::Part => completes,
-        Listed::Nothing => false,
+        Listed::Part | Listed::Nothing => false,
     }
 }
 

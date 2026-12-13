@@ -234,12 +234,15 @@ fn what_a_server_says_nothing_of_is_not_said_to_be_empty() {
     }
     // Nobody is somebody's answer, but for who it is from.
     assert_eq!(listing(json!({"subject": "", "from": [], "to": [], "cc": []})), [Nothing, Whole, Whole, Whole]);
-    // Somebody left out, without an address, or with one cut short.
+    // Somebody left out, without an address, or with one cut short. (Control characters are no address: nobody is left.)
     let (long, many) = (format!("{}@example.org", "a".repeat(400)), vec![json!({"email": "a@example.org"}); 501]);
-    for people in [json!([{"email": "a@example.org"}, 7]), json!([{"name": "A"}]), json!([{"email": long}]), Value::from(many)] {
+    let (none, blank) = (json!([{"email": "\u{0}"}]), json!([{"name": "A", "email": " \u{1} "}]));
+    for people in [json!([{"email": "a@example.org"}, 7]), json!([{"name": "A"}]), json!([{"email": long}]), Value::from(many), blank] {
         let entry = json!({"subject": "s".repeat(1_000), "from": people.clone(), "to": people.clone(), "cc": people});
         assert_eq!(listing(entry), [Part; 4]);
     }
+    let entry = json!({"subject": "s".repeat(1_000), "from": none.clone(), "to": none.clone(), "cc": none});
+    assert_eq!(listing(entry), [Nothing, Part, Part, Part]);
 }
 
 #[test]

@@ -279,11 +279,18 @@ fn what_the_server_listed_whole_never_gives_way_to_the_encrypted_messages_header
     // Nobody, and no words, are the whole of it too.
     let m = fetched(GraphMessage { to: vec![], subject: String::new(), sealed_listing: whole, ..minutes() }, outer());
     assert_eq!((m.to.len(), m.cc.len(), m.subject.as_str()), (0, 0, ""));
-    // What it listed a part of is gone on with by a header that begins with that, and is a part still.
+    // What it listed a part of is gone on with by a header that begins with that, and is the header's then.
     let part = SealedListing { to: Listed::Part, cc: Listed::Part, subject: Listed::Part, ..LISTING };
     let m = fetched(GraphMessage { cc: vec![Address::new("", "listed@example.org")], cut: true, sealed_listing: part, ..minutes() }, outer());
     assert_eq!((emails(&m.to), emails(&m.cc)), (format!("{ME} bo@example.org"), "listed@example.org".into()));
-    assert_eq!((m.subject.as_str(), m.sealed_listing), ("Minutes placeholder", part));
+    let header = SealedListing { to: Listed::Nothing, subject: Listed::Nothing, ..part };
+    assert_eq!((m.subject.as_str(), m.sealed_listing), ("Minutes placeholder", header));
+    // So no rule goes by who or what the header added.
+    let words = |word: &str| vec![word.to_string()];
+    for added in [Condition::SentTo(words("bo@example.org")), Condition::ToContains(words("bo@")), Condition::SubjectContains(words("placeholder"))] {
+        let listed = GraphMessage { cut: true, sealed_listing: part, ..minutes() };
+        assert_eq!(acted_on(true, listed, outer(), vec![added.clone()], vec![]), [false; 3], "{added:?}");
+    }
     // What it said nothing of is shown as the header has it, and is no more known for that.
     let none = GraphMessage { from: Address::default(), to: vec![], subject: String::new(), cut: true, ..minutes() };
     let m = fetched(none, outer());
@@ -292,7 +299,7 @@ fn what_the_server_listed_whole_never_gives_way_to_the_encrypted_messages_header
     // It is kept in the mailbox file. A file that says nothing of it, or no such word, knows nothing.
     let listed = GraphMessage { cc: vec![Address::new("", "listed@example.org")], sealed_listing: part, ..minutes() };
     let kept = serde_json::to_value(fetched(listed, outer())).unwrap();
-    assert_eq!(serde_json::from_value::<Message>(kept.clone()).unwrap().sealed_listing, part);
+    assert_eq!(serde_json::from_value::<Message>(kept.clone()).unwrap().sealed_listing, header);
     let mut odd = kept;
     odd["sealedListing"] = json!({"to": "everyone"});
     assert!(serde_json::from_value::<Message>(odd).unwrap().sealed_listing.is_empty());

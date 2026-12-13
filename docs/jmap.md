@@ -33,7 +33,7 @@ to its server, and sends mail through it. The command line has no way to reach a
   every such message says so. What the server listed stays, also where the header
   of the encrypted message says less or something else (raw `headers` it may list too are read only for
   a field it doesn't list). Only a list of recipients or a subject too long to be kept whole is gone on
-  with from that header, when the header begins with it. A sender listed by name without an address stays
+  with from that header, when the header begins with it; a rule on it then does nothing, as for what isn't listed. A sender listed by name without an address stays
   so: the header's address isn't put to the name, and isn't known to a rule. What the server doesn't list is shown as that
   header has it, and isn't taken for known.
   - **A reply goes to who the server lists.** A Cc or a Reply-To known only from inside the
