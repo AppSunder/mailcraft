@@ -6202,10 +6202,11 @@ impl Mailbox {
     /// none, #2280 review): the calendars and their events are kept whole as the mailbox's own,
     /// the owner's changes in them included, and nothing of them waits to go to any server.
     pub fn keep_dav_as_own(&mut self, account: Id, collections: &[String]) {
+        let collections: HashSet<&str> = collections.iter().map(String::as_str).collect();
         let kept: HashSet<Id> =
-            self.calendars.iter().filter(|c| c.origin.account == account && collections.contains(&c.origin.id)).map(|c| c.id).collect();
+            self.calendars.iter().filter(|c| c.origin.account == account && collections.contains(c.origin.id.as_str())).map(|c| c.id).collect();
         let books: HashSet<Id> =
-            self.contact_folders.iter().filter(|f| f.account == account && collections.contains(&f.remote)).map(|f| f.id).collect();
+            self.contact_folders.iter().filter(|f| f.account == account && collections.contains(f.remote.as_str())).map(|f| f.id).collect();
         // Their events' (and contacts') categories were looked up on the account's list; as the mailbox's own they
         // use the shared one, so a category only the account's list has comes along with its
         // colour. The shared list wins a name it has, and stays within its cap.
@@ -6247,8 +6248,13 @@ impl Mailbox {
         }
         self.contact_changes.retain(|c| !books.contains(&c.folder));
         self.contact_folders.retain(|f| !books.contains(&f.id));
-        // (A deletion names the event by its address alone: the event is gone.)
-        let at = |remote: &str| collections.iter().any(|href| !href.is_empty() && remote.starts_with(href.as_str()));
+        // (A deletion names the event by its address alone: the event is gone. What is in a collection
+        // is right under its address.)
+        let at = |remote: &str| {
+            let resource = remote.split('#').next().unwrap_or(remote);
+            let under = resource.rfind('/').and_then(|slash| resource.get(..=slash));
+            under.is_some_and(|under| collections.contains(under) || collections.contains(under.trim_end_matches('/')))
+        };
         self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote))));
     }
 
