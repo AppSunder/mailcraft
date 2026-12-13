@@ -98,7 +98,8 @@ pub(crate) fn pressed(ctx: &Context) -> Option<Unit> {
                         }
                     }
                     Event::PointerButton { pos, button, pressed: true, modifiers } => {
-                        (clicks.down, clicks.moved) = (Some((time, *pos)), false);
+                        // (Another button that goes down while the first is down ends what could be a click of it.)
+                        (clicks.down, clicks.moved, clicks.single) = (Some((time, *pos)), false, false);
                         if *button == PointerButton::Primary {
                             clicks.pressed = Some(match clicks.count(time, *pos, delay, reach) {
                                 1 => Unit::Char,

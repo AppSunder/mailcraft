@@ -5334,3 +5334,29 @@ fn a_press_in_the_frame_a_link_opens_keeps_its_place() {
         pause(&mut harness);
     }
 }
+
+/// #2050: a drag that ends on a link selects, also when another button went down there before it ended.
+#[test]
+fn a_drag_to_a_link_opens_nothing_when_another_button_goes_down_on_it() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, _) = first_link(&harness, id);
+    let from = gap(&harness, id, "Hi Priya", 3);
+    let mut asked = 0;
+    let none = egui::Modifiers::NONE;
+    for event in [
+        egui::Event::PointerMoved(from),
+        button(from, egui::PointerButton::Primary, true, none),
+        egui::Event::PointerMoved(on),
+        button(on, egui::PointerButton::Secondary, true, none),
+        button(on, egui::PointerButton::Primary, false, none),
+        button(on, egui::PointerButton::Secondary, false, none),
+    ] {
+        harness.event(event);
+        harness.step();
+        asked += opened(&harness.output().platform_output.commands);
+    }
+    assert_eq!(asked, 0);
+}
