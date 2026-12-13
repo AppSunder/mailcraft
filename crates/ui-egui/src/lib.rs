@@ -112,6 +112,9 @@ pub mod credits;
 pub mod data_removal;
 pub mod date_picker;
 pub mod dates;
+mod dav_contacts_job;
+#[cfg(test)]
+mod dav_contacts_job_tests;
 pub mod dav_find;
 mod dav_job;
 #[cfg(test)]
@@ -539,6 +542,14 @@ pub struct Services {
     /// The same host: fetch messages of a JMAP account whole, as `graph_fetch` does for a Microsoft
     /// account (`mailcraft_jmap::fetch::fetch_messages`).
     pub jmap_fetch: Option<Box<dyn Fn(jmap_mail::JmapFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
+    /// The same host: have the server of a JMAP account that stores every message encrypted fetch a
+    /// picture one of its messages has on the web, once the owner asked for that message's pictures
+    /// (`mailcraft_jmap::pictures::Proxies`, #1524), so that its sender doesn't see the reader. Such a
+    /// message's pictures are asked for here and never of `pictures`: **the host fetches one itself
+    /// only when the server's session says it offers no such thing**, and any failure is an answer
+    /// without a picture. The bytes, or why there are none, sooner than the window gives up
+    /// ([`reading::PICTURE_PATIENCE_MS`]): what the server turned down has to be heard.
+    pub jmap_pictures: Option<Box<dyn Fn(jmap_mail::JmapPictureJob) -> Receiver<Result<Vec<u8>, jmap_mail::NoPicture>>>>,
     /// The same host: listen to a JMAP account's event source (RFC 8620 §7.3,
     /// `mailcraft_jmap::push::watch`) as a task of its own, and say when its server has news, as the
     /// IDLE watch of an IMAP account does (#1522, [`idle_watch`]). The watch ends when the job's
@@ -6715,6 +6726,9 @@ impl MailApp {
             self.ews_calendar_tick(ctx);
             // The calendars of a calendar server, when they are due ([`dav_job`]).
             self.dav_tick();
+            if let Some(left) = self.dav_due_in() {
+                ctx.request_repaint_after(left);
+            }
             // The tasks by themselves, after the calendar ([`task_sync`]).
             self.tasks_tick(ctx);
             // The rules on the servers by themselves, after the tasks ([`rule_sync`]).

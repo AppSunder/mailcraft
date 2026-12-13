@@ -197,7 +197,7 @@ fn the_window_thread_never_reads_the_store_to_forget() {
 }
 
 #[test]
-fn undoing_a_server_change_forgets_the_new_servers_passwords_and_keeps_the_mail_ones() {
+fn a_server_changed_back_forgets_the_other_servers_passwords_and_keeps_the_mail_ones() {
     let (mut a, id, store) = with_store(false);
     a.passwords.insert(id, "mail".into());
     a.execute("account.davSet", json!({"id": id, "username": "grace"})).unwrap();
@@ -206,11 +206,12 @@ fn undoing_a_server_change_forgets_the_new_servers_passwords_and_keeps_the_mail_
     store.set(&grace, "two").unwrap();
     a.dav_passwords.insert((id, A.into()), "two".into());
     a.index_secret_key(grace.clone());
-    a.execute("edit.undo", json!({})).unwrap();
+    // (No step is undone past a change of server: what was read from it would stay behind.)
+    assert!(a.execute("edit.undo", json!({})).is_err());
+    a.execute("account.davSet", json!({"id": id, "username": ""})).unwrap();
     settle(&mut a);
-    assert_eq!(a.session.mailbox.account(id).unwrap().dav.as_ref().unwrap().username, "");
     assert_eq!(a.passwords.get(&id).map(String::as_str), Some("mail"), "no reason to ask for the mail password again");
-    assert!(a.dav_passwords.is_empty() && store.get(&grace).is_none(), "the password for the server undone is forgotten");
+    assert!(a.dav_passwords.is_empty() && store.get(&grace).is_none(), "the password for the server left is forgotten");
 }
 
 #[test]

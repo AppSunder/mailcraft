@@ -38,14 +38,20 @@ fn servers_with_a_password_of_their_own_ask_for_it_once_for_each_origin() {
     assert_eq!(wanted, vec![CARD.to_string(), CAL.to_string()]);
 }
 
-/// Contacts aren't read yet, so a server that has only those needs no password (#209).
+/// A contacts server is asked for like a calendar server, unless the account's contacts aren't read
+/// there (#209).
 #[test]
-fn a_contacts_server_is_not_asked_for() {
+fn a_contacts_server_is_asked_for_when_contacts_are_read_there() {
     let (mut a, id) = app(true, CAL);
     a.execute("account.davSet", json!({"id": id, "contactHomes": [format!("{CARD}/card/ada/")]})).unwrap();
-    assert_eq!(a.dav_origins_wanting_password(id), vec![CAL.to_string()]);
+    let mut wanted = a.dav_origins_wanting_password(id);
+    wanted.sort();
+    assert_eq!(wanted, vec![CARD.to_string(), CAL.to_string()]);
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    assert_eq!(a.dav_origins_wanting_password(id), vec![CAL.to_string()], "its own server keeps its contacts");
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Imap;
     a.execute("account.davSet", json!({"id": id, "calendarHomes": []})).unwrap();
-    assert!(a.dav_origins_wanting_password(id).is_empty());
+    assert_eq!(a.dav_origins_wanting_password(id), vec![CARD.to_string()]);
 }
 
 #[test]

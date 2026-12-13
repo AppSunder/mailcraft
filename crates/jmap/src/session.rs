@@ -174,15 +174,42 @@ const ENCRYPTED_PROPERTIES: [&str; 13] =
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EncryptedBodies {
     email_properties: BTreeSet<String>,
+    image_proxy: ImageProxy,
     import_header: bool,
     submits_plaintext: bool,
+}
+
+/// What such a server says of fetching the pictures a message has on the web (`imageProxyUrl`, #1524).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ImageProxy {
+    /// It doesn't offer to.
+    None,
+    /// It does, at an address that can't be used: its pictures are not to be had in any other way.
+    Unusable,
+    /// Where, with the picture's address as `url`.
+    At(AddressTemplate),
+}
+
+impl ImageProxy {
+    /// Reads the capability's object, of the session at `base`. The credentials go to that address, so it
+    /// is on the session's own origin. An object that isn't one can't say that there is no proxy.
+    fn read(value: &Value, base: &Address) -> ImageProxy {
+        let Some(object) = value.as_object() else { return ImageProxy::Unusable };
+        if object.get("imageProxyUrl").is_none_or(Value::is_null) {
+            return ImageProxy::None;
+        }
+        read_template(object, "imageProxyUrl", base, &["url"], &["url"])
+            .ok()
+            .filter(|template| template.expand(&PROBE).is_ok_and(|address| address.same_origin(base)))
+            .map_or(ImageProxy::Unusable, ImageProxy::At)
+    }
 }
 
 impl EncryptedBodies {
     /// Reads the capability's object. The capability says what kind of server it is, whatever its object
     /// holds: one whose `emailProperties` is no list, or a list without what a client needs, serves the
     /// capability's own list.
-    fn read(value: &Value) -> EncryptedBodies {
+    fn read(value: &Value, base: &Address) -> EncryptedBodies {
         let listed = value.get("emailProperties").and_then(Value::as_array).into_iter().flatten().take(MAX_EMAIL_PROPERTIES);
         let mut email_properties: BTreeSet<String> =
             listed.filter_map(Value::as_str).filter(|name| name.len() <= MAX_PROPERTY_LEN).map(str::to_owned).collect();
@@ -196,7 +223,19 @@ impl EncryptedBodies {
         EncryptedBodies {
             import_header: takes("emailImportArguments", "header"),
             submits_plaintext: takes("emailSubmissionArguments", "plaintextBlobId"),
+            image_proxy: ImageProxy::read(value, base),
             email_properties,
+        }
+    }
+
+    /// Where the server fetches a picture on the web for its reader (the picture's address as `url`), on
+    /// the session's own origin. `None` when it doesn't offer to; an error when it does at an address that
+    /// can't be used, and then no picture may be fetched past it.
+    pub fn image_proxy(&self) -> Result<Option<&AddressTemplate>, Error> {
+        match &self.image_proxy {
+            ImageProxy::None => Ok(None),
+            ImageProxy::Unusable => Err(shape("the session's address for pictures can't be used")),
+            ImageProxy::At(template) => Ok(Some(template)),
         }
     }
 
@@ -323,7 +362,7 @@ fn read_account(value: &Value) -> Result<Account, Error> {
 }
 
 /// Probe values used to check a template once, when the session is read.
-const PROBE: [(&str, &str); 7] = [
+const PROBE: [(&str, &str); 8] = [
     ("accountId", "probe"),
     ("blobId", "probe"),
     ("type", "application/octet-stream"),
@@ -331,6 +370,7 @@ const PROBE: [(&str, &str); 7] = [
     ("types", "*"),
     ("closeafter", "no"),
     ("ping", "0"),
+    ("url", "https://probe.example/p.png"),
 ];
 
 fn read_template(
@@ -368,7 +408,7 @@ impl Session {
             .and_then(Value::as_object)
             .map(CoreLimits::from_capability)
             .ok_or_else(|| shape("the session lacks the core capability"))?;
-        let encrypted_bodies = capabilities.get(CAPABILITY_ENCRYPTED_BODIES).map(EncryptedBodies::read);
+        let encrypted_bodies = capabilities.get(CAPABILITY_ENCRYPTED_BODIES).map(|value| EncryptedBodies::read(value, address));
 
         let accounts_object = object.get("accounts").and_then(Value::as_object).ok_or_else(|| shape("the session has no accounts object"))?;
         if accounts_object.len() > MAX_ACCOUNTS {

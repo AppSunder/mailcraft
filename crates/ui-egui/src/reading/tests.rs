@@ -4356,6 +4356,7 @@ fn the_selection_commands_take_anything_and_never_panic() {
 // ---- meetings that arrive as mail ----
 
 mod bg_pictures;
+mod by_server;
 mod copy_html;
 mod inline_blocks;
 mod invitation;
@@ -5152,7 +5153,7 @@ fn a_reply_quotes_the_html_or_the_text_part_as_the_pane_showed_it() {
         harness.state_mut().execute("mail.select", json!({"id": ids[0]})).unwrap();
         harness.run_steps(4);
         let m = harness.state().session.mailbox.message(ids[0]).unwrap().clone();
-        let can_download = super::remote::available(harness.state());
+        let can_download = super::remote::available(harness.state(), &m);
         let from_text = Doc::of_in(&m, can_download, mailcraft_html::Env::default()).from_text;
         assert_eq!(harness.state().session.read_as(ids[0], mailcraft_engine::ReadIn::Pane).map(|r| r.1), Some(from_text), "{html}");
         for command in ["mail.reply", "mail.forward"] {

@@ -26,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::sync::{GraphMessage, GraphProgress, MessagePage, ServerMessage, merge_categories};
 use mailcraft_model::time::Timestamp;
-use mailcraft_model::{AccountKind, Body, FlagStatus, FolderKind, Id, Mailbox, Message, OfflineWindow};
+use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Listed, Mailbox, Message, OfflineWindow};
 
 /// Where each message a server knows is, by its server id: kept between pages, as finding one
 /// otherwise means a walk through every message of the mailbox.
@@ -485,6 +485,7 @@ pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage)
         server_attachments: there.has_attachments,
         headers_cut: there.cut,
         categories_cut: there.categories_cut,
+        sealed_listing: there.sealed_listing,
         ..Default::default()
     }
 }
@@ -641,6 +642,15 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         // and no word on what it is now: no rule goes by it meanwhile, [`Message::stale`], #566.)
         (m.subject, m.to, m.cc, m.unfetched) = (there.subject.clone(), there.to.clone(), there.cc.clone(), true);
         m.headers_cut = there.cut;
+        // (And who it is from with what was listed of that, of a server that stores messages encrypted, or
+        // neither: who is here may be from the header of the version before, #1520.)
+        let from = m.sealed_listing.from;
+        m.sealed_listing = there.sealed_listing;
+        if there.sealed_listing.from == Listed::Nothing {
+            m.sealed_listing.from = from;
+        } else {
+            m.from = there.from.clone();
+        }
         m.stale = true;
         m.attachments_on_server = there.has_attachments.unwrap_or(m.attachments_on_server);
         if let Some(sd) = m.server_draft.as_mut() {
@@ -904,14 +914,18 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
         if !m.message_id.is_empty() {
             read.message_id.clone_from(&m.message_id);
         }
-        if !m.from.email.is_empty() {
+        let listed = &mut m.sealed_listing;
+        // (A sender listed by name alone is listed: the header's address may be somebody else's.)
+        if !gives_way(&mut listed.from, sealed, m.from.email.is_empty() && m.from.name.is_empty(), false) {
             read.from = m.from.clone();
         }
-        // (A listing cut short is not: what it begins, the header has whole.)
-        if m.to.len() >= read.to.len() {
+        if !gives_way(&mut listed.to, sealed, m.to.is_empty(), completes(&m.to, &read.to)) {
             read.to.clone_from(&m.to);
         }
-        if !read.subject.starts_with(&m.subject) {
+        if !gives_way(&mut listed.cc, sealed, m.cc.is_empty(), completes(&m.cc, &read.cc)) {
+            read.cc.clone_from(&m.cc);
+        }
+        if !gives_way(&mut listed.subject, sealed, m.subject.is_empty(), read.subject.starts_with(&m.subject)) {
             read.subject.clone_from(&m.subject);
         }
         if m.date != 0 {
@@ -977,6 +991,28 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // The pictures its body draws are the body's, but in a draft, which goes up as it is.
     crate::mime::mark_drawn(m);
     Some(true)
+}
+
+/// Whether what is here of a field of a message (`none`: nothing is) gives way to what the header says
+/// that came with it, for a server that stores messages encrypted and `listed` this much of the field
+/// (#1520). Never what it listed whole, nobody and no words included. Of a `sealed` message the header may
+/// say less or something else, so it only fills in for nothing, or goes on where a listing was cut short
+/// (`completes`); of a plain one it is its own. What is here is then the header's: nothing listed, so that
+/// no rule goes by what the header added.
+fn gives_way(listed: &mut Listed, sealed: bool, none: bool, completes: bool) -> bool {
+    match *listed {
+        Listed::Whole => false,
+        was if none || !sealed || (completes && was == Listed::Part) => {
+            *listed = Listed::Nothing;
+            true
+        }
+        Listed::Part | Listed::Nothing => false,
+    }
+}
+
+/// Whether the people of a header, `came`, are those of a listing, `had`, and more.
+fn completes(had: &[Address], came: &[Address]) -> bool {
+    came.len() > had.len() && had.iter().zip(came).all(|(had, came)| had.same_mailbox(came))
 }
 
 /// Whether a message about to be no longer fetched wears the paperclip meanwhile: what it sorts

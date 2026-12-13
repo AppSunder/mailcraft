@@ -126,10 +126,12 @@ impl Mailbox {
     }
 
     /// `owner`'s other own calendars that may be changed, by what its server calls them: never
-    /// another person's calendar, shared with the account or opened by address.
+    /// another person's calendar, shared with the account or opened by address, nor a calendar
+    /// server's (#209).
     fn own_calendars(&self, owner: Id) -> Vec<String> {
         let others = self.others_calendars();
-        let own = |c: &&crate::Calendar| c.origin.account == owner && !c.origin.id.is_empty() && c.can_edit() && !others.contains(&c.id);
+        let there = |id: &str| !id.is_empty() && !crate::remote::at_address(id);
+        let own = |c: &&crate::Calendar| c.origin.account == owner && there(&c.origin.id) && c.can_edit() && !others.contains(&c.id);
         self.calendars.iter().filter(own).map(|c| c.origin.id.clone()).collect()
     }
 

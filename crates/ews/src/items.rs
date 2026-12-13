@@ -343,6 +343,7 @@ fn read_item_as(item: &Node, known: Option<&str>) -> Option<GraphMessage> {
         delivery_receipt: item.child_in(TYPES, "IsDeliveryReceiptRequested").map(|n| n.text.trim().eq_ignore_ascii_case("true")),
         cut,
         categories_cut,
+        sealed_listing: Default::default(),
     })
 }
 

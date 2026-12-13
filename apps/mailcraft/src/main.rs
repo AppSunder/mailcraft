@@ -1263,7 +1263,8 @@ fn services(
     let imap_fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
         (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
-    let (jmap_ctx, jmap_fetch_ctx) = (ctx.clone(), ctx.clone());
+    let (jmap_ctx, jmap_fetch_ctx, jmap_pictures_ctx) = (ctx.clone(), ctx.clone(), ctx.clone());
+    let (jmap_pictures_kept, jmap_proxies) = (kept_pictures.clone(), std::sync::Arc::new(mailcraft_jmap::pictures::Proxies::default()));
     let ews_replies_ctx = ctx.clone();
     let search_ctx = ctx.clone();
     let tasks_ctx = ctx.clone();
@@ -1436,6 +1437,12 @@ fn services(
         // A JMAP account (M6): read over HTTPS, and its messages fetched whole.
         jmap: Some(Box::new(move |job| jmap_runner::run_mail(job, &jmap_ctx))),
         jmap_fetch: Some(Box::new(move |job| jmap_runner::run_fetch(job, &jmap_fetch_ctx))),
+        jmap_pictures: Some(Box::new(move |job| {
+            let (kept, proxies) = (jmap_pictures_kept.clone(), jmap_proxies.clone());
+            background(&jmap_pictures_ctx, "picture", move || {
+                jmap_runner::picture(&job, &proxies, kept.as_ref(), |url| mailcraft_net::pictures::fetch(url).map_err(|e| e.to_string()))
+            })
+        })),
         // Renewal alone; no mailbox download or second Send/Receive is started.
         graph_mail_access: Some(Box::new({
             let ctx = search_ctx.clone();

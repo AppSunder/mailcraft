@@ -485,6 +485,19 @@ fn undo_and_redo_leave_what_the_server_said_of_itself() {
 }
 
 #[test]
+fn an_undo_to_another_address_ends_no_hold() {
+    let (mut s, account, _) = with_draft(true);
+    says(&mut s, account, false);
+    s.run("compose.discard", &json!({})).unwrap();
+    // Under the address since, the owner agreed; under the one the undo goes back to, nobody did.
+    let a = s.mailbox.account_mut(account).unwrap();
+    (a.email, a.encrypted_ended) = ("other@example.org".into(), false);
+    s.run("edit.undo", &json!({})).unwrap();
+    let a = s.mailbox.account(account).unwrap();
+    assert!(a.email != "other@example.org" && !a.encrypted_bodies && a.encrypted_ended);
+}
+
+#[test]
 fn a_draft_another_program_sent_is_not_written_over_nor_deleted_by_the_window_it_is_open_in() {
     let open = || {
         let (mut s, account, id) = with_draft(true);

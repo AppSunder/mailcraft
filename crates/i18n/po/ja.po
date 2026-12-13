@@ -3245,6 +3245,12 @@ msgstr "予定表と連絡先"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts from another server: not set up"
+msgstr "別のサーバーの予定表と連絡先: 未設定"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "予定表と連絡先: 未設定"
 
@@ -3253,12 +3259,6 @@ msgstr "予定表と連絡先: 未設定"
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "予定表と連絡先: {server}"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
-msgstr "Google の予定表はこの方法では読み取れません。予定表がある別のサーバーのアドレスを入力してください。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4517,6 +4517,12 @@ msgstr "送信する連絡先の変更"
 #, fuzzy
 msgid "Contacts"
 msgstr "連絡先"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "この種類のアカウントでは、このアドレスの連絡先は読み取られません。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7001,8 +7007,8 @@ msgstr "次のスペル ミスを検索"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty."
-msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にしてください。"
+msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にするか、保存してから ファイル › 情報 で各サーバーのパスワードを入力してください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -7379,8 +7385,8 @@ msgstr "保持している画像を消去します。要求すると再度ダウ
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
-msgstr "これらのアドレスと、そこから読み取った内容を削除します。サーバー上の予定表と連絡先はそのまま残ります。"
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+msgstr "これらのアドレスと、そこから読み取った内容を削除します。サーバー上の予定表と連絡先はそのまま残ります。この操作は元に戻せません。それより前の操作も元に戻せなくなります。"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -7782,6 +7788,12 @@ msgstr "このアカウントの予定表と連絡先のパスワードを入力
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "レポートのタイトルを、1 行で 200 文字以内で付けてください。"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "アカウントのサーバーの変更は元に戻せません。それより前の操作も元に戻せなくなります。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8051,6 +8063,12 @@ msgstr "Google のサインインには Google の IMAP サーバーが必要で
 #, fuzzy
 msgid "Google sign-in was declined"
 msgstr "Google のサインインが拒否されました"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
+msgstr "Google の予定表と連絡先はこの方法では読み取れません。予定表や連絡先がある別のサーバーのアドレスを入力してください。"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -10563,6 +10581,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "MailCraft は {account}の予定表サーバーから保持できる分だけを保持しています。一部の予定表またはイベントは含まれていません。"
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft は {account}の連絡先サーバーから保持できる分だけを保持しています。一部の連絡先は含まれていません。"
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12184,7 +12208,7 @@ msgid "New Mailbox"
 msgstr "新しいメールボックス"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "新しい会議"
@@ -12576,6 +12600,18 @@ msgstr "完了したタスクはまだありません。"
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "このアカウントの連絡先はまだありません"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "{account} に保存されているアドレスに連絡先は見つかりませんでした。対処方法は ファイル › 情報 に表示されます。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "連絡先のアドレスに連絡先は見つかりませんでした。アドレス帳のフォルダーではない可能性があります。変更… で確認してください。"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -15095,8 +15131,8 @@ msgstr "メッセージ一覧のプレビュー行数"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
-msgstr "プレビュー版: 予定表は今のところ読み取り専用で、連絡先はまだ読み取りません。"
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "プレビュー版: 予定表と連絡先は今のところ読み取り専用です。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -16975,14 +17011,8 @@ msgstr "切り替える前にメールボックスのコピーを保存してい
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
-msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動で予定表を読み取ります。"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
-msgstr "保存しても何も送信されません。連絡先はまだ読み取られません。アドレスは、読み取れるようになるときのために保管されます。"
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20691,8 +20721,8 @@ msgstr "連絡先のフォームが閉じられました。鍵を追加するに
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server. Its password isn't needed yet."
-msgstr "連絡先は別のサーバーにあります。そのパスワードはまだ必要ありません。"
+msgid "The contacts are on another server: File › Info asks for its password."
+msgstr "連絡先は別のサーバーにあります。ファイル › 情報でそのパスワードを入力します。"
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -20723,6 +20753,24 @@ msgstr "連絡先フォルダー「{name}」は読み取り専用です。ここ
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "連絡先フォルダー「{name}」は読み取り専用です。この連絡先をここで変更または削除することはできません。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "{account}の連絡先サーバーからエラーが返されたため、一部の連絡先が最新でない可能性があります。MailCraft は後で再試行します。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "{account}の連絡先サーバーの証明書が信頼されていないため、何も送信していません。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "{account}の連絡先サーバーにサインインできませんでした。MailCraft は後で、またはパスワードが変更された時に再試行します。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -22882,7 +22930,13 @@ msgid "This build doesn't check for new versions."
 msgstr "このビルドは新しいバージョンの確認を行いません。"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "このビルドでは、サーバーが画像をダウンロードするアカウントでのみ画像が表示されます。ほかのアカウントではプレースホルダーのままになります。"
+
+#. interface
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "この予定表は読み取り専用です。新しいアイテムは追加できません"
@@ -27034,7 +27088,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "破損しているか、表示できる大きさを超えています"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "大きすぎて表示できません"
@@ -27290,6 +27344,12 @@ msgstr "予定表と連絡先のサーバーを持つアカウントはありま
 #, fuzzy
 msgid "no account has a calendar server"
 msgstr "予定表サーバーを持つアカウントがありません"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "連絡先サーバーを持つアカウントがありません"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
@@ -28327,17 +28387,53 @@ msgstr "アカウントにサインインに使えるユーザー名またはメ
 msgid "the account is gone"
 msgstr "アカウントは存在しません"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "アカウントにサインインしていません。送受信を押してから、もう一度お試しください"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "{name} がオンライン アーカイブとして属していたアカウントはなくなりました"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "アカウントのサーバーに接続できませんでした"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "アカウントのサーバーが画像をダウンロードできませんでした"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "アカウントのサーバーは画像をダウンロードせず、このビルドでもダウンロードできません"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "アカウントのサーバーに使える名前がありません"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "アカウントのサーバーへの要求が多すぎます。後でもう一度お試しください"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "アカウントのサーバーがダウンロードを拒否しました。送受信を押してから、もう一度お試しください"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -29834,6 +29930,12 @@ msgid "this account has no calendar server"
 msgstr "このアカウントには予定表サーバーがありません"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "このアカウントには連絡先サーバーがありません"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this account has no signature; add one in File › Options"
@@ -31257,9 +31359,9 @@ msgstr[0] "予定表アイテムを{n} 件選択中"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar read"
-msgid_plural "{n} calendars read"
-msgstr[0] "予定表 {n} 件を読み取り済み"
+msgid "{n} calendar or address book read"
+msgid_plural "{n} calendars and address books read"
+msgstr[0] "予定表またはアドレス帳 {n} 件を読み取り済み"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32524,21 +32626,41 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
-#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-#~ msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にするか、保存してから ファイル › 情報 で各サーバーのパスワードを入力してください。"
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。アカウントのサーバーの変更は元に戻せません。それより前の操作も元に戻せなくなります。"
 
 #, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。"
+#~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+#~ msgstr "Google の予定表はこの方法では読み取れません。予定表がある別のサーバーのアドレスを入力してください。"
 
 #, fuzzy
-#~ msgid "The contacts are on another server: File › Info asks for its password."
-#~ msgstr "連絡先は別のサーバーにあります。ファイル › 情報でそのパスワードを入力します。"
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "これらのアドレスと、そこから読み取った内容を削除します。サーバー上の予定表と連絡先はそのまま残ります。"
 
 #, fuzzy
-#~ msgid "{n} calendar or address book read"
-#~ msgid_plural "{n} calendars and address books read"
-#~ msgstr[0] "予定表またはアドレス帳 {n} 件を読み取り済み"
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "保存しても何も送信されません。連絡先はまだ読み取られません。アドレスは、読み取れるようになるときのために保管されます。"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "検索は一度に 1 台のサーバーにしかサインインしません。2 つのアドレスのどちらかを空にしてください。"
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "プレビュー版: 予定表は今のところ読み取り専用で、連絡先はまだ読み取りません。"
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動で予定表を読み取ります。"
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "連絡先は別のサーバーにあります。そのパスワードはまだ必要ありません。"
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "予定表 {n} 件を読み取り済み"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

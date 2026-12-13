@@ -567,6 +567,25 @@ fn what_a_later_page_names_again_after_its_deletion_is_read() {
     assert_eq!(said, [(true, true), (false, true)], "{work:?}");
 }
 
+/// Changed on one page and, by a later one, again the version that was here: the later one is read,
+/// or what was here would stay as the first page had it.
+#[test]
+fn what_a_later_page_names_as_it_was_before_is_read_again() {
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" if String::from_utf8_lossy(request.body()).contains(">t1<") => multistatus(&format!(
+            "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>t2</d:sync-token>",
+            member("/cal/work/0.ics", "&quot;2&quot;", None)
+        )),
+        "sync" => multistatus(&format!("{}<d:sync-token>t3</d:sync-token>", listing_of(1))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    let out = run(&from_token(&["0.ics"]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let work = &out.collections[0];
+    assert!(work.complete && work.sync_token == "t3", "{work:?}");
+    assert_eq!(work.changes.iter().filter(|c| c.href.ends_with("/0.ics")).count(), 2, "{work:?}");
+}
+
 /// What a later page fails with doesn't throw away the pages before it: the next run goes on from
 /// there, and lists the collection when the failure is the first thing it meets.
 #[test]
@@ -1464,4 +1483,54 @@ fn r6_the_generation_asked_under_comes_back_with_the_download() {
     ask.generation = 3;
     let x = Scripted::new(|_| multistatus(""));
     assert_eq!(run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default()).generation, 3);
+}
+
+// ---- address books (D8) ---------------------------------------------------------------------
+
+fn card(uid: &str) -> String {
+    format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:{uid}\r\nN:{uid};;;;\r\nEND:VCARD\r\n")
+}
+
+fn ask_contacts(list: bool, collections: Vec<DavAskCollection>) -> DavAsk {
+    DavAsk {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        homes: vec![format!("{ORIGIN}/dav/card/owner/")],
+        contacts: true,
+        list_homes: list,
+        collections,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_contacts_read_lists_address_books_and_reads_their_cards() {
+    for quirks in [Quirks::default(), Quirks { no_sync_collection: true, ..Quirks::default() }] {
+        let s = server();
+        s.set_quirks(quirks);
+        s.add_address_book("team", "Team", true);
+        s.put_directly("people", "a.vcf", &card("a")).unwrap();
+        s.put_directly("people", "b.vcf", &card("b")).unwrap();
+        let out = read(&s, &ask_contacts(true, Vec::new()));
+        assert_eq!((out.problem, out.contacts), (DavProblem::None, true));
+        let listing = out.listing.as_ref().unwrap();
+        let mut listed: Vec<(&str, bool)> = listing.calendars.iter().map(|c| (c.name.as_str(), c.read_only)).collect();
+        listed.sort();
+        assert_eq!(listed, [("People", false), ("Team", true)], "address books alone");
+        assert!(listing.complete && !listing.capped);
+        assert_eq!(listing.calendars[0].components, ["3.0", "4.0"]);
+        let people = out.collections.iter().find(|c| c.href == s.collection_url("people")).unwrap();
+        assert_eq!(names(people), ["a.vcf", "b.vcf"]);
+        assert!(people.complete && people.members.as_ref().is_some_and(|m| m.len() == 2));
+        assert!(people.changes.iter().all(|c| c.raw.as_deref().is_some_and(|r| r.contains("BEGIN:VCARD")) && !c.etag.is_empty()));
+        // What changed since.
+        let a = format!("{}a.vcf", s.collection_url("people"));
+        let etag = s.etag_of("people", "a.vcf").unwrap();
+        let state = next(people, &[(a.as_str(), etag.as_str())]);
+        s.remove_directly("people", "b.vcf");
+        s.put_directly("people", "c.vcf", &card("c")).unwrap();
+        let second = read(&s, &ask_contacts(false, vec![state]));
+        assert_eq!(names(&second.collections[0]), ["c.vcf"]);
+    }
 }

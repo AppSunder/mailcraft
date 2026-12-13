@@ -78,6 +78,7 @@ mod by_place;
 mod calendars;
 mod changing;
 mod contacts;
+pub mod pictures;
 mod push;
 mod sending;
 
@@ -311,6 +312,8 @@ pub struct Data {
     /// Every event stream is answered 401, whatever the credentials, while the session and the API go on
     /// letting them in: an event source behind a door of its own that turns them down.
     pub refuse_event_source: bool,
+    /// The pictures on the web it fetches for a client (`standin/pictures.rs`).
+    pub pictures: pictures::Pictures,
     /// The changes the next event stream tells: the account, and each type with its new state.
     pending: VecDeque<(String, BTreeMap<String, String>)>,
     next: u32,
@@ -366,6 +369,7 @@ impl Data {
             streams: Vec::new(),
             refuse_next_stream: VecDeque::new(),
             refuse_event_source: false,
+            pictures: Default::default(),
             pending: VecDeque::new(),
             next: 0,
             version: 0,
@@ -516,6 +520,9 @@ impl Data {
         } else if method == "GET" && path == push::EVENT_SOURCE_PATH && self.event_source {
             let (status, body) = self.event_source(fields, address.query().unwrap_or_default());
             (status, body, Vec::new())
+        } else if method == "GET" && path == pictures::IMAGE_PROXY_PATH {
+            let (status, body) = self.picture(fields, address.query().unwrap_or_default());
+            (status, body, Vec::new())
         } else if method == "POST" && path.starts_with(UPLOAD_PATH) {
             let (status, answer) = self.upload(fields, &path, body);
             (status, serde_json::to_vec(&answer).unwrap_or_default(), Vec::new())
@@ -530,12 +537,17 @@ impl Data {
         let content_type = match status {
             200 if path.starts_with(DOWNLOAD_PATH) => "application/octet-stream",
             200 if path == push::EVENT_SOURCE_PATH => "text/event-stream",
+            // (Always so: what a picture is, its octets say.)
+            200 if path == pictures::IMAGE_PROXY_PATH => "image/png",
             200 | 201 => "application/json",
             _ => "application/problem+json",
         };
         let mut answer = HttpResponse::new(status, body).with_field("Content-Type", content_type);
         if let Some(seconds) = retry_after {
             answer.set_field("Retry-After", &seconds.to_string());
+        }
+        if let Some(target) = self.pictures.moved.as_ref().filter(|_| status == 302) {
+            answer.set_field("Location", target);
         }
         Ok(answer)
     }

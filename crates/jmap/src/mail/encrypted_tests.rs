@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::sync::{GraphFetchResult, JmapChange, JmapFetchRequest, JmapOutcome, SendOutcome, SendUp};
-use mailcraft_model::{Address, Body, Message};
+use mailcraft_model::{Address, Body, Listed, Message, SealedListing};
 use proptest::prelude::*;
 use serde_json::json;
 
@@ -176,9 +176,74 @@ fn a_message_is_listed_by_the_fields_the_server_keeps_readable() {
     assert_eq!((encrypted.sent, encrypted.received, encrypted.server.read), (plain.sent, plain.received, Some(true)));
     assert_eq!((&encrypted.server.thread, encrypted.server.size), (&plain.server.thread, plain.server.size));
     // Nothing is guessed of the rest: no preview, no word on attachments, and its Cc (a rule that reads the Cc can't
-    // tell: `mailcraft_model::Message::parts_sealed`). Its To and its subject are whole.
+    // tell: `mailcraft_model::Message::sealed_listing`). Its To and its subject are whole.
     assert_eq!((encrypted.preview.as_str(), encrypted.has_attachments, encrypted.cc.len(), encrypted.cut), ("", None, 0, false));
     assert_eq!((plain.has_attachments, plain.cc.len(), plain.cut), (Some(false), 1, false));
+}
+
+/// `entry` as a server that lists these properties, besides those every client needs, has it read.
+fn read(properties: &[&str], entry: &Value) -> GraphMessage {
+    let needed = ["id", "blobId", "mailboxIds", "keywords", "size", "receivedAt"];
+    let listed = [&needed[..], properties].concat();
+    let (stand_in, _) = world(Some(json!({"emailProperties": listed})));
+    let client = block_on(Connection::connect(stand_in, SESSION, Credentials::bearer(TOKEN).unwrap())).unwrap();
+    message::whole("E1", "M1", entry, Marks::default(), client.client().session().encrypted_bodies())
+}
+
+#[test]
+fn a_field_the_server_lists_goes_before_the_encrypted_messages_header() {
+    let entry = json!({
+        "headers": [
+            {"name": "From", "value": " outer-from@example.org"}, {"name": "To", "value": " outer-to@example.org"},
+            {"name": "Cc", "value": " outer-cc@example.org"}, {"name": "Subject", "value": " ..."}, {"name": "Message-ID", "value": " <outer@example.org>"}
+        ],
+        "subject": "Minutes", "from": [{"name": "Zoe", "email": "zoe@example.org"}], "to": [{"name": null, "email": ME}],
+        "cc": [{"name": null, "email": "cy@example.org"}], "messageId": ["listed@example.org"]
+    });
+    let said = |m: &GraphMessage| {
+        let email = |list: &[Address]| list.iter().map(|a| a.email.clone()).collect::<Vec<_>>().join(" ");
+        [m.from.email.clone(), email(&m.to), email(&m.cc), m.subject.clone(), m.message_id.clone()]
+    };
+    let (listed, outer) = (
+        ["zoe@example.org", ME, "cy@example.org", "Minutes", "listed@example.org"],
+        ["outer-from@example.org", "outer-to@example.org", "outer-cc@example.org", "...", "outer@example.org"],
+    );
+    let m = read(&["headers", "subject", "from", "to", "cc", "messageId"], &entry);
+    assert_eq!((said(&m), m.cut), (listed.map(String::from), false));
+    assert_eq!(m.sealed_listing, SealedListing { from: Listed::Whole, to: Listed::Whole, cc: Listed::Whole, subject: Listed::Whole });
+    // What it doesn't list is the header's, and isn't known by that.
+    let m = read(&["headers"], &entry);
+    assert_eq!((said(&m), m.cut, m.sealed_listing), (outer.map(String::from), true, SealedListing::default()));
+    let m = read(&["headers", "from"], &entry);
+    assert_eq!((m.from.email.as_str(), m.subject.as_str()), ("zoe@example.org", "..."));
+    assert_eq!(m.sealed_listing, SealedListing { from: Listed::Whole, ..Default::default() });
+}
+
+#[test]
+fn what_a_server_says_nothing_of_is_not_said_to_be_empty() {
+    let listing = |entry: Value| {
+        let l = read(&["subject", "from", "to", "cc"], &entry).sealed_listing;
+        [l.from, l.to, l.cc, l.subject]
+    };
+    use Listed::{Nothing, Part, Whole};
+    for nothing in [
+        json!({}),
+        json!({"subject": null, "from": null, "to": null, "cc": null}),
+        json!({"subject": 7, "from": "a@example.org", "to": {}, "cc": true}),
+    ] {
+        assert_eq!(listing(nothing.clone()), [Nothing; 4], "{nothing}");
+    }
+    // Nobody is somebody's answer, but for who it is from.
+    assert_eq!(listing(json!({"subject": "", "from": [], "to": [], "cc": []})), [Nothing, Whole, Whole, Whole]);
+    // Somebody left out, without an address, or with one cut short. (Control characters are no address: nobody is left.)
+    let (long, many) = (format!("{}@example.org", "a".repeat(400)), vec![json!({"email": "a@example.org"}); 501]);
+    let (none, blank) = (json!([{"email": "\u{0}"}]), json!([{"name": "A", "email": " \u{1} "}]));
+    for people in [json!([{"email": "a@example.org"}, 7]), json!([{"name": "A"}]), json!([{"email": long}]), Value::from(many), blank] {
+        let entry = json!({"subject": "s".repeat(1_000), "from": people.clone(), "to": people.clone(), "cc": people});
+        assert_eq!(listing(entry), [Part; 4]);
+    }
+    let entry = json!({"subject": "s".repeat(1_000), "from": none.clone(), "to": none.clone(), "cc": none});
+    assert_eq!(listing(entry), [Nothing, Part, Part, Part]);
 }
 
 #[test]

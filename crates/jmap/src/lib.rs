@@ -115,6 +115,8 @@ mod test_support;
 pub mod connection;
 pub mod fetch;
 pub mod mail;
+#[deny(missing_docs)]
+pub mod pictures;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin;
 

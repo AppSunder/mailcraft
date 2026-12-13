@@ -306,12 +306,13 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     }
     // Nothing the IMAP server was still to be told is told anybody now.
     mb.pending.retain(|p| p.account() != account);
+    let calendars = super::dav_sync::calendars_here(mb, account);
     let a = mb.account_mut(account).map_err(|e| fail(e.to_string()))?;
     a.kind = AccountKind::Microsoft;
     (a.incoming, a.outgoing) = (None, None);
     // (Microsoft keeps its calendars through Graph: no calendar and contacts server of its own.
     // What one gave is kept as the mailbox's own, #2280 review.)
-    let dav_collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).collect();
+    let dav_collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).chain(calendars).collect();
     a.graph_switch = GraphSwitch::NotAsked;
     mb.keep_dav_as_own(account, &dav_collections);
     super::dav_sync::forget_server(s, account);

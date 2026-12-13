@@ -282,29 +282,35 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
 /// The folder a new contact goes into when the command doesn't say (C8), without making
 /// anything: the folder the list shows alone, when a contact can go there; else with one account
 /// that keeps contacts, its main folder; with more, the account the list shows (On this computer
-/// when it shows that), else the folder last used, else the first account's. `Err(account)` is
-/// that account's main folder, not made yet.
+/// when it shows that), else the folder last used, else that of the first account that has one
+/// to write to. `Err(account)` is that account's main folder, not made yet.
 pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
     let usable = |f: Id| f == 0 || home(&s.mailbox, f).is_some_and(|f| f.writable);
     if let Some(folder) = super::people::shown_folder(s).filter(|f| usable(*f)) {
         return Ok(folder);
     }
     let accounts = super::people::contact_accounts(&s.mailbox);
-    let account = match accounts.as_slice() {
-        [] => return Ok(0),
-        [one] => *one,
-        [first, ..] => match super::people::shown_account(s) {
-            AccountChoice::Account(a) => a,
-            AccountChoice::Here => return Ok(0),
-            AccountChoice::All => match s.mailbox.contact_place.filter(|f| usable(*f)) {
-                Some(place) => return Ok(place),
-                None => *first,
-            },
-        },
+    // The account's folder to write to, or that it is still to be made; none when all it has may
+    // only be read.
+    let place = |account: Id| {
+        // A contacts server (CardDAV) has no main address book: the first by name that may be written.
+        if s.mailbox.account(account).is_some_and(mailcraft_model::Account::contacts_in_dav) {
+            let books = s.mailbox.contact_folders.iter().filter(|f| f.account == account && f.writable);
+            return books.min_by_key(|f| (f.name.to_lowercase(), f.id)).map(|f| Ok(f.id));
+        }
+        match s.mailbox.main_contact_folder(account) {
+            Some(main) => usable(main).then_some(Ok(main)),
+            None => Some(Err(account)),
+        }
     };
-    match s.mailbox.main_contact_folder(account) {
-        Some(main) => Ok(if usable(main) { main } else { 0 }),
-        None => Err(account),
+    match (accounts.as_slice(), super::people::shown_account(s)) {
+        ([one], _) => place(*one).unwrap_or(Ok(0)),
+        (_, AccountChoice::Account(shown)) => place(shown).unwrap_or(Ok(0)),
+        ([], _) | (_, AccountChoice::Here) => Ok(0),
+        _ => match s.mailbox.contact_place.filter(|f| usable(*f)) {
+            Some(last) => Ok(last),
+            None => accounts.iter().find_map(|a| place(*a)).unwrap_or(Ok(0)),
+        },
     }
 }
 

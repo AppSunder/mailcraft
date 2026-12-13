@@ -3250,6 +3250,12 @@ msgstr "לוחות שנה ואנשי קשר"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts from another server: not set up"
+msgstr "לוחות שנה ואנשי קשר משרת אחר: לא הוגדרו"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "לוחות שנה ואנשי קשר: לא הוגדרו"
 
@@ -3258,12 +3264,6 @@ msgstr "לוחות שנה ואנשי קשר: לא הוגדרו"
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "לוחות שנה ואנשי קשר: {server}"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
-msgstr "אי אפשר לקרוא כך לוחות שנה של Google. יש להקליד את הכתובת של שרת אחר שבו יש לך לוחות שנה."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4522,6 +4522,12 @@ msgstr "שינויי אנשי קשר לשליחה"
 #, fuzzy
 msgid "Contacts"
 msgstr "אנשי קשר"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "אנשי הקשר בכתובת זו אינם נקראים עבור סוג חשבון זה."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -7016,8 +7022,8 @@ msgstr "חיפוש שגיאת האיות הבאה"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty."
-msgstr "חיפוש מתחבר לשרת אחד בכל פעם: השאר אחת משתי הכתובות ריקה."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+msgstr "חיפוש מתחבר לשרת אחד בכל פעם: השאר אחת משתי הכתובות ריקה, או שמור ותן לכל שרת את הסיסמה שלו בקובץ › מידע."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -7394,8 +7400,8 @@ msgstr "הסרת התמונות שנשמרו; הן יורדו שוב לפי בק
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
-msgstr "שכחו את הכתובות האלה ואת מה שנקרא מהן. לוחות השנה ואנשי הקשר בשרתים נשארים כמות שהם."
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+msgstr "שכחו את הכתובות האלה ואת מה שנקרא מהן. לוחות השנה ואנשי הקשר בשרתים נשארים כמות שהם. אי אפשר לבטל את הפעולה הזו, וגם לא את מה שנעשה לפניה."
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -7799,6 +7805,12 @@ msgstr "הזן את הסיסמה של לוחות השנה ואנשי הקשר ש
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "יש לתת לדוח כותרת בשורה אחת ובאורך של עד 200 תווים."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "אי אפשר לבטל החלפת שרתים של חשבון, וגם לא את מה שנעשה לפניה."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8070,6 +8082,12 @@ msgstr "כניסה באמצעות Google מחייבת שימוש בשרת ה־IM
 #, fuzzy
 msgid "Google sign-in was declined"
 msgstr "הכניסה באמצעות Google נדחתה"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
+msgstr "אי אפשר לקרוא כך לוחות שנה ואנשי קשר של Google. יש להקליד את הכתובות של שרת אחר שבו הם שמורים אצלך."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -10584,6 +10602,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "MailCraft שומר משרת לוח השנה של {account} ככל שניתן: חלק מלוחות השנה או האירועים הושמטו."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft שומר משרת אנשי הקשר של {account} ככל שניתן: חלק מאנשי הקשר הושמטו."
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12208,7 +12232,7 @@ msgid "New Mailbox"
 msgstr "תיבת דואר חדשה"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "פגישה חדשה"
@@ -12600,6 +12624,18 @@ msgstr "עדיין אין משימות שהושלמו."
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "עדיין אין אנשי קשר מחשבון זה"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "לא נמצאו אנשי קשר בכתובת השמורה עבור {account}. ההסבר מה לעשות נמצא בקובץ › מידע."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "לא נמצאו אנשי קשר בכתובת אנשי הקשר: ייתכן שזו אינה התיקייה של פנקסי הכתובות. בדוק אותה בשינוי…."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -15120,8 +15156,8 @@ msgstr "שורות תצוגה מקדימה ברשימת ההודעות"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
-msgstr "גרסת ניסיון: לוחות השנה הם לקריאה בלבד בינתיים, ואנשי הקשר עדיין לא נקראים."
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "גרסת ניסיון: לוחות השנה ואנשי הקשר הם לקריאה בלבד בינתיים."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -17004,14 +17040,8 @@ msgstr "שמירת עותק של תיבת הדואר לפני המעבר…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
-msgstr "השמירה עצמה לא שולחת דבר. לאחר מכן MailCraft קורא את לוחות השנה בעצמו."
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
-msgstr "השמירה לא שולחת דבר. אנשי הקשר עדיין לא נקראים: הכתובת נשמרת לזמן שבו ייקראו."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "השמירה עצמה לא שולחת דבר. לאחר מכן MailCraft קורא את השרתים בעצמו."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20724,8 +20754,8 @@ msgstr "טופס איש הקשר נסגר: יש לפתוח אותו שוב כד�
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server. Its password isn't needed yet."
-msgstr "אנשי הקשר נמצאים בשרת אחר. הסיסמה שלו עדיין לא נדרשת."
+msgid "The contacts are on another server: File › Info asks for its password."
+msgstr "אנשי הקשר נמצאים בשרת אחר: קובץ › מידע יבקש את הסיסמה שלו."
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -20756,6 +20786,24 @@ msgstr "תיקיית אנשי הקשר \"{name}\" ניתנת לקריאה בלב
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "תיקיית אנשי הקשר \"{name}\" ניתנת לקריאה בלבד: לא ניתן לשנות או למחוק מכאן איש קשר זה."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "שרת אנשי הקשר של {account} החזיר שגיאות, ולכן ייתכן שחלק מאנשי הקשר אינם מעודכנים. MailCraft ינסה שוב מאוחר יותר."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "לשרת אנשי הקשר של {account} יש תעודה שאינה מהימנה, ולכן דבר לא נשלח אליו."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "ההתחברות אל שרת אנשי הקשר של {account} נכשלה. MailCraft ינסה שוב מאוחר יותר, או כאשר הסיסמה תשתנה."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -22924,7 +22972,13 @@ msgid "This build doesn't check for new versions."
 msgstr "גרסה זו אינה בודקת אם קיימות גרסאות חדשות."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "גרסה זו מציגה תמונות רק בחשבון שהשרת שלו מוריד אותן: באחרים הן נשארות כמצייני מיקום."
+
+#. interface
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "לוח שנה זה לקריאה בלבד; אי אפשר להוסיף אליו פריטים חדשים"
@@ -27101,7 +27155,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "פגום או גדול מדי להצגה"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "גדול מדי להצגה"
@@ -27357,6 +27411,12 @@ msgstr "לאף חשבון אין שרת לוח שנה ואנשי קשר"
 #, fuzzy
 msgid "no account has a calendar server"
 msgstr "לאף חשבון אין שרת לוח שנה"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "לאף חשבון אין שרת אנשי קשר"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
@@ -28394,17 +28454,53 @@ msgstr "לחשבון אין שם משתמש או כתובת דוא״ל להתח�
 msgid "the account is gone"
 msgstr "החשבון אינו קיים עוד"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "החשבון אינו מחובר: יש ללחוץ על שלח/קבל ולאחר מכן לנסות שוב"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "החשבון ש-{name} הוא הארכיון המקוון שלו נעלם"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "לא ניתן היה להגיע לשרת של החשבון"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "השרת של החשבון לא הצליח להוריד אותה"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "השרת של החשבון אינו מוריד תמונות, וגרסה זו אינה יכולה לעשות זאת"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "לשרת של החשבון אין שם תקין"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "השרת של החשבון מקבל כרגע יותר מדי בקשות: יש לנסות שוב מאוחר יותר"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "השרת של החשבון סירב להוריד אותה: יש ללחוץ על שלח/קבל ולאחר מכן לנסות שוב"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -29901,6 +29997,12 @@ msgid "this account has no calendar server"
 msgstr "לחשבון זה אין שרת לוח שנה"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "לחשבון זה אין שרת אנשי קשר"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this account has no signature; add one in File › Options"
@@ -31343,10 +31445,10 @@ msgstr[1] "{n} פריטי לוח שנה נבחרו"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar read"
-msgid_plural "{n} calendars read"
-msgstr[0] "נקרא {n} לוח שנה"
-msgstr[1] "נקראו {n} לוחות שנה"
+msgid "{n} calendar or address book read"
+msgid_plural "{n} calendars and address books read"
+msgstr[0] "נקרא {n} לוח שנה או פנקס כתובות"
+msgstr[1] "נקראו {n} לוחות שנה ופנקסי כתובות"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32739,22 +32841,42 @@ msgid "−Lines"
 msgstr "−שורות"
 
 #, fuzzy
-#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-#~ msgstr "חיפוש מתחבר לשרת אחד בכל פעם: השאר אחת משתי הכתובות ריקה, או שמור ותן לכל שרת את הסיסמה שלו בקובץ › מידע."
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "השמירה עצמה לא שולחת דבר. לאחר מכן MailCraft קורא את השרתים בעצמו. אי אפשר לבטל החלפת שרתים של חשבון, וגם לא את מה שנעשה לפניה."
 
 #, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "השמירה עצמה לא שולחת דבר. לאחר מכן MailCraft קורא את השרתים בעצמו."
+#~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+#~ msgstr "אי אפשר לקרוא כך לוחות שנה של Google. יש להקליד את הכתובת של שרת אחר שבו יש לך לוחות שנה."
 
 #, fuzzy
-#~ msgid "The contacts are on another server: File › Info asks for its password."
-#~ msgstr "אנשי הקשר נמצאים בשרת אחר: קובץ › מידע יבקש את הסיסמה שלו."
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "שכחו את הכתובות האלה ואת מה שנקרא מהן. לוחות השנה ואנשי הקשר בשרתים נשארים כמות שהם."
 
 #, fuzzy
-#~ msgid "{n} calendar or address book read"
-#~ msgid_plural "{n} calendars and address books read"
-#~ msgstr[0] "נקרא {n} לוח שנה או פנקס כתובות"
-#~ msgstr[1] "נקראו {n} לוחות שנה ופנקסי כתובות"
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "השמירה לא שולחת דבר. אנשי הקשר עדיין לא נקראים: הכתובת נשמרת לזמן שבו ייקראו."
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "חיפוש מתחבר לשרת אחד בכל פעם: השאר אחת משתי הכתובות ריקה."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "גרסת ניסיון: לוחות השנה הם לקריאה בלבד בינתיים, ואנשי הקשר עדיין לא נקראים."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "השמירה עצמה לא שולחת דבר. לאחר מכן MailCraft קורא את לוחות השנה בעצמו."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "אנשי הקשר נמצאים בשרת אחר. הסיסמה שלו עדיין לא נדרשת."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "נקרא {n} לוח שנה"
+#~ msgstr[1] "נקראו {n} לוחות שנה"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

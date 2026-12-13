@@ -92,6 +92,13 @@ pub struct Credentials {
     authorization: Secret,
 }
 
+impl Credentials {
+    /// Whether these sign in as `other` do.
+    pub(crate) fn same(&self, other: &Credentials) -> bool {
+        self.authorization == other.authorization
+    }
+}
+
 const BASE64_ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 fn base64_char(index: u8) -> char {
