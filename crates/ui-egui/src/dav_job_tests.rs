@@ -409,6 +409,39 @@ fn r_a_job_whose_thread_died_is_trouble_and_waits_its_back_off() {
     assert!(a.dav.trouble.contains_key(&id), "not tried again every minute");
 }
 
+/// The same after the account's servers were changed in the session: nothing in the stand-in for its
+/// answer says it was asked under other settings. And one changed while the job was out still does.
+#[test]
+fn a_job_whose_thread_died_waits_its_back_off_after_the_servers_were_changed() {
+    let (mut a, id) = app(false);
+    a.passwords.insert(id, "mail".into());
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/other/")]})).unwrap();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    assert_ne!(a.session.dav_generation.get(&id).copied().unwrap_or(0), 0);
+    let starts: Arc<Mutex<u32>> = Arc::default();
+    let seen = starts.clone();
+    a.services.dav = Some(Box::new(move |_| {
+        *seen.lock().unwrap() += 1;
+        std::sync::mpsc::channel().1
+    }));
+    for _ in 0..6 {
+        a.dav.next = 0.0;
+        a.dav_tick();
+    }
+    assert_eq!(*starts.lock().unwrap(), 1, "asked once, then its back-off");
+    assert_eq!(a.dav.trouble.get(&id).map(|(failing, _)| *failing), Some(1));
+    assert_eq!(a.dav_trouble(id), Some(mailcraft_model::DavProblem::Unreachable), "File › Info says it");
+    // Asked again after the back-off, and the servers put away and set again while it is out.
+    a.dav.trouble.clear();
+    a.dav.next = 0.0;
+    a.dav_tick();
+    assert_eq!(*starts.lock().unwrap(), 2);
+    a.execute("account.davOff", json!({"id": id})).unwrap();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    a.dav_tick();
+    assert!(!a.dav.trouble.contains_key(&id), "it says nothing of the account as it is now");
+}
+
 #[test]
 fn no_job_starts_while_the_credential_store_is_still_being_read() {
     // The first job of a session came before the store's answer, ended in `NeedsPassword` and

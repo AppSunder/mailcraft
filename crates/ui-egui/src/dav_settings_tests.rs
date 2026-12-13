@@ -1137,3 +1137,26 @@ fn find_wants_an_address_for_a_google_account() {
     d.calendars = format!("{CAL}/");
     assert!(d.find(&a));
 }
+
+/// File › Info doesn't say of a JMAP account whose calendars haven't been read yet that its calendars
+/// aren't set up: its own come from its mail server.
+#[test]
+fn file_info_says_another_servers_calendars_for_a_jmap_account_not_read_yet() {
+    use egui_kittest::kittest::Queryable as _;
+    for (kind, line) in [
+        (mailcraft_model::AccountKind::Imap, "Calendars and contacts: not set up"),
+        (mailcraft_model::AccountKind::Jmap, "Calendars from another server: not set up"),
+    ] {
+        let (mut a, id) = app();
+        a.session.mailbox.account_mut(id).unwrap().kind = kind;
+        assert!(a.session.mailbox.calendars.iter().all(|c| c.origin.account != id));
+        let row = move |ui: &mut egui::Ui, a: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            a.logic(&ctx);
+            let account = a.session.mailbox.account(id).unwrap().clone();
+            crate::dav_settings::info_row(a, ui, &crate::theme::Tokens::get(&ctx), &account);
+        };
+        let h = egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().build_ui_state(row, a);
+        assert!(h.query_by_label(line).is_some(), "{kind:?}");
+    }
+}

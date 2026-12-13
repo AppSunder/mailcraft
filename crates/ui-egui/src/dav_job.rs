@@ -89,6 +89,9 @@ pub(crate) struct DavSync {
     /// Whether the account's servers had a password of their own when the job in flight was
     /// asked: one that comes back under the other rule says nothing of what to hold.
     sent_own: bool,
+    /// The generation of the account's settings the job in flight was asked under: a job whose
+    /// thread died answers with it.
+    sent_generation: u64,
     /// The generation of each account's settings ([`mailcraft_engine::Session::dav_generation`])
     /// the back-off is for, and whether its servers had a password of their own, to see them change.
     settings: HashMap<Id, (u64, bool)>,
@@ -238,7 +241,8 @@ impl MailApp {
                 Ok(done) => done,
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    DavDone { download: DavDownload { account, problem: DavProblem::Unreachable, ..Default::default() } }
+                    let generation = self.dav.sent_generation;
+                    DavDone { download: DavDownload { account, generation, problem: DavProblem::Unreachable, ..Default::default() } }
                 }
             };
             self.dav.job = None;
@@ -289,6 +293,7 @@ impl MailApp {
         let Some(start) = &self.services.dav else { return };
         self.dav.sent = sent;
         self.dav.sent_under = ask.server.clone();
+        self.dav.sent_generation = ask.generation;
         self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let receive = start(DavJob { ask, passwords });
         self.dav.job = Some((account, receive));
