@@ -548,9 +548,7 @@ fn export_calendar(s: &mut Session, v: &Value) -> CmdResult {
     let zone = Some(s.zone());
     if let Some(id) = p::id_strict(v, "id")? {
         let e = s.mailbox.event(id).ok_or_else(|| failed!("no event with id {id}", id))?;
-        // (A series with the days of it that were changed.)
-        let events: Vec<&mailcraft_model::Event> = std::iter::once(e).chain(super::calendar::changed_days(s, e)).collect();
-        let text = mailcraft_ical::write_in(&events, &[], &opts, zone);
+        let text = mailcraft_ical::write_in(&[e], &[], &opts, zone);
         return deliver(v, &export_name(if e.title.is_empty() { "event" } else { &e.title }, "ics"), text.into_bytes());
     }
     let calendar = p::id(v, "calendar");

@@ -8,7 +8,7 @@ use mailcraft_model::{Event, Freq, Recurrence};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 use proptest::prelude::*;
 
-use crate::{IcsFile, WriteOptions, parse, write, write_in};
+use crate::{IcsFile, WriteOptions, parse, write, write_in, write_series};
 
 fn d(y: i32, m: u8, day: u8) -> Date {
     Date::new(y, m, day).unwrap()
@@ -516,21 +516,20 @@ fn series_across_a_skipped_day_skip_their_own_days() {
     }
 }
 
-/// A changed instance is written as one only with its series, and one for a day: what is left is an
-/// event of its own, as it is without its series.
+/// A changed instance is written as one only when that is asked for, and one for a day: what is left
+/// is an event of its own.
 #[test]
-fn a_changed_instance_is_written_as_one_with_its_series_alone() {
+fn a_changed_instance_is_written_as_one_with_its_series_when_asked() {
     let file = "BEGIN:VEVENT\r\nUID:s\r\nDTSTART;VALUE=DATE:20261005\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\n\
         BEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID;VALUE=DATE:20261012\r\nDTSTART;VALUE=DATE:20261013\r\nEND:VEVENT\r\n";
     let events = parse(file, &|_| 0).events;
     let (series, moved) = (&events[0], &events[1]);
-    let twin = Event { start: moved.start.add_minutes(1440), end: moved.end.add_minutes(1440), ..moved.clone() };
-    let text = write_in(&[&twin, series, moved], &[], &options(), Some(Zone::UTC));
+    let text = write_series(series, &[moved.clone(), moved.clone()], &options(), Some(Zone::UTC));
     assert_eq!((text.matches("UID:s\r\n").count(), text.matches("UID:s#20261012\r\n").count()), (2, 1), "{text}");
     assert!(text.contains("RECURRENCE-ID;VALUE=DATE:20261012\r\n") && !text.contains("EXDATE"), "{text}");
-    let alone = write_in(&[moved], &[], &options(), Some(Zone::UTC));
-    assert!(alone.contains("UID:s#20261012\r\n") && !alone.contains("RECURRENCE-ID"), "{alone}");
-    // In another calendar it is not that series'.
-    let elsewhere = Event { calendar: 5, ..moved.clone() };
-    assert!(write_in(&[series, &elsewhere], &[], &options(), Some(Zone::UTC)).contains("EXDATE;VALUE=DATE:20261012"));
+    // Otherwise, or without a zone, nothing of it is.
+    for text in [write_in(&[series, moved], &[], &options(), Some(Zone::UTC)), write_series(series, std::slice::from_ref(moved), &options(), None)] {
+        assert!(text.contains("UID:s#20261012\r\n") && text.contains("EXDATE;VALUE=DATE:20261012"), "{text}");
+        assert!(!text.contains("RECURRENCE-ID"), "{text}");
+    }
 }
