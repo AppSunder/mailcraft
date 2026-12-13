@@ -294,6 +294,38 @@ pub struct Body {
     pub html: Option<String>,
 }
 
+/// How much of a field of a message its server listed, when it stores the message encrypted (#1520).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Listed {
+    /// Nothing of it: what is here in its place, if anything, is from the header of the encrypted
+    /// message, which may say less or something else. It is shown, and no rule goes by it.
+    #[default]
+    Nothing,
+    /// Some of it: what is here is so, and there is more.
+    Part,
+    /// All of it: what is here is what it says, nobody or no words included.
+    Whole,
+}
+
+/// What a server that stores every message encrypted listed of one ([`Message::parts_sealed`], #1520). It
+/// stays as it is when the message is fetched, which says no more of these than was listed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SealedListing {
+    pub from: Listed,
+    pub to: Listed,
+    pub cc: Listed,
+    pub subject: Listed,
+}
+
+impl SealedListing {
+    /// Whether it lists nothing, as for the mail of any other server.
+    pub fn is_empty(&self) -> bool {
+        *self == SealedListing::default()
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Message {
@@ -508,12 +540,16 @@ pub struct Message {
     /// finds it; once it is fetched its own attachments say.
     #[serde(skip_serializing_if = "is_false")]
     pub attachments_on_server: bool,
-    /// Its server stores it encrypted to the owner and lists neither its text, its files nor its Cc
+    /// Its server stores it encrypted to the owner and lists neither its text nor its files
     /// (#1520): the parts it comes as are the encrypted message, not its own. So what its files and
     /// text are is not known here, fetched or not: never taken for "none". Goes with the message
     /// wherever it is moved or copied; a draft written here, or saved here again, says what it has.
     #[serde(skip_serializing_if = "is_false")]
     pub parts_sealed: bool,
+    /// What that server listed of who it is from and to and of its subject: what it didn't is not known
+    /// here either, fetched or not. Says nothing of a message that isn't sealed.
+    #[serde(skip_serializing_if = "SealedListing::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub sealed_listing: SealedListing,
     /// What a Microsoft account's server last said of whether it has attachments (Graph's
     /// `hasAttachments`), kept once it is fetched: a meeting invitation's own calendar part isn't
     /// one, a calendar file attached to it is, as the target's Arrange By Attachments has it

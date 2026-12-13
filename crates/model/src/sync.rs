@@ -1738,6 +1738,10 @@ pub struct GraphMessage {
     /// can't tell from it what they said, fetched or not ([`crate::Message::categories_cut`]).
     #[serde(skip_serializing_if = "is_false")]
     pub categories_cut: bool,
+    /// What its server listed of it, when it stores messages encrypted ([`crate::Message::sealed_listing`],
+    /// #1520).
+    #[serde(skip_serializing_if = "crate::SealedListing::is_empty", deserialize_with = "lenient_or_default")]
+    pub sealed_listing: crate::SealedListing,
 }
 
 /// One page of a folder's message delta, taken in whole with the link that goes on from it, so

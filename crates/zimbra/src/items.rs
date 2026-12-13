@@ -226,5 +226,6 @@ pub fn message(m: &Value) -> Option<GraphMessage> {
         delivery_receipt: None,
         cut,
         categories_cut,
+        sealed_listing: Default::default(),
     })
 }

@@ -31,7 +31,7 @@ use std::sync::Arc;
 use mailcraft_model::sync::{
     FolderListing, GraphFetchResult, GraphFolder, GraphMessage, JmapKnown, JmapMailResult, MAX_JMAP_WINDOW, MAX_LISTED_FOLDERS, MessagePage,
 };
-use mailcraft_model::{Address, FlagStatus, FolderKind, Id, Importance, Mailbox, Message};
+use mailcraft_model::{Address, FlagStatus, FolderKind, Id, Importance, Listed, Mailbox, Message};
 
 use super::graph_down::{self, Down, ServerIndex};
 
@@ -179,10 +179,18 @@ fn bounded_message(m: &mut GraphMessage, folder: &str) -> bool {
     server.thread = mailcraft_model::sync::thread_id(&server.thread);
     (server.thread_asked, server.thread_tries) = (false, 0);
     m.message_id = line(&m.message_id, MAX_TEXT);
-    m.subject = line(&m.subject, MAX_TEXT);
     m.preview = line(&m.preview, MAX_PREVIEW);
-    m.from = person(&m.from).unwrap_or_default();
-    (m.to, m.cc) = (to, cc);
+    let (subject, from) = (line(&m.subject, MAX_TEXT), person(&m.from).unwrap_or_default());
+    // What had to be changed here of a field isn't the whole of what was listed (#1520).
+    let listed = &mut m.sealed_listing;
+    for (field, as_it_was) in
+        [(&mut listed.from, from == m.from), (&mut listed.to, to == m.to), (&mut listed.cc, cc == m.cc), (&mut listed.subject, subject == m.subject)]
+    {
+        if !as_it_was {
+            *field = (*field).min(Listed::Part);
+        }
+    }
+    (m.subject, m.from, m.to, m.cc) = (subject, from, to, cc);
     true
 }
 
