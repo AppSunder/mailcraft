@@ -103,7 +103,11 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     // Another server is another place: what the old one said of its collections is not the new
     // one's. (A change of the password flag alone is no other server.)
     let changed = before.as_ref().is_some_and(|was| was.is_another_server(&server));
-    let old_collections = before.as_ref().map(|was| was.left_by(&server)).unwrap_or_default();
+    let mut old_collections = before.as_ref().map(|was| was.left_by(&server)).unwrap_or_default();
+    if let Some(was) = &before {
+        let books = super::dav_contacts::books_here(&s.mailbox, id);
+        old_collections.extend(books.into_iter().filter(|href| was.leaves(&server, href, true)));
+    }
     server.collections.retain(|c| !old_collections.contains(&c.href));
     let origins = server.origins().len();
     let unsent = super::dav_contacts::unsent(&s.mailbox, id, &old_collections);
@@ -118,12 +122,13 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
 
 fn off(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
+    let books = super::dav_contacts::books_here(&s.mailbox, id);
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
     let old = account.dav.take();
     let had = old.is_some();
     let mut messages = Vec::new();
     if let Some(old) = old {
-        let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).collect();
+        let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).chain(books).collect();
         let unsent = super::dav_contacts::unsent(&s.mailbox, id, &collections);
         super::dav_sync::forget_account(s, id, &collections);
         messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);

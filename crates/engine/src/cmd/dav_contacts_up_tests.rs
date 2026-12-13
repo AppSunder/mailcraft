@@ -761,24 +761,15 @@ fn a_change_of_another_home_leaves_what_waits() {
 #[test]
 fn a_contact_on_its_way_to_a_server_no_longer_used_stays_where_it_was() {
     let mut d = desk("way");
-    let other =
-        d.s.run("account.add", &json!({"email": "grace@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
-    d.s.run("account.davSet", &json!({"id": other, "contactHomes": [HOME]})).unwrap();
-    let there = d.s.mailbox.alloc_id();
-    let folder = mailcraft_model::contact_sync::ContactFolder {
-        id: there,
-        account: other,
-        name: "Work".into(),
-        remote: BOOK.into(),
-        writable: true,
-        ..Default::default()
-    };
-    d.s.mailbox.contact_folders.push(folder);
+    let microsoft = json!({"email": "grace@example.com", "auth": "oauth2", "provider": "microsoft"});
+    let other = d.s.run("account.add", &microsoft).unwrap()["id"].as_u64().unwrap();
+    let there = d.s.mailbox.ensure_main_contact_folder(other).unwrap();
     let (id, book) = (d.ada(), d.book());
-    // (Ada is Grace's, and is moved to Ada's address book.)
+    // (Ada is in Microsoft's contacts, and is moved to the address book.)
     let c = d.s.mailbox.contact_mut(id).unwrap();
-    (c.folder, c.origin.account) = (there, other);
-    d.s.run("people.move", &json!({"id": id, "folder": book})).unwrap();
+    (c.folder, c.origin.account, c.origin.id) = (there, other, "m1".into());
+    d.s.run("people.moveToFolder", &json!({"ids": [id], "folder": book})).unwrap();
+    assert_eq!(d.here().folder, book);
     let answer = d.s.run("account.davOff", &json!({"id": d.id})).unwrap();
     assert_eq!(answer["messages"], json!(["Contacts that stay where they were, because they weren't moved to the server yet: 1."]));
     assert_eq!(d.here().folder, there);

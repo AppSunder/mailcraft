@@ -432,6 +432,9 @@ fn what_a_change_of_the_settings_leaves() {
     assert_eq!(was.left_by(&now(&[team], &[book])), [cal, odd]);
     assert_eq!(was.left_by(&now(&["https://dav.example.org/cal/ad", team], &[book])), [cal, odd], "a home ends at a segment");
     assert_eq!(was.left_by(&now(&[ada, team], &[])), [card]);
+    let over = "https://dav.example.org/card/";
+    assert!(was.left_by(&now(&[ada, team], &[over])).is_empty(), "under a home that came");
+    assert_eq!(was.left_by(&now(&[ada, team, over], &[])), [card], "of its own kind");
     assert_eq!(was.left_by(&DavServer { username: "eve".into(), ..now(&[ada, team], &[book]) }).len(), 3);
     assert_eq!(was.left_by(&DavServer { trusted: "ab".into(), ..now(&[ada, team], &[book]) }).len(), 3);
 }

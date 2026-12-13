@@ -3251,6 +3251,12 @@ msgstr "Calendários e Contactos"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts from another server: not set up"
+msgstr "Calendários e contactos de outro servidor: não configurados"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Calendários e contactos: não configurados"
 
@@ -3259,6 +3265,12 @@ msgstr "Calendários e contactos: não configurados"
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "Calendários e contactos: {server}"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from another server: not set up"
+msgstr "Calendários de outro servidor: não configurados"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4518,11 +4530,29 @@ msgstr "Contactos"
 msgid "Contacts at this address aren't read for this kind of account."
 msgstr "Os contactos neste endereço não são lidos para este tipo de conta."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts deleted here that may still be on the server, because it wasn't told: {n}."
+msgstr "Contactos eliminados aqui que podem ainda estar no servidor, porque este não foi avisado: {n}."
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
 msgstr "Contactos não vão para Itens Eliminados."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr "Contactos mantidos neste computador porque as suas alterações não foram enviadas: {n}."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts that stay where they were, because they weren't moved to the server yet: {n}."
+msgstr "Contactos que ficam onde estavam porque ainda não tinham sido movidos para o servidor: {n}."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
@@ -7387,8 +7417,8 @@ msgstr "Esquecer as imagens guardadas; elas são transferidas de novo quando ped
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
-msgstr "Esquecer estes endereços e o que foi lido deles. Os calendários e contactos nos servidores ficam como estão."
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+msgstr "Esquecer estes endereços e o que foi lido deles. Os calendários e contactos nos servidores ficam como estão. Isto não pode ser anulado, nem nada do que foi feito antes."
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -8063,6 +8093,12 @@ msgstr "Entrada do Google precisa do servidor IMAP do Google"
 #, fuzzy
 msgid "Google sign-in was declined"
 msgstr "A entrada do Google foi recusada"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
+msgstr "Os calendários e contactos do Google não podem ser lidos desta forma. Escreva os endereços de outro servidor onde os tenha."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -17027,8 +17063,8 @@ msgstr "A guardar uma cópia da sua caixa antes da troca…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "Guardar não envia nada por si. O MailCraft lê então os servidores por conta própria."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Guardar não envia nada por si. O MailCraft lê então os servidores por conta própria. Dar outros servidores a uma conta não pode ser anulado, nem nada do que foi feito antes."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -23217,6 +23253,12 @@ msgstr "Isto não é reunião de outra pessoa: uma mensagem não pode cancelá-l
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "Isto não é uma reunião online."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
+msgstr "Isto não é para os calendários da própria conta. Escreva o endereço de outro servidor onde tenha calendários."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -32788,6 +32830,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+#~ msgstr "Os calendários do Google não podem ser lidos desta forma. Escreva o endereço de outro servidor onde tenha calendários."
+
+#, fuzzy
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "Esquecer estes endereços e o que foi lido deles. Os calendários e contactos nos servidores ficam como estão."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "Guardar não envia nada por si. O MailCraft lê então os servidores por conta própria."
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

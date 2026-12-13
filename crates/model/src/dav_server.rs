@@ -326,27 +326,20 @@ impl DavServer {
 
     /// The collections (their addresses) that go when these settings become `now`. All of them
     /// under another user name or certificate; else only those of a kind (calendars, contacts)
-    /// that lost a home, and of that only those under none of the homes that stay.
+    /// that lost a home, and of that only those under none of the homes it has now.
     pub fn left_by(&self, now: &DavServer) -> Vec<String> {
-        let trimmed = |homes: &[String]| -> Vec<String> { homes.iter().map(|h| h.trim().trim_end_matches('/').to_string()).collect() };
-        let goes = |was: &[String], now: &[String], href: &str| {
-            let (was, now) = (trimmed(was), trimmed(now));
-            let under = |home: &String| href.strip_prefix(home.as_str()).is_some_and(|rest| rest.starts_with('/'));
-            !was.iter().all(|h| now.contains(h)) && !was.iter().any(|h| now.contains(h) && under(h))
+        self.collections.iter().filter(|c| self.leaves(now, &c.href, c.contacts)).map(|c| c.href.clone()).collect()
+    }
+
+    /// Whether the collection at `href`, of that kind, goes when these settings become `now`.
+    pub fn leaves(&self, now: &DavServer, href: &str, contacts: bool) -> bool {
+        let homes = |s: &DavServer| -> Vec<String> {
+            let homes = if contacts { &s.contact_homes } else { &s.calendar_homes };
+            homes.iter().map(|h| h.trim().trim_end_matches('/').to_string()).collect()
         };
-        let same = self.signs_in_as(now);
-        self.collections
-            .iter()
-            .filter(|c| {
-                !same
-                    || if c.contacts {
-                        goes(&self.contact_homes, &now.contact_homes, &c.href)
-                    } else {
-                        goes(&self.calendar_homes, &now.calendar_homes, &c.href)
-                    }
-            })
-            .map(|c| c.href.clone())
-            .collect()
+        let (was, stay) = (homes(self), homes(now));
+        let under = |home: &String| href.strip_prefix(home.as_str()).is_some_and(|rest| rest.starts_with('/'));
+        !self.signs_in_as(now) || (!was.iter().all(|h| stay.contains(h)) && !stay.iter().any(under))
     }
 }
 
