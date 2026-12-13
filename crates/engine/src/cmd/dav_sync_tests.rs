@@ -9,11 +9,11 @@ use serde_json::{Value, json};
 
 use crate::Session;
 
-const COLLECTION: &str = "https://dav.example.org/cal/ada/work/";
+pub(super) const COLLECTION: &str = "https://dav.example.org/cal/ada/work/";
 
 fn session() -> (Session, Id) {
     let mut s = Session::empty();
-    s.dav_enabled = true;
+    s.switch_dav(Some("1"));
     s.clock.offset = Some(0);
     let id = s
         .run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}))
@@ -30,7 +30,7 @@ fn event(uid: &str, day: u32, title: &str) -> String {
     )
 }
 
-fn change(name: &str, etag: &str, raw: &str) -> DavChange {
+pub(super) fn change(name: &str, etag: &str, raw: &str) -> DavChange {
     DavChange { href: format!("{COLLECTION}{name}"), etag: etag.into(), raw: Some(raw.into()), gone: false }
 }
 
@@ -38,7 +38,7 @@ fn gone(name: &str) -> DavChange {
     DavChange { href: format!("{COLLECTION}{name}"), gone: true, ..Default::default() }
 }
 
-fn listing() -> DavListing {
+pub(super) fn listing() -> DavListing {
     DavListing {
         calendars: vec![mailcraft_model::DavCalendar { href: COLLECTION.into(), name: "Work".into(), read_only: false, ..Default::default() }],
         complete: true,
@@ -48,7 +48,7 @@ fn listing() -> DavListing {
 
 /// A read: with `listed`, of a whole listing of the collection (what isn't among `changes` is
 /// gone), else of changes alone.
-fn read(changes: Vec<DavChange>, listed: bool, complete: bool, token: &str) -> DavRead {
+pub(super) fn read(changes: Vec<DavChange>, listed: bool, complete: bool, token: &str) -> DavRead {
     let members = listed.then(|| changes.iter().filter(|c| !c.gone).map(|c| c.href.clone()).collect());
     DavRead {
         href: COLLECTION.into(),
@@ -67,7 +67,7 @@ fn server_of(s: &Session, id: Id) -> String {
     a.dav.as_ref().unwrap().identity(&a.email)
 }
 
-fn apply(s: &mut Session, id: Id, listing: Option<DavListing>, reads: Vec<DavRead>) -> Value {
+pub(super) fn apply(s: &mut Session, id: Id, listing: Option<DavListing>, reads: Vec<DavRead>) -> Value {
     let server = server_of(s, id);
     let generation = s.dav_generation.get(&id).copied().unwrap_or(0);
     let download =
@@ -84,7 +84,7 @@ fn titles(s: &Session) -> Vec<String> {
 #[test]
 fn it_asks_what_the_settings_name_and_the_calendars_it_knows() {
     let mut s = Session::empty();
-    s.dav_enabled = true;
+    s.switch_dav(Some("1"));
     assert!(s.run("sync.davRequest", &json!({})).is_err(), "no account has a server");
     let (mut s, id) = session();
     let ask = s.run("sync.davRequest", &json!({})).unwrap();
@@ -1007,6 +1007,9 @@ fn r7_a_whole_listing_that_empties_a_collection_keeps_no_token_so_the_next_run_l
 fn made() -> (Session, Id, Id, Id) {
     let (mut s, id) = session();
     apply(&mut s, id, Some(listing()), vec![read(vec![], true, true, "t1")]);
+    // (The mailbox has had events before: an undo to before its first one, as to before a change of
+    // zone, takes in no answer asked for since.)
+    s.mailbox.zone = s.zone().id().to_string();
     let cal = s.mailbox.calendars.iter().find(|c| c.origin.id == COLLECTION).unwrap().id;
     let r = s.run("calendar.new", &json!({"title": "Zahnarzt", "start": "2026-11-20T10:00", "end": "2026-11-20T11:00", "calendar": cal})).unwrap();
     let event = r["id"].as_u64().unwrap();
@@ -1715,8 +1718,8 @@ fn a_create_found_there_after_the_mailbox_was_opened_again_is_checked_against_th
 fn switched_off_nothing_is_made_changed_or_deleted_for_a_calendar_server() {
     let (mut s, id, cal, _) = made();
     let (mut t, tid, e, _kept) = theirs();
-    s.dav_enabled = false;
-    t.dav_enabled = false;
+    s.dav_writes = false;
+    t.dav_writes = false;
     let before = s.mailbox.event_changes.len();
     assert!(s.run("calendar.new", &json!({"title": "Neu", "start": "2026-11-21T10:00", "end": "2026-11-21T11:00", "calendar": cal})).is_err());
     assert_eq!(s.mailbox.event_changes.len(), before, "nothing more waits for account {id}");
@@ -1916,7 +1919,7 @@ fn a_category_on_a_servers_series_or_meeting_is_renamed_and_removed_here_only() 
     }
     assert!(waiting(&s, e), "the appointment's change goes up");
     update_answer(&mut s, id, mailcraft_model::DavPutOver::Done);
-    s.dav_enabled = false;
+    s.dav_writes = false;
     s.run("category.remove", &json!({"name": "Blau"})).unwrap();
     for &x in others.iter().chain([&e]) {
         assert!(categories(&s, x).is_empty());
@@ -1980,4 +1983,19 @@ fn a_document_holding_more_than_mailcraft_shows_is_neither_changed_nor_deleted_f
         assert!(s.mailbox.event_changes.is_empty(), "{what}: nothing goes up");
         assert_eq!(s.mailbox.event(e).unwrap().title, before.title, "{what}");
     }
+}
+
+/// Only what calendar servers gave counts against their room: not the events the account has from
+/// another server (Microsoft's, say).
+#[test]
+fn events_of_the_accounts_other_server_take_no_room() {
+    use mailcraft_model::dav_down::MAX_ACCOUNT_TEXT;
+    let (mut s, id) = session();
+    let origin = mailcraft_model::Origin { account: id, ..Default::default() };
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: 900, origin: origin.clone(), ..Default::default() });
+    let origin = mailcraft_model::Origin { id: "V1".into(), ..origin };
+    let event = mailcraft_model::Event { calendar: 900, origin, description: "x".repeat(MAX_ACCOUNT_TEXT), ..Default::default() };
+    s.mailbox.add_event(event).unwrap();
+    let said = apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &self::event("a", 2, "A"))], true, true, "")]);
+    assert_eq!((said["added"].clone(), said["problem"].clone()), (json!(1), json!("none")), "{said}");
 }

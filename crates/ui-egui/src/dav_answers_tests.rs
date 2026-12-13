@@ -27,7 +27,8 @@ fn app(name: &str, schedules: bool, more: &str) -> (MailApp, Id, Folder) {
     std::fs::create_dir_all(&dir).unwrap();
     let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     a.autosave = false;
-    (a.session.dav_enabled, a.session.path) = (true, Some(dir.join("mailbox.mailcraft")));
+    a.session.switch_dav(Some("1"));
+    a.session.path = Some(dir.join("mailbox.mailcraft"));
     let id = a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     a.execute("account.davSet", json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"]})).unwrap();
     let doc = format!(

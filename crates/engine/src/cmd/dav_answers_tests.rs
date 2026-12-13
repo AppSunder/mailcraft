@@ -99,7 +99,8 @@ fn with(doc: &str) -> (Session, Id, Kept) {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut s = Session::empty();
-    (s.dav_enabled, s.clock.offset) = (true, Some(0));
+    s.switch_dav(Some("1"));
+    s.clock.offset = Some(0);
     // Sunday 2026-11-01, noon.
     s.clock.now = Some(1_793_534_400);
     s.path = Some(dir.join("mailbox.mailcraft"));
@@ -186,7 +187,7 @@ fn nothing_goes_without_the_owners_yes_and_what_the_server_cant_do_is_refused() 
         refusal(&mut s, command, params);
     }
     // Switched off, it is as any meeting there.
-    s.dav_enabled = false;
+    s.dav_writes = false;
     refusal(&mut s, "calendar.respond", json!({"id": id, "response": "accept", "send": true}));
 }
 
@@ -660,6 +661,168 @@ fn the_day_of_unread_runs_goes_on_after_a_restart() {
     s.mailbox.event_changes.clear();
     run(&mut s, "file.open", json!({"path": path}));
     assert!(s.mailbox.event_changes == before);
-    s.dav_enabled = true;
+    s.switch_dav(Some("1"));
     assert!(!waits_through(&mut s, account, 1, 3_600));
+}
+
+/// An appointment of the owner's own, on the same calendar.
+const DENTIST: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:d\r\nDTSTART:20261124T100000Z\r\nDTEND:20261124T110000Z\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+fn with_dentist(s: &mut Session, account: Id) {
+    apply(s, account, None, None, vec![DavChange { href: format!("{COLLECTION}d.ics"), ..change("\"1\"", DENTIST) }]);
+}
+
+fn nothing_goes(ask: &DavAsk) -> bool {
+    ask.creates.is_empty() && ask.updates.is_empty() && ask.deletes.is_empty() && ask.answers.is_empty()
+}
+
+/// As the desktop app starts: calendar servers are read, and nothing is sent to them.
+#[test]
+fn while_calendars_are_only_read_nothing_is_queued_or_sent() {
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    with_dentist(&mut s, account);
+    let (dentist, meeting, calendar) = (titled(&s, "Dentist").id, titled(&s, "Review").id, titled(&s, "Dentist").calendar);
+    let new = json!({"title": "New", "start": "2026-11-21T10:00", "end": "2026-11-21T11:00", "calendar": calendar});
+    let mut invite = new.clone();
+    (invite["attendees"], invite["send"]) = (json!("bo@example.org"), json!(true));
+    let changes = [
+        ("calendar.new", new),
+        ("calendar.newMeeting", invite),
+        ("calendar.edit", json!({"id": dentist, "title": "Other"})),
+        ("calendar.move", json!({"id": dentist, "start": "2026-11-21T10:00"})),
+        ("calendar.reminder", json!({"id": dentist, "minutes": 5})),
+        ("calendar.private", json!({"id": dentist, "value": true})),
+        ("calendar.categorize", json!({"id": dentist, "category": "Red"})),
+        ("calendar.copy", json!({"id": dentist, "start": "2026-11-21T10:00"})),
+        ("calendar.delete", json!({"id": dentist})),
+        ("calendar.delete", json!({"items": [{"id": dentist}]})),
+        ("calendar.respond", json!({"id": meeting, "response": "accept", "send": true})),
+    ];
+    s.switch_dav(None);
+    assert!(s.dav_enabled && !s.dav_writes_on());
+    let before = s.mailbox.events.clone();
+    for (command, params) in changes {
+        let said = refusal(&mut s, command, params);
+        assert!(said.contains("is on a calendar server: this version reads it but can't send changes to it yet."), "{command}: {said}");
+        assert!(s.mailbox.event_changes.is_empty() && s.mailbox.events == before, "{command}");
+    }
+    // A category given another name everywhere changes here alone, as on any calendar that is only read.
+    s.mailbox.event_mut(dentist).unwrap().categories = vec!["Red".into()];
+    run(&mut s, "category.set", json!({"name": "Red", "color": "#CC3333"}));
+    run(&mut s, "category.rename", json!({"from": "Red", "to": "Blue"}));
+    assert!(s.mailbox.event_changes.is_empty());
+    // The invitation is answered by mail, and the server's copy stays as it is.
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+    let message = invitation(&mut s, account);
+    let told = run(&mut s, "calendar.invitation", json!({"message": message}));
+    assert_eq!((told["serverTells"].clone(), told["onServer"].clone(), told["answerable"].clone()), (json!(false), json!(false), json!(true)));
+    run(&mut s, "calendar.respond", json!({"message": message, "response": "accept", "send": true}));
+    assert_eq!((outbox(&s), answer_of(&s, "Review")), (1, Response::None));
+    assert!(s.mailbox.event_changes.is_empty() && nothing_goes(&ask(&mut s, account)));
+}
+
+/// What was queued while changes were sent waits while they aren't.
+#[test]
+fn what_waits_is_not_sent_while_calendars_are_only_read() {
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    with_dentist(&mut s, account);
+    let (dentist, calendar) = (titled(&s, "Dentist").id, titled(&s, "Dentist").calendar);
+    let new = json!({"title": "New", "start": "2026-11-21T10:00", "end": "2026-11-21T11:00", "calendar": calendar});
+    let gone = run(&mut s, "calendar.new", new.clone())["id"].as_u64().unwrap();
+    run(&mut s, "calendar.edit", json!({"id": dentist, "title": "Other"}));
+    accept(&mut s, "Review");
+    let waits = s.mailbox.event_changes.clone();
+    assert_eq!(waits.len(), 3);
+    for (said, sent) in [(None, 0), (Some("0"), 0), (Some("1"), 1)] {
+        s.switch_dav(said);
+        if said == Some("0") {
+            assert!(s.run("sync.davRequest", &json!({"account": account})).is_err());
+            continue;
+        }
+        let ask = ask(&mut s, account);
+        assert_eq!((ask.creates.len(), ask.updates.len(), ask.answers.len()), (sent, sent, sent), "{said:?}");
+        assert_eq!(nothing_goes(&ask), sent == 0);
+    }
+    assert_eq!(s.mailbox.event_changes.len(), waits.len(), "{gone}");
+    // A deletion waits as well.
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    with_dentist(&mut s, account);
+    let dentist = titled(&s, "Dentist").id;
+    run(&mut s, "calendar.delete", json!({"id": dentist}));
+    s.switch_dav(None);
+    assert!(nothing_goes(&ask(&mut s, account)));
+    s.switch_dav(Some("1"));
+    assert_eq!(ask(&mut s, account).deletes.len(), 1);
+}
+
+/// The meeting is on this computer too (answered here before the server showed it): the mail is
+/// answered by mail, once, on the copy here; the server's stays as it is and none is put.
+#[test]
+fn a_meeting_kept_here_as_well_is_answered_by_mail_once() {
+    for queued in [false, true] {
+        let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+        s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+        let here = crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap();
+        let server = titled(&s, "Review");
+        let copy = Event { id: 0, calendar: here, origin: Default::default(), title: "Here".into(), ..server.clone() };
+        let copy = s.mailbox.add_event(copy).unwrap();
+        if queued {
+            // (Answered on the server's calendar first, and not sent yet: the later answer is the one.)
+            run(&mut s, "calendar.respond", json!({"id": server.id, "response": "decline", "send": true}));
+            assert_eq!(s.mailbox.event_changes.len(), 1);
+        }
+        let message = invitation(&mut s, account);
+        assert_eq!(run(&mut s, "calendar.invitation", json!({"message": message}))["serverTells"], json!(false));
+        let told = run(&mut s, "calendar.respond", json!({"message": message, "response": "accept", "send": true}));
+        assert_eq!((told["onServer"].clone(), told["event"].clone(), outbox(&s)), (json!(false), json!(copy), 1), "queued: {queued}");
+        assert!(s.mailbox.event_changes.is_empty() && ask(&mut s, account).answers.is_empty(), "queued: {queued}");
+        assert!(*s.mailbox.event(server.id).unwrap() == server, "queued: {queued}");
+        // Nothing the server sends takes the copy here away, or changes it.
+        let kept = s.mailbox.event(copy).unwrap().clone();
+        apply(&mut s, account, None, None, vec![change("\"2\"", &said("DECLINED"))]);
+        apply(&mut s, account, None, None, vec![DavChange { href: href(), gone: true, ..Default::default() }]);
+        assert!(*s.mailbox.event(copy).unwrap() == kept, "queued: {queued}");
+        assert!(s.mailbox.event(server.id).is_none());
+    }
+}
+
+/// An answer whose put is out may have reached the organizer: no mail goes beside it.
+#[test]
+fn no_mail_goes_while_an_answer_to_the_server_is_out() {
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+    accept(&mut s, "Review");
+    ask(&mut s, account);
+    s.switch_dav(None);
+    let message = invitation(&mut s, account);
+    let said_no = refusal(&mut s, "calendar.respond", json!({"message": message, "response": "decline", "send": true}));
+    assert!(said_no.contains("still on its way"), "{said_no}");
+    assert_eq!(outbox(&s), 0);
+    // Reading the meeting settles it, though nothing is sent.
+    assert!(nothing_goes(&ask(&mut s, account)));
+    apply(&mut s, account, None, None, vec![change("\"2\"", &said("ACCEPTED"))]);
+    assert!(s.mailbox.event_changes.is_empty());
+    run(&mut s, "calendar.respond", json!({"message": message, "response": "decline", "send": true}));
+    assert_eq!(outbox(&s), 1);
+}
+
+/// The server has the meeting at another time than the mail: it is the organizer's meeting all the
+/// same, and the answer goes there. Another organizer's is not.
+#[test]
+fn the_servers_copy_at_another_time_takes_the_answer_but_not_another_organizers() {
+    let moved = said("NEEDS-ACTION").replace("DTSTART:202611", "DTSTART:202612").replace("DTEND:202611", "DTEND:202612");
+    assert_ne!(moved, said("NEEDS-ACTION"));
+    for (doc, through) in [(moved.clone(), true), (moved.replace("bo@example.org", "eve@example.org"), false)] {
+        for writes in [true, false] {
+            let (mut s, account, _kept) = with(&doc);
+            s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+            if !writes {
+                s.switch_dav(None);
+            }
+            let message = invitation(&mut s, account);
+            run(&mut s, "calendar.respond", json!({"message": message, "response": "accept", "send": true}));
+            let put = ask(&mut s, account).answers.len();
+            assert_eq!((put, outbox(&s)), if through && writes { (1, 0) } else { (0, 1) }, "through: {through}, writes: {writes}");
+        }
+    }
 }

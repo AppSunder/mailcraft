@@ -126,7 +126,7 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
 /// and its ETag, is not: its change waits for that read. Nor is it deleted (`deleting`): only the
 /// document tells whether it holds more than the event shows ([`remote::dav_shown`]).
 pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<(), CmdError> {
-    if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
+    if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_takes(s, e.calendar) {
         return Ok(());
     }
     if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::has(file, e.origin.account, &e.origin.id)) {
@@ -150,7 +150,7 @@ fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
     if kept_by(s, e).is_some() || s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
         // (A calendar server's event is checked for what may change when it is noted.)
         remote::writable_for_new(s, e.calendar)?;
-        if remote::dav_addable(&s.mailbox, e.calendar) && !e.origin.id.is_empty() {
+        if remote::dav_takes(s, e.calendar) && !e.origin.id.is_empty() {
             remote::dav_changeable(e, e)?;
             remote::dav_shown(s, e)?;
         }
@@ -163,7 +163,7 @@ fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
 /// cancellations by itself). `None` for any other event, which [`changing`] looks at.
 fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
     let id = target(s, v)?;
-    let Some(e) = s.mailbox.event(id).filter(|e| remote::dav_addable(&s.mailbox, e.calendar)).cloned() else { return Ok(None) };
+    let Some(e) = s.mailbox.event(id).filter(|e| remote::dav_takes(s, e.calendar)).cloned() else { return Ok(None) };
     // (The day may be the selected one: `"scope": "occurrence"` alone means that.)
     if p::date(v, "occurrence")?.is_some() || !e.origin.series.is_empty() || part(s, &e, v)? != Part::Series {
         return Err(fail(
@@ -354,7 +354,7 @@ fn fits_server(s: &Session, e: &Event) -> Result<(), CmdError> {
 
 /// Refuse to change what is in a calendar the account may only read.
 fn writable(s: &Session, calendar: Id) -> Result<(), CmdError> {
-    remote::writable(&s.mailbox, calendar)
+    remote::writable_now(s, calendar)
 }
 
 /// Our own palette for calendars, cycled.
@@ -556,7 +556,7 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
             "{who} invited to this meeting, and {TELLS_INVITE} Nothing was made. Say \"send\": true to invite them, or \"send\": false to keep the meeting on this computer and invite nobody."
         )));
     }
-    if remote::dav_addable(&s.mailbox, e.calendar) {
+    if remote::dav_takes(s, e.calendar) {
         remote::dav_new_fits(&e)?;
     } else if served(s, e.calendar) {
         fits_server(s, &e)?;
@@ -836,7 +836,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     }
     let kept = kept_by(s, &before);
     let moved = e.calendar != before.calendar;
-    if moved && remote::dav_addable(&s.mailbox, before.calendar) && !before.origin.id.is_empty() {
+    if moved && remote::dav_takes(s, before.calendar) && !before.origin.id.is_empty() {
         return Err(fail("An appointment on a calendar server can't be moved to another calendar from here yet."));
     }
     let mut send = false;
@@ -1365,7 +1365,8 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
     let owner = s.mailbox.account(account).map(|a| a.address());
     let (mut moved, mut already, mut kept) = (0usize, 0usize, Vec::new());
     // What the account's calendars have already: the same title at the same time, repeating
-    // the same way. Such an item is on the server; a second one there would help nobody.
+    // the same way. Such an item is on the server; a second one there would help nobody. (What is
+    // on the account's calendar server, #209, is on another server than the one moved to.)
     let twin = |s: &Session, e: &Event| {
         let same = |other: &Event| {
             other.origin.account == account
@@ -1373,7 +1374,8 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
                 && (other.start, other.end, other.all_day) == (e.start, e.end, e.all_day)
                 && other.recurrence == e.recurrence
         };
-        s.mailbox.events.values().any(|other| same(other))
+        let elsewhere = |other: &Event| s.mailbox.calendar(other.calendar).is_some_and(|c| remote::from_dav(&s.mailbox, c));
+        s.mailbox.events.values().any(|other| same(other) && !elsewhere(other))
     };
     for id in ids {
         let Some(before) = s.mailbox.event(id).cloned() else { continue };

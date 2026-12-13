@@ -3307,6 +3307,18 @@ msgid "Calendars and contacts: {server}"
 msgstr "日历和联系人：{server}"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+msgstr "无法以这种方式读取 Google 日历。请输入另一台保存您日历的服务器的地址。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from another server: not set up"
+msgstr "其他服务器上的日历：未设置"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Calendars on the web (an .ics address) kept up to date here, read-only. Calendar › Open Calendar › From Internet… subscribes to one."
@@ -7041,8 +7053,8 @@ msgstr "查找下一个拼写错误"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "查找一次只登录一台服务器：请将两个地址之一留空，或先保存，再在“文件 › 信息”中为每台服务器输入其密码。"
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+msgstr "查找一次只登录一台服务器：请将两个地址之一留空。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -15156,6 +15168,12 @@ msgstr "仅预览来自可信发件人的文件。"
 msgid "Preview lines in the message list"
 msgstr "邮件列表中的预览行数"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr "预览版：日历目前为只读，联系人尚不读取。"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -17032,8 +17050,14 @@ msgstr "正在切换前保存邮箱副本…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取日历。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+msgstr "保存不会发送任何内容。目前尚不读取联系人：该地址会保留，供日后读取时使用。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20412,6 +20436,12 @@ msgstr "日历“{name}”位于日历服务器上：此版本暂时无法向其
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
+msgstr "日历\"{name}\"位于日历服务器上：此版本可以读取它，但还不能向其发送更改。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "日历服务器上的日历“{name}”为只读：服务器不允许此帐户更改它。"
 
@@ -20786,8 +20816,8 @@ msgstr "联系人的表单已关闭：再次打开以添加密钥"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "联系人在另一台服务器上：“文件 › 信息”会要求输入其密码。"
+msgid "The contacts are on another server. Its password isn't needed yet."
+msgstr "联系人在另一台服务器上。目前还不需要它的密码。"
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -23246,6 +23276,12 @@ msgstr "这不是由他人组织的会议，无法通过邮件将其取消。"
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "这不是在线会议。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
+msgstr "此处不用于该帐户自己的日历。请输入另一台保存您日历的服务器的地址。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26955,6 +26991,12 @@ msgstr "小时"
 #, fuzzy
 msgid "iCloud"
 msgstr "iCloud"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "iCloud 需要 App 专用密码，而不是您的 Apple 账户密码。"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -31366,9 +31408,9 @@ msgstr[0] "已选择 {n} 个日历项目"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
-msgstr[0] "已读取 {n} 个日历或通讯录"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
+msgstr[0] "已读取 {n} 个日历"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32633,8 +32675,21 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
-#~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
-#~ msgstr "日历\"{name}\"位于日历服务器上：此版本可以读取它，但还不能向其发送更改。"
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "查找一次只登录一台服务器：请将两个地址之一留空，或先保存，再在“文件 › 信息”中为每台服务器输入其密码。"
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "联系人在另一台服务器上：“文件 › 信息”会要求输入其密码。"
+
+#, fuzzy
+#~ msgid "{n} calendar or address book read"
+#~ msgid_plural "{n} calendars and address books read"
+#~ msgstr[0] "已读取 {n} 个日历或通讯录"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

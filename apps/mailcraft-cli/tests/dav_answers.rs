@@ -73,7 +73,8 @@ impl Rig {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut s = Session::empty();
-        (s.dav_enabled, s.clock.offset, s.clock.now) = (true, Some(0), Some(1_793_534_400));
+        s.switch_dav(Some("1"));
+        (s.clock.offset, s.clock.now) = (Some(0), Some(1_793_534_400));
         s.path = Some(dir.join("mailbox.mailcraft"));
         let params = json!({"email": USER, "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}});
         let account = s.run("account.add", &params).unwrap()["id"].as_u64().unwrap();

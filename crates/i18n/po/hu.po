@@ -3314,6 +3314,18 @@ msgid "Calendars and contacts: {server}"
 msgstr "Naptárak és névjegyek: {server}"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+msgstr "A Google naptárai így nem olvashatók. Írja be egy másik kiszolgáló címét, amelyen naptárai vannak."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from another server: not set up"
+msgstr "Naptárak másik kiszolgálóról: nincs beállítva"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Calendars on the web (an .ics address) kept up to date here, read-only. Calendar › Open Calendar › From Internet… subscribes to one."
@@ -7045,8 +7057,8 @@ msgstr "Következő helyesírási hiba keresése"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "A Keresés egyszerre csak egy kiszolgálóra jelentkezik be: hagyja üresen a két cím egyikét, vagy mentsen, és adja meg minden kiszolgáló jelszavát a Fájl › Info oldalon."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+msgstr "A Keresés egyszerre csak egy kiszolgálóra jelentkezik be: hagyja üresen a két cím egyikét."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -15166,6 +15178,12 @@ msgstr "Csak megbízható feladótól érkező fájl előnézetét nyissa meg."
 msgid "Preview lines in the message list"
 msgstr "Előnézeti sorok az üzenetlistában"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr "Előzetes verzió: a naptárak egyelőre csak olvashatók, a névjegyek beolvasása pedig még nem működik."
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 #, fuzzy
@@ -17040,8 +17058,14 @@ msgstr "A postafiókod egy példányát mentettem el a csere előtt…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a kiszolgálókat."
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a naptárakat."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+msgstr "A mentés nem küld semmit. A névjegyeket a program még nem olvassa: a címet megőrzi arra az időre, amikor már igen."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20422,6 +20446,12 @@ msgstr "A(z) \"{name}\" naptár egy naptárkiszolgálón van: ez a verzió még 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
+msgstr "A(z) \"{name}\" naptár egy naptárkiszolgálón van: ez a verzió olvassa, de még nem tud módosításokat küldeni rá."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr "A naptárkiszolgálón lévő \"{name}\" naptár csak olvasható: a kiszolgáló nem engedi, hogy ez a fiók módosítsa."
 
@@ -20800,8 +20830,8 @@ msgstr "A kapcsolatfelvételi űrlapot lezárták: nyissa meg újra, hogy a kulc
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server: File › Info asks for its password."
-msgstr "A névjegyek másik kiszolgálón vannak: a Fájl › Info kéri el a jelszavát."
+msgid "The contacts are on another server. Its password isn't needed yet."
+msgstr "A névjegyek másik kiszolgálón vannak. Annak jelszavára még nincs szükség."
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -23276,6 +23306,12 @@ msgstr "Ez nem valaki más találkozója, egy üzenet nem fújhatja le."
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "Ez nem egy online találkozó."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
+msgstr "Ez nem a fiók saját naptáraihoz való. Írja be egy másik kiszolgáló címét, amelyen naptárai vannak."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -26989,6 +27025,12 @@ msgstr "óra"
 #, fuzzy
 msgid "iCloud"
 msgstr "iCloud"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "Az iCloud alkalmazásspecifikus jelszót kér, nem az Apple-fiók jelszavát."
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -31419,10 +31461,10 @@ msgstr[1] "{n} naptárelem kijelölve"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
-msgstr[0] "{n} naptár vagy címjegyzék beolvasva"
-msgstr[1] "{n} naptár és címjegyzék beolvasva"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
+msgstr[0] "{n} naptár beolvasva"
+msgstr[1] "{n} naptár beolvasva"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32815,8 +32857,22 @@ msgid "−Lines"
 msgstr "−Sorok"
 
 #, fuzzy
-#~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
-#~ msgstr "A(z) \"{name}\" naptár egy naptárkiszolgálón van: ez a verzió olvassa, de még nem tud módosításokat küldeni rá."
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+#~ msgstr "A Keresés egyszerre csak egy kiszolgálóra jelentkezik be: hagyja üresen a két cím egyikét, vagy mentsen, és adja meg minden kiszolgáló jelszavát a Fájl › Info oldalon."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+#~ msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a kiszolgálókat."
+
+#, fuzzy
+#~ msgid "The contacts are on another server: File › Info asks for its password."
+#~ msgstr "A névjegyek másik kiszolgálón vannak: a Fájl › Info kéri el a jelszavát."
+
+#, fuzzy
+#~ msgid "{n} calendar or address book read"
+#~ msgid_plural "{n} calendars and address books read"
+#~ msgstr[0] "{n} naptár vagy címjegyzék beolvasva"
+#~ msgstr[1] "{n} naptár és címjegyzék beolvasva"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

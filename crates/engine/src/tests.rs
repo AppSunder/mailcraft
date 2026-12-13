@@ -3644,7 +3644,7 @@ fn hostile_params_never_panic() {
     // Calendar and contacts servers (#209), switched on so that their commands get past the door:
     // homes that are none, too many, or not lists; names and pins that are none; answers that make
     // no sense.
-    s.dav_enabled = true;
+    s.switch_dav(Some("1"));
     junk.push(
         json!({"id": ews, "calendarHomes": ["https://dav.example.org/cal/", "http://evil.example/", "https://u:p@x.example/", 5, null, "\u{0}"]}),
     );

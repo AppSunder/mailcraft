@@ -134,8 +134,8 @@ pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Resu
             who
         ));
     }
-    remote::writable(&s.mailbox, target.id)?;
-    remote::writable(&s.mailbox, before.calendar)?;
+    remote::writable_now(s, target.id)?;
+    remote::writable_now(s, before.calendar)?;
     let across = s.mailbox.calendar(before.calendar).is_none_or(|from| mailbox_of(from) != mailbox_of(target));
     if across && (before.origin.guest || !before.attendees.is_empty() || !e.attendees.is_empty()) {
         return Err(fail(

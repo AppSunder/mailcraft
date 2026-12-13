@@ -38,10 +38,8 @@ const UNREAD_FOR: u32 = 86_400;
 const UNREAD_STEP: i64 = 3_600;
 
 /// Whether answers may go to calendar servers: the one look at the switch for all of this.
-// This must ask `Session::dav_writes_on()` once that exists (#2780), where `dav_enabled` comes to
-// mean reading only: an answer is something sent.
 fn answers_on(s: &Session) -> bool {
-    s.dav_enabled
+    s.dav_writes_on()
 }
 
 /// The event is kept in a calendar of an account's calendar server, whatever may be done there.
@@ -68,6 +66,10 @@ fn waiting<'a>(mailbox: &'a Mailbox, e: &Event) -> Option<&'a EventChange> {
 
 fn is_answer(c: &EventChange, account: Id) -> bool {
     c.account == account && c.kind == EventChangeKind::Respond
+}
+
+fn on_its_way() -> CmdError {
+    fail("An answer to this meeting is still on its way to the calendar server. Let Send/Receive finish, then answer again.")
 }
 
 /// Whether an answer to the meeting goes through its calendar server, which tells the organizer:
@@ -192,7 +194,7 @@ pub(super) fn respond(s: &mut Session, v: &Value, e: &Event) -> CmdResult {
     let before = match waiting(&s.mailbox, e) {
         Some(c) if c.out.is_none() && c.event == e.id && c.remote == e.origin.id => c.base.as_deref().cloned(),
         Some(_) => {
-            return Err(fail("An answer to this meeting is still on its way to the calendar server. Let Send/Receive finish, then answer again."));
+            return Err(on_its_way());
         }
         None => {
             remote::room_for_change(&s.mailbox)?;
@@ -222,6 +224,26 @@ pub(super) fn respond(s: &mut Session, v: &Value, e: &Event) -> CmdResult {
         ..Default::default()
     });
     Ok(json!({"id": e.id, "response": response, "sent": true}))
+}
+
+/// The owner answers by mail the meeting that `events` are the calendar server's copies of: an
+/// answer to it that waits here to go to the server isn't sent as well. Refused while one is on
+/// its way, since the organizer may have it already.
+pub(super) fn give_way(s: &mut Session, events: &[Id]) -> Result<(), CmdError> {
+    let of_it = |c: &EventChange| c.kind == EventChangeKind::Respond && events.contains(&c.event);
+    let waits: Vec<EventChange> = s.mailbox.event_changes.iter().filter(|c| of_it(c)).cloned().collect();
+    if waits.iter().any(|c| c.out.is_some()) {
+        return Err(on_its_way());
+    }
+    for c in waits {
+        if let (Ok(event), Some(base)) = (s.mailbox.event_mut(c.event), c.base.as_deref())
+            && event.origin == base.origin
+        {
+            *event = Event { id: c.event, ..base.clone() };
+        }
+        s.mailbox.event_changes.retain(|o| !(is_answer(o, c.account) && o.remote == c.remote));
+    }
+    Ok(())
 }
 
 /// The document an answer is put as; `None` when it can't be any more.

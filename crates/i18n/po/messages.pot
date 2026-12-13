@@ -2755,6 +2755,16 @@ msgid "Calendars and contacts: {server}"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Calendars from another server: not set up"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Calendars on the web (an .ics address) kept up to date here, read-only. Calendar › Open Calendar › From Internet… subscribes to one."
 msgstr ""
@@ -5859,7 +5869,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 msgstr ""
 
 #. interface
@@ -12596,6 +12606,11 @@ msgstr ""
 msgid "Preview lines in the message list"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 msgid "Previous"
@@ -14143,7 +14158,12 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
 msgstr ""
 
 #. interface
@@ -16952,6 +16972,11 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
+msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
 msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
 msgstr ""
 
@@ -17266,7 +17291,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "The contacts are on another server: File › Info asks for its password."
+msgid "The contacts are on another server. Its password isn't needed yet."
 msgstr ""
 
 #. interface, what a command says
@@ -19334,6 +19359,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 msgid "This isn't an online meeting."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
 msgstr ""
 
 #. interface
@@ -22417,6 +22447,11 @@ msgstr ""
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "iCloud"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "iCloud needs an app-specific password, not your Apple Account password."
 msgstr ""
 
 #. name
@@ -26118,8 +26153,8 @@ msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
 msgstr[0] ""
 msgstr[1] ""
 

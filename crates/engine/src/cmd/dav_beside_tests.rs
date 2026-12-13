@@ -1,0 +1,220 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Calendars from a calendar server (#209) beside the ones the same account, or another, has from
+//! Microsoft, an Exchange server or JMAP: what those bring, ask for or take away is never about them.
+
+use mailcraft_model::remote::{CalendarsDownload, RemoteCalendar};
+use mailcraft_model::{Account, AccountKind, Calendar, Event, EwsServer, Id, JmapServer, OAuth, OAuthProvider, Rights};
+use serde_json::json;
+
+use super::dav_sync_tests::{COLLECTION, apply, change, listing, read};
+use super::ews_directory::{Part, ews_directory_request};
+use super::remote;
+use crate::Session;
+
+const ME: &str = "ada@example.org";
+const NOW: i64 = 1_791_993_600;
+
+/// An account of each kind that may have both: its calendar server's calendar holds a series.
+fn account(kind: AccountKind) -> Account {
+    Account {
+        email: ME.into(),
+        kind,
+        oauth: (kind == AccountKind::Imap).then(|| OAuth { provider: OAuthProvider::Microsoft, ..Default::default() }),
+        ews: (kind == AccountKind::Exchange)
+            .then(|| EwsServer { url: "https://exchange.example.org/EWS/Exchange.asmx".into(), ..Default::default() }),
+        jmap: (kind == AccountKind::Jmap).then(|| JmapServer { session: "https://jmap.example/.well-known/jmap".into(), bearer: true }),
+        ..Default::default()
+    }
+}
+
+fn session(kind: AccountKind) -> (Session, Id) {
+    let mut s = Session::at(mailcraft_model::Mailbox::default(), NOW, 0);
+    s.dav_enabled = true;
+    s.mailbox.calendars = vec![Calendar { id: 900, name: "Calendar".into(), visible: true, ..Default::default() }];
+    let id = s.mailbox.add_account(account(kind));
+    s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"]})).unwrap();
+    let weekly = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:weekly\r\nDTSTART:20261015T100000Z\r\nDTEND:20261015T110000Z\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Swim\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", weekly)], true, true, "token")]);
+    assert_eq!(of_dav(&s), (1, 1));
+    (s, id)
+}
+
+/// How many calendars and events here are the calendar server's.
+fn of_dav(s: &Session) -> (usize, usize) {
+    let of = |id: &str| id.starts_with(COLLECTION);
+    (s.mailbox.calendars.iter().filter(|c| of(&c.origin.id)).count(), s.mailbox.events.values().filter(|e| of(&e.origin.id)).count())
+}
+
+fn whole_list(account: Id, calendars: Vec<RemoteCalendar>) -> CalendarsDownload {
+    CalendarsDownload { account, email: ME.into(), complete: true, calendars, ..Default::default() }
+}
+
+fn main_calendar() -> RemoteCalendar {
+    RemoteCalendar { id: "cal-main".into(), name: "Calendar".into(), main: true, rights: Rights::Edit, ..Default::default() }
+}
+
+#[test]
+fn a_complete_list_of_another_kind_leaves_the_calendar_servers_calendars() {
+    for kind in [AccountKind::Imap, AccountKind::Exchange, AccountKind::Jmap] {
+        let (mut s, id) = session(kind);
+        remote::apply_calendars(&mut s, &whole_list(id, vec![main_calendar()])).unwrap();
+        assert_eq!(of_dav(&s), (1, 1), "{kind:?}");
+    }
+    // A JMAP account whose server lists no calendar at all.
+    let (mut s, id) = session(AccountKind::Jmap);
+    remote::apply_calendars(&mut s, &whole_list(id, vec![])).unwrap();
+    assert_eq!(of_dav(&s), (1, 1));
+}
+
+/// New events don't go to a calendar server's calendar, so the mailbox's own "Calendar" stays
+/// beside it, under its name, empty or not.
+#[test]
+fn a_calendar_servers_calendar_is_not_one_that_takes_new_events() {
+    let (mut s, _) = session(AccountKind::Exchange);
+    let other = s.mailbox.add_account(Account { email: "bo@example.org".into(), ..account(AccountKind::Jmap) });
+    let list =
+        CalendarsDownload { email: "bo@example.org".into(), ..whole_list(other, vec![RemoteCalendar { rights: Rights::Read, ..main_calendar() }]) };
+    remote::apply_calendars(&mut s, &list).unwrap();
+    assert_eq!(s.mailbox.calendar(900).map(|c| c.name.as_str()), Some("Calendar"));
+    // Nor is it the one events go to when they name none, wherever it is in the list.
+    s.mailbox.calendars.retain(|c| c.id != 900);
+    let first = s.mailbox.calendars.iter().position(|c| c.origin.id == COLLECTION).unwrap();
+    s.mailbox.calendars.swap(0, first);
+    let event = s.mailbox.add_event(Event { title: "Lunch".into(), ..Default::default() }).unwrap();
+    let calendar = s.mailbox.event(event).and_then(|e| s.mailbox.calendar(e.calendar)).unwrap();
+    assert!(calendar.can_edit() && calendar.origin.is_local(), "{calendar:?}");
+}
+
+/// The address of a calendar server's calendar, and of what is in it, is never given to Microsoft
+/// or an Exchange server.
+#[test]
+fn no_other_server_is_asked_for_a_calendar_servers_calendar() {
+    let (mut s, id) = session(AccountKind::Imap);
+    remote::apply_calendars(&mut s, &whole_list(id, vec![main_calendar()])).unwrap();
+    let asks = s.calendar_asks(id, true, None);
+    assert_eq!(asks.iter().map(|a| a.calendar.as_str()).collect::<Vec<_>>(), [""], "{asks:?}");
+    let (s, id) = session(AccountKind::Exchange);
+    let request = ews_directory_request(&s, id, Some(NOW), Some(NOW + 30 * 86_400), Part::Whole, false).unwrap();
+    assert!(request.series.is_empty(), "{:?}", request.series);
+}
+
+/// Moving what is on this computer into the account's calendar: something like it on a calendar
+/// server is not a copy the account's calendar has, so nothing is deleted for being there already.
+#[test]
+fn something_like_it_on_a_calendar_server_does_not_take_the_place_of_what_is_moved() {
+    let (mut s, id) = session(AccountKind::Imap);
+    remote::apply_calendars(&mut s, &whole_list(id, vec![main_calendar()])).unwrap();
+    s.mailbox.calendars.push(Calendar { id: 901, name: "Mine".into(), visible: true, ..Default::default() });
+    let swim = s.mailbox.events.values().find(|e| e.title == "Swim").map(|e| (**e).clone()).unwrap();
+    let mine = s.mailbox.add_event(Event { calendar: 901, origin: Default::default(), ..swim }).unwrap();
+    let moved = s.run("calendar.moveToAccount", &json!({"calendar": 901})).unwrap();
+    assert_eq!((moved["moved"].as_u64(), moved["already"].as_u64()), (Some(1), Some(0)), "{moved}");
+    assert!(s.mailbox.event(mine).is_some());
+}
+
+/// `sync.forgetRemote` takes everything away, and the calendar server's calendars come back whole
+/// with the next read: what they were read up to is forgotten with them.
+#[test]
+fn what_is_forgotten_is_read_from_the_start_again() {
+    let (mut s, id) = session(AccountKind::Imap);
+    let before = s.dav_generation.get(&id).copied();
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    assert_eq!(of_dav(&s), (0, 0));
+    let dav = s.mailbox.account(id).and_then(|a| a.dav.clone()).unwrap();
+    assert!(dav.collections.iter().all(|c| c.sync_token.is_empty() && c.ctag.is_empty()) && !dav.calendar_homes.is_empty());
+    assert_ne!(s.dav_generation.get(&id).copied(), before, "a read asked for before is not taken in");
+}
+
+/// An undo after `sync.forgetRemote` brings the calendar back without its events, which are as they
+/// are now: gone. Its place in the server's changes isn't brought back with it, or a server with
+/// nothing new to say would never give them again.
+#[test]
+fn a_calendar_an_undo_brings_back_without_its_events_is_read_from_the_start() {
+    let (mut s, id) = session(AccountKind::Imap);
+    let token = |s: &Session| s.mailbox.account(id).and_then(|a| a.dav.as_ref()).and_then(|d| d.collections.first()).map(|c| c.sync_token.clone());
+    // (Undone with everything here, the place stays as it is.)
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!((of_dav(&s), token(&s).as_deref()), ((1, 1), Some("token")));
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (1, 0), "the calendar is back, its events aren't");
+    let asked = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    let collection = &asked["ask"]["collections"][0];
+    assert_eq!(collection["href"].as_str(), Some(COLLECTION));
+    let said =
+        |key: &str| collection.get(key).is_some_and(|v| v.as_str().is_none_or(|v| !v.is_empty()) && v.as_array().is_none_or(|v| !v.is_empty()));
+    assert!(!said("syncToken") && !said("ctag") && !said("known"), "{collection}");
+}
+
+/// A read under way while an undo brings the calendar back without its events says only what is new
+/// since the read before: it is not taken in, or the rest would never be asked for again.
+#[test]
+fn a_read_under_way_when_an_undo_empties_its_calendar_is_not_taken_in() {
+    let (mut s, id) = session(AccountKind::Imap);
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    let once = |uid: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20261016T100000Z\r\nDTEND:20261016T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    };
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &once("a"))], true, true, "token-2")]);
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap()["ask"].clone();
+    assert_eq!(ask["collections"][0]["syncToken"].as_str(), Some("token-2"));
+    let under_way = json!({"result": {"account": id, "email": ME, "server": ask["server"], "generation": ask["generation"],
+        "collections": [read(vec![change("b.ics", "\"1\"", &once("b"))], false, true, "token-3")]}});
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (1, 0));
+    assert!(s.run("sync.applyDav", &under_way).is_err());
+    let asked = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert!(asked["ask"]["collections"][0]["syncToken"].as_str().is_none_or(str::is_empty), "{asked}");
+}
+
+/// The same when the calendar stayed as the mailbox's own "Calendar", under its id, for want of
+/// another: undone, it is the server's again, without its events.
+#[test]
+fn a_calendar_an_undo_gives_back_to_its_server_is_read_from_the_start() {
+    let (mut s, id) = session(AccountKind::Imap);
+    s.mailbox.calendars.retain(|c| c.id != 900);
+    let calendar = s.mailbox.calendars[0].id;
+    s.run("tasks.new", &json!({"title": "Buy paint"})).unwrap();
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    assert!(s.mailbox.calendar(calendar).is_some_and(|c| c.origin.id.is_empty()));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (1, 0));
+    let dav = s.mailbox.account(id).and_then(|a| a.dav.clone()).unwrap();
+    assert!(dav.collections.iter().all(|c| c.sync_token.is_empty() && c.ctag.is_empty()), "{dav:?}");
+}
+
+/// After a change of time zone an undo has the events as they were at the step, with the place in the
+/// server's changes they go with: a read under way goes on from a later one, and is not taken in.
+#[test]
+fn a_read_under_way_when_an_undo_crosses_a_change_of_zone_is_not_taken_in() {
+    let (mut s, id) = session(AccountKind::Imap);
+    let zone = |name: &str| mailcraft_time::Zone::named(name);
+    (s.clock.offset, s.clock.zone) = (None, zone("Europe/London"));
+    s.settle_zone();
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.clock.zone = zone("America/New_York");
+    assert!(s.settle_zone());
+    let once = |uid: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20261016T100000Z\r\nDTEND:20261016T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    };
+    apply(&mut s, id, None, vec![read(vec![change("b.ics", "\"1\"", &once("b"))], false, true, "token-2")]);
+    assert_eq!(of_dav(&s), (1, 2));
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap()["ask"].clone();
+    assert_eq!(ask["collections"][0]["syncToken"].as_str(), Some("token-2"));
+    let under_way = json!({"result": {"account": id, "email": ME, "server": ask["server"], "generation": ask["generation"],
+        "collections": [read(vec![change("c.ics", "\"1\"", &once("c"))], false, true, "token-3")]}});
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (1, 1), "what the read before brought isn't here");
+    assert!(s.run("sync.applyDav", &under_way).is_err());
+    // Asked again from where the events are, the server gives both.
+    let asked = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert_eq!(asked["ask"]["collections"][0]["syncToken"].as_str(), Some("token"));
+}

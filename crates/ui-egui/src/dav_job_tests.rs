@@ -110,6 +110,62 @@ fn a_job_is_started_with_the_homes_passwords_and_its_answer_is_taken_in_once() {
     assert!(a.dav_passwords.is_empty());
 }
 
+/// On by default, and still the host is asked for no read and no search until the owner gives an
+/// account a calendar server (#209).
+#[test]
+fn an_untouched_install_asks_no_server_for_anything() {
+    let mut session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+    session.switch_dav(None);
+    assert!(session.dav_enabled);
+    let store = Arc::new(crate::dav_secret_read_tests::Store::default());
+    let read = || store.asked.load(std::sync::atomic::Ordering::SeqCst);
+    let mut a = MailApp::new(session, Services { secrets: Some(store.clone()), ..Services::default() });
+    a.autosave = false;
+    let started = Arc::new(Mutex::new(0usize));
+    let (jobs, searches) = (started.clone(), started.clone());
+    a.services.dav = Some(Box::new(move |_| {
+        *jobs.lock().unwrap() += 1;
+        std::sync::mpsc::channel().1
+    }));
+    a.services.dav_find = Some(Box::new(move |_| {
+        *searches.lock().unwrap() += 1;
+        std::sync::mpsc::channel().1
+    }));
+    let mut id = 0;
+    for email in ["ada@icloud.com", "ada@fastmail.com", "ada@example.org"] {
+        id = a.execute("account.add", json!({"email": email, "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+        a.passwords.insert(id, "mail".into());
+    }
+    let look = |a: &mut MailApp| {
+        for _ in 0..3 {
+            a.dav.next = 0.0;
+            a.dav_tick();
+        }
+    };
+    look(&mut a);
+    // Looking at the settings is not setting a server up.
+    a.execute("ui.dialog", json!({"name": "davSettings", "id": id})).unwrap();
+    assert!(a.dialog.is_some());
+    look(&mut a);
+    assert_eq!(*started.lock().unwrap(), 0);
+    assert!(!a.dav.secrets.is_reading());
+    assert_eq!(read(), 0, "nothing is looked up in the credential store");
+    // (The same window does ask once there is a server.)
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    look(&mut a);
+    assert_eq!(*started.lock().unwrap(), 1);
+    // (And the store is asked once a server has a password of its own.)
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "separatePassword": true})).unwrap();
+    for _ in 0..2_000 {
+        look(&mut a);
+        if read() > 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(read(), 1);
+}
+
 #[test]
 fn nothing_starts_while_the_feature_is_off_or_without_a_host() {
     let (mut a, _) = app(false);
@@ -353,6 +409,39 @@ fn r_a_job_whose_thread_died_is_trouble_and_waits_its_back_off() {
     assert!(a.dav.trouble.contains_key(&id), "not tried again every minute");
 }
 
+/// The same after the account's servers were changed in the session: nothing in the stand-in for its
+/// answer says it was asked under other settings. And one changed while the job was out still does.
+#[test]
+fn a_job_whose_thread_died_waits_its_back_off_after_the_servers_were_changed() {
+    let (mut a, id) = app(false);
+    a.passwords.insert(id, "mail".into());
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/other/")]})).unwrap();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    assert_ne!(a.session.dav_generation.get(&id).copied().unwrap_or(0), 0);
+    let starts: Arc<Mutex<u32>> = Arc::default();
+    let seen = starts.clone();
+    a.services.dav = Some(Box::new(move |_| {
+        *seen.lock().unwrap() += 1;
+        std::sync::mpsc::channel().1
+    }));
+    for _ in 0..6 {
+        a.dav.next = 0.0;
+        a.dav_tick();
+    }
+    assert_eq!(*starts.lock().unwrap(), 1, "asked once, then its back-off");
+    assert_eq!(a.dav.trouble.get(&id).map(|(failing, _)| *failing), Some(1));
+    assert_eq!(a.dav_trouble(id), Some(mailcraft_model::DavProblem::Unreachable), "File › Info says it");
+    // Asked again after the back-off, and the servers put away and set again while it is out.
+    a.dav.trouble.clear();
+    a.dav.next = 0.0;
+    a.dav_tick();
+    assert_eq!(*starts.lock().unwrap(), 2);
+    a.execute("account.davOff", json!({"id": id})).unwrap();
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")]})).unwrap();
+    a.dav_tick();
+    assert!(!a.dav.trouble.contains_key(&id), "it says nothing of the account as it is now");
+}
+
 #[test]
 fn no_job_starts_while_the_credential_store_is_still_being_read() {
     // The first job of a session came before the store's answer, ended in `NeedsPassword` and
@@ -430,12 +519,14 @@ fn a_calendar_servers_calendar_that_takes_new_events_shows_no_lock() {
         ..Default::default()
     };
     a.execute("sync.applyDav", json!({"result": download})).unwrap();
-    let lock = |name: &str| {
+    let lock = |a: &MailApp, name: &str| {
         let c = a.session.mailbox.calendars.iter().find(|c| c.name == name).unwrap();
-        crate::calendar_view::read_only(&a, c.id)
+        crate::calendar_view::read_only(a, c.id)
     };
-    assert!(!lock("work"), "new events go into it");
-    assert!(lock("shared"), "it can only be read");
+    assert!(lock(&a, "work") && lock(&a, "shared"), "while nothing is sent, both can only be read");
+    a.session.switch_dav(Some("1"));
+    assert!(!lock(&a, "work"), "new events go into it");
+    assert!(lock(&a, "shared"), "it can only be read");
 }
 
 /// A job whose answer, `problem` and the origins that took their password, waits until the test

@@ -39,9 +39,10 @@
 //! takes what the server made of them (`created`, `updated`, `deleted`) with the read, and answers
 //! what went (`sent`), what it wouldn't take, kept on this computer (`refused`), and what the
 //! server kept as it had it (`kept`). A change is written into the document the server sent, so
-//! an event whose document isn't kept here isn't changed from here.
+//! an event whose document isn't kept here isn't changed from here. All of it, and the answers to
+//! meetings, only while [`Session::dav_writes_on`]: otherwise calendars are only read.
 //!
-//! The commands are the host's, never an agent's, and ship switched off (`MAILCRAFT_DAV=1`).
+//! The commands are the host's, never an agent's, and disabled while [`Session::dav_enabled`] is off.
 
 use std::collections::{HashMap, HashSet};
 
@@ -257,7 +258,7 @@ fn make_anew(s: &mut Session, account: Id, href: &str, took: &mut Took) -> bool 
     for id in here {
         let Some(e) = s.mailbox.event(id) else { continue };
         let title = e.title.clone();
-        if single && e.recurrence.is_none() && e.attendees.is_empty() && super::remote::dav_addable(&s.mailbox, e.calendar) {
+        if single && e.recurrence.is_none() && e.attendees.is_empty() && super::remote::dav_takes(s, e.calendar) {
             if let Ok(e) = s.mailbox.event_mut(id) {
                 e.origin = Origin { account, ..Default::default() };
             }
@@ -785,9 +786,11 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
             ask.known.push(DavKnown { href: href.to_string(), etag: etag.clone() });
         }
     }
-    let creates = creates(s, account.id, &collections);
-    let deletes = deletes(s, account.id, &collections);
-    let updates = updates(s, account.id, &collections);
+    // (What waits from when changes were sent stays waiting while they aren't.)
+    let sends = s.dav_writes_on();
+    let creates = if sends { creates(s, account.id, &collections) } else { Vec::new() };
+    let deletes = if sends { deletes(s, account.id, &collections) } else { Vec::new() };
+    let updates = if sends { updates(s, account.id, &collections) } else { Vec::new() };
     let answers = super::dav_answers::asked(s, account.id, &mut collections);
     // What each event is as it goes, for its answer to be taken against. A new one sent before
     // whose answer didn't say it was made keeps what that first try sent as well: the server may
@@ -959,12 +962,15 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     changed |= take_updated(s, account, &download.updated, &offset_at, &mut took);
     changed |= without_document(s, account, &server, file.as_deref(), &mut took);
     changed |= super::dav_answers::settle(s, account, download, &mut took);
-    // (Counted once: each read adds to it. What waits to be sent is looked at once, too.)
+    // (Counted once: each read adds to it. What waits to be sent is looked at once, too. Not what
+    // the account has from another server, Microsoft's say.)
+    let calendars: HashSet<Id> =
+        s.mailbox.calendars.iter().filter(|c| c.origin.account == account && super::remote::from_dav(&s.mailbox, c)).map(|c| c.id).collect();
     let mut room = s
         .mailbox
         .events
         .values()
-        .filter(|e| e.origin.account == account && !e.origin.id.is_empty())
+        .filter(|e| calendars.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
         .fold(Room::default(), |r, e| Room { total: r.total.saturating_add(1), text: r.text.saturating_add(text_size(e)) });
     let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
     let mut reads = 0usize;

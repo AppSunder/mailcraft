@@ -1,0 +1,1 @@
+| 2026-12-12 | minor | #209: reading calendars from a calendar server is on in the desktop app, as a preview (`MAILCRAFT_DAV=0` turns it off); nothing is asked of a server before the owner sets one up; sending changes has a switch of its own, off; an invitation is answered by mail, and a calendar's address there goes to no other server |
