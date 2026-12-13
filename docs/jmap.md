@@ -133,6 +133,27 @@ to its server, and sends mail through it. The command line has no way to reach a
   copy in Sent names no Bcc recipients either, and once the server has the message this
   computer's own copy is let go of, so after sending nothing here records who got a blind copy
   (an IMAP account's copy in Sent keeps them).
+- **Mail sent through a server that stores every message encrypted** (#1523) goes up twice, in the
+  desktop app. The copy for Sent is encrypted on this computer to your own OpenPGP key (PGP/MIME)
+  and is the one the server is asked to keep (`Email/import`); the message itself is uploaded
+  beside it, only once you pressed Send, for the server to send on (`EmailSubmission/set`, its
+  `plaintextBlobId`), and is never filed. If that message was itself signed, it is the signed one
+  that goes, and that is what is inside the copy.
+  - **What the server is told of the copy** (the import's `header`) is what it lists of any message:
+    the subject, who it is from and to, when it was sent, its Message-ID and what it answers. Who is in Cc is
+    inside the encryption only; who is in Bcc is in neither, only among the recipients the server is told.
+    (It does see the whole message at the moment it sends it, as any server that sends mail does.)
+  - **The key** is one GnuPG on this computer has the secret half of, whose User ID has the account's address
+    and which can be used now. (With several, the first GnuPG lists.) A Public key that only came in with
+    mail is never used for it.
+  - **Without an encrypted copy nothing goes up at all.** No such key, an expired one, an encryption
+    that failed, the browser build (which has no keys), or a server whose session doesn't say that it
+    takes both (`emailImportArguments` with `header`, `emailSubmissionArguments` with
+    `plaintextBlobId`): the message is held in the Outbox with the reason. The message isn't sent without a copy,
+    and the copy is never filed unencrypted. An account whose only keys are kept another way than in GnuPG is
+    held the same way.
+  - **An upload the server lost** before it used it is made once more, when the server says so and nothing was
+    sent. Any other lost answer holds the message as above.
 - **Contacts are kept in step both ways** (#1068, #1076), when the server offers JMAP for
   Contacts (RFC 9610): with each Send/Receive, after the mail. Every address book the account may
   read is a contacts folder in People (its default one is the account's main Contacts), and so is
