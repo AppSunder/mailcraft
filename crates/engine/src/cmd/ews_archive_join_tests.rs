@@ -175,6 +175,13 @@ fn a_folder_that_may_be_another_is_never_joined() {
     let (mut s, account, a, archive, _) = waiting();
     list(&mut s, account, vec![GraphFolder { name_cleaned: true, ..folder_at("F5", "Archive") }]);
     apart(&s, account, a, archive);
+    // One the list brings twice, not the same both times.
+    let odd = || GraphFolder { name_cleaned: true, ..folder_at("F5", "Archive") };
+    for twice in [vec![odd(), folder_at("F5", "Elsewhere")], vec![odd(), folder_at("F5", "Archive")], vec![folder_at("F5", "Archive"), odd()]] {
+        let (mut s, account, a, archive, _) = waiting();
+        list(&mut s, account, twice);
+        apart(&s, account, a, archive);
+    }
     // One in another folder, or in one that isn't known here.
     for parent in ["F1", "nowhere"] {
         let (mut s, account, a, archive, _) = waiting();

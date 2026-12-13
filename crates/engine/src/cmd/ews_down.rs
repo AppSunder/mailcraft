@@ -323,7 +323,9 @@ fn join_archive(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Opti
     let mut alike = mb.folders.iter().filter(|f| f.account == account && f.parent.is_none() && f.id != old.id && f.name.to_lowercase() == name);
     let (Some(new), None) = (alike.next(), alike.next()) else { return None };
     let server = new.server.as_ref().filter(|server| server.parent.is_empty() && server.name == new.name && !server.well_known)?;
-    let brought = deltas.changed.iter().any(|f| f.id == server.id && f.parent.is_empty() && !f.name_cleaned);
+    // (Each time the list names it, should a server name it twice: one of them alone proves nothing.)
+    let mut brought = deltas.changed.iter().filter(|f| f.id == server.id).peekable();
+    let brought = brought.peek().is_some() && brought.all(|f| f.parent.is_empty() && !f.name_cleaned && f.name == server.name);
     // (The Snoozed folder stays one: as the Archive, it would call off what is snoozed in it.)
     if new.kind != FolderKind::Custom || owner.snoozed_folder == Some(new.id) || !brought {
         return None;
