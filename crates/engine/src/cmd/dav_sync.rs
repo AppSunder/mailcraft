@@ -759,7 +759,9 @@ fn take_read(
                 guest: !owner.is_empty()
                     && event.organizer.as_ref().is_some_and(|o| !o.email.trim().is_empty() && !o.email.trim().eq_ignore_ascii_case(&owner)),
                 occurrence: None,
-                original: None,
+                // (When its series has a changed day, as the reader made it out: an invitation to
+                // that day names it by it.)
+                original: event.origin.original,
             };
             tidy(&mut event);
             let size = text_size(&event);

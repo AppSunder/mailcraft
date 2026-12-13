@@ -367,3 +367,43 @@ fn contacts_runs_that_never_end_fall_back_to_their_turn() {
     }
     assert!((90..250).contains(&soon), "{soon}");
 }
+
+/// An address book's changes past one run's worth, deletions first: the contacts that were deleted
+/// go, no other does, and the read by changes gets to its end.
+#[test]
+fn an_address_books_changes_past_one_runs_worth_take_only_the_deleted() {
+    for (page_size, gone) in [(None, 7), (None, 25), (Some(4), 25), (Some(40), 10), (Some(40), 11)] {
+        let mut w = world_with(&[], &["people"], small(10));
+        put_cards(&w.server, "people", 0..40, "");
+        let until_whole = |w: &mut World, stays: std::ops::Range<usize>| {
+            for _ in 0..28 {
+                let (brought, next) = w.run();
+                // (The calendars have their turn too. There are none.)
+                if !brought.contacts {
+                    continue;
+                }
+                assert!(size(&brought).0 <= 10);
+                let here = w.people("people");
+                assert!(stays.clone().all(|n| here.contains(&format!("people-{n}"))), "nothing that is there went: {here:?}");
+                if brought.problem == DavProblem::None {
+                    return;
+                }
+                assert!(brought.problem == DavProblem::Limits && next < 10_000.0);
+            }
+            panic!("not done: {page_size:?} {gone}");
+        };
+        until_whole(&mut w, 0..0);
+        assert_eq!(w.people("people").len(), 40);
+        w.server.set_quirks(Quirks { page_size, ..Quirks::default() });
+        for n in 0..gone {
+            w.server.remove_directly("people", &format!("{n}.vcf"));
+        }
+        put_cards(&w.server, "people", 100..123, "");
+        put_cards(&w.server, "people", 30..32, "NOTE:Elsewhere\r\n");
+        w.app.session.dav_contacts.ask_again(w.account);
+        until_whole(&mut w, gone..40);
+        let want: BTreeSet<String> = (gone..40).chain(100..123).map(|n| format!("people-{n}")).collect();
+        assert_eq!(w.people("people"), want, "{page_size:?} {gone}");
+        assert_eq!(w.app.session.mailbox.contacts.values().filter(|c| c.notes == "Elsewhere").count(), 2);
+    }
+}

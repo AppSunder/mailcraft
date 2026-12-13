@@ -307,3 +307,20 @@ fn a_run_that_stopped_at_its_limits_goes_on_at_the_next_turn() {
         .collect();
     assert_ne!(firsts[0], firsts[1]);
 }
+
+/// A read by changes that got part of the way, with nothing in it that is new here, goes on at the
+/// next turn too; one that got nowhere is asked for in its quarter of an hour.
+#[test]
+fn a_read_that_got_part_of_the_way_goes_on_though_it_brought_nothing() {
+    for (token, goes_on) in [("tok-2", true), ("tok-1", false)] {
+        let (mut s, id) = session();
+        first(&mut s, id);
+        assert!(ask(&mut s, json!({})).is_object());
+        let mut brought = download(&s, id, None, vec![read(vec![], false, false, token)]);
+        brought.problem = mailcraft_model::DavProblem::Limits;
+        s.run("sync.applyDav", &json!({"result": brought})).unwrap();
+        assert_eq!(super::dav_contacts_tests::token(&s, id), token);
+        let next = ask(&mut s, json!({}));
+        assert_eq!(next["collections"][0]["syncToken"] == token, goes_on, "{next}");
+    }
+}

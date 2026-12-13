@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use mailcraft_engine::Session;
 use mailcraft_host::SecretError;
-use mailcraft_model::{DavDownload, Id};
+use mailcraft_model::{DavDownload, DavProblem, Id};
 use serde_json::json;
 
 use crate::{DavDone, DavJob, MailApp, SecretStore, Services};
@@ -171,18 +171,28 @@ fn servers_that_share_the_mail_password_need_nothing_read() {
 
 /// A window whose host signs in to the home with whatever it is given (`took`), or refuses it.
 fn signing_in(store: &Arc<Store>, separate: bool, took: bool) -> (MailApp, Id, Sent) {
+    let home = || vec![HOME.to_string()];
+    if took {
+        answering(store, separate, home(), vec![], DavProblem::None)
+    } else {
+        answering(store, separate, vec![], home(), DavProblem::WrongPassword)
+    }
+}
+
+/// A window whose host answers each job with `problem`, and these origins signed in and refused.
+fn answering(store: &Arc<Store>, separate: bool, signed_in: Vec<String>, refused: Vec<String>, problem: DavProblem) -> (MailApp, Id, Sent) {
     let (mut a, id, sent) = app(store, separate);
     let seen = sent.clone();
     a.services.dav = Some(Box::new(move |job: DavJob| {
         seen.lock().unwrap().push(job.passwords.clone());
         let (send, receive) = std::sync::mpsc::channel();
-        let (signed_in, problem) =
-            if took { (vec![HOME.to_string()], mailcraft_model::DavProblem::None) } else { (vec![], mailcraft_model::DavProblem::WrongPassword) };
         let download = DavDownload {
             account: job.ask.account,
             email: job.ask.email.clone(),
             server: job.ask.server.clone(),
-            signed_in,
+            generation: job.ask.generation,
+            signed_in: signed_in.clone(),
+            refused: refused.clone(),
             problem,
             ..Default::default()
         };
@@ -190,6 +200,34 @@ fn signing_in(store: &Arc<Store>, separate: bool, took: bool) -> (MailApp, Id, S
         receive
     }));
     (a, id, sent)
+}
+
+/// With calendars on two servers, the one that refused its password has it forgotten. The other
+/// was never come to: its password stays, held and in the store.
+#[test]
+fn only_the_password_of_the_server_that_refused_it_is_forgotten() {
+    const OTHER: &str = "https://other.example.org";
+    for held in [true, false] {
+        let store = Arc::new(Store::default());
+        let (mut a, id, sent) = answering(&store, true, vec![], vec![OTHER.to_string()], DavProblem::WrongPassword);
+        let homes = [format!("{HOME}/cal/ada/"), format!("{OTHER}/cal/ada/")];
+        a.execute("account.davSet", json!({"id": id, "calendarHomes": homes, "separatePassword": true})).unwrap();
+        let account = a.session.mailbox.account(id).cloned().unwrap();
+        let (home, other) = (MailApp::dav_secret_key(&account, HOME).unwrap(), MailApp::dav_secret_key(&account, OTHER).unwrap());
+        store.set(&home, "good").unwrap();
+        store.set(&other, "bad").unwrap();
+        if held {
+            a.dav_passwords.insert((id, HOME.into()), "good".into());
+            a.dav_passwords.insert((id, OTHER.into()), "bad".into());
+        }
+        until_a_job(&mut a, &sent);
+        assert_eq!(sent.lock().unwrap()[0].len(), 2, "both went to the job");
+        assert_eq!((a.dav_password(id, HOME).as_deref(), a.dav_password(id, OTHER)), (Some("good"), None), "held {held}");
+        if !held {
+            until_forgotten(&mut a, &other);
+        }
+        assert_eq!(store.held.lock().unwrap().get(&home).map(String::as_str), Some("good"), "held {held}");
+    }
 }
 
 #[test]
@@ -453,4 +491,69 @@ fn a_contacts_servers_password_is_looked_up_only_when_it_is_read() {
         std::thread::sleep(Duration::from_millis(1));
     }
     assert_eq!(store.asked.load(Ordering::SeqCst), 2, "and the contacts server's, once it is read");
+}
+
+/// A contacts server of its own that refuses its password: that one alone is forgotten, held and in
+/// the store, and the calendars go on with theirs. The mail password, which is the owner's to
+/// change elsewhere, stays, and isn't sent to the contacts server again.
+#[test]
+fn a_contacts_server_that_refuses_its_password_leaves_the_calendars_theirs() {
+    const CARDS: &str = "https://cards.example.org";
+    for separate in [true, false] {
+        let store = Arc::new(Store::default());
+        let (mut a, id, _) = app(&store, separate);
+        let homes =
+            json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "contactHomes": [format!("{CARDS}/ada/")], "separatePassword": separate});
+        a.execute("account.davSet", homes).unwrap();
+        let account = a.session.mailbox.account(id).cloned().unwrap();
+        let (home, cards) = (MailApp::dav_secret_key(&account, HOME).unwrap(), MailApp::dav_secret_key(&account, CARDS).unwrap());
+        if separate {
+            store.set(&home, "good").unwrap();
+            store.set(&cards, "bad").unwrap();
+        } else {
+            a.passwords.insert(id, "mail".into());
+        }
+        let jobs: Arc<Mutex<Vec<(bool, Option<String>)>>> = Arc::default();
+        let seen = jobs.clone();
+        a.services.dav = Some(Box::new(move |job: DavJob| {
+            let origin = if job.ask.contacts { CARDS } else { HOME };
+            seen.lock().unwrap().push((job.ask.contacts, job.passwords.get(origin).cloned()));
+            let (send, receive) = std::sync::mpsc::channel();
+            let download = DavDownload {
+                account: job.ask.account,
+                email: job.ask.email.clone(),
+                server: job.ask.server.clone(),
+                generation: job.ask.generation,
+                contacts: job.ask.contacts,
+                signed_in: if job.ask.contacts { vec![] } else { vec![HOME.to_string()] },
+                refused: if job.ask.contacts { vec![CARDS.to_string()] } else { vec![] },
+                problem: if job.ask.contacts { DavProblem::WrongPassword } else { DavProblem::None },
+                ..Default::default()
+            };
+            send.send(DavDone { download }).unwrap();
+            receive
+        }));
+        for _ in 0..2_000 {
+            a.dav.next = 0.0;
+            a.dav.contacts.trouble.clear();
+            a.dav_tick();
+            if jobs.lock().unwrap().iter().filter(|(contacts, _)| !contacts).count() >= 2 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        a.dav_tick();
+        let jobs = jobs.lock().unwrap().clone();
+        let password = if separate { ["good", "bad"] } else { ["mail", "mail"] }.map(|p| Some(p.to_string()));
+        assert!(jobs.iter().filter(|j| !j.0).all(|j| j.1 == password[0]), "{jobs:?}");
+        assert_eq!(jobs.iter().filter(|j| j.0 && j.1 == password[1]).count(), 1, "refused once, and not sent again: {jobs:?}");
+        if separate {
+            until_forgotten(&mut a, &cards);
+            assert_eq!((a.dav_password(id, HOME).as_deref(), a.dav_password(id, CARDS)), (Some("good"), None));
+            let held = store.held.lock().unwrap().clone();
+            assert_eq!((held.get(&home).map(String::as_str), held.get(&cards)), (Some("good"), None));
+        } else {
+            assert_eq!(a.passwords.get(&id).map(String::as_str), Some("mail"));
+        }
+    }
 }
