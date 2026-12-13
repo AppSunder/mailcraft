@@ -854,3 +854,69 @@ fn an_answer_by_mail_to_one_day_leaves_the_waiting_one_to_the_series() {
         assert_eq!(ask(&mut s, account).answers.len(), usize::from(title == "Weekly"), "{title}");
     }
 }
+
+/// The other way round: a mail's answer to the whole series leaves an answer to one changed day
+/// that waits for the server, and only the series' own gives way.
+#[test]
+fn an_answer_by_mail_to_the_series_leaves_the_waiting_one_to_a_changed_day() {
+    for (title, left) in [("Moved", 1), ("Weekly", 0)] {
+        let (mut s, account, _kept) = with(&series("NEEDS-ACTION", "NEEDS-ACTION"));
+        s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+        accept(&mut s, title);
+        // (Here as well, so that the mail is answered by mail.)
+        let here = crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap();
+        let copy = Event { id: 0, calendar: here, origin: Default::default(), title: "Here".into(), ..titled(&s, "Weekly") };
+        s.mailbox.add_event(copy).unwrap();
+        let message = invitation(&mut s, account);
+        let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:s1\r\nDTSTART:20261102T100000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY;COUNT=6\r\nSUMMARY:All\r\nORGANIZER:mailto:bo@example.org\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        s.mailbox.message_mut(message).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.as_bytes().to_vec())];
+        let told = run(&mut s, "calendar.respond", json!({"message": message, "response": "decline", "send": true}));
+        assert_eq!((told["onServer"].clone(), outbox(&s)), (json!(false), 1), "{title}");
+        assert_eq!(answer_of(&s, "Moved"), if left == 1 { Response::Accepted } else { Response::None }, "{title}");
+        assert_eq!(ask(&mut s, account).answers.len(), left, "{title}");
+    }
+}
+
+/// The server names a changed day by New York's clock and has it at a time of London's, and the
+/// mail names it in UTC: it is the same day all the same, in winter (when London's clock is UTC's)
+/// and in summer. Its waiting answer gives way to the mail's, and no mail goes while it is out.
+#[test]
+fn a_changed_day_is_the_mails_whatever_zones_the_two_sides_write_it_in() {
+    for (first, day, moved, named) in [
+        ("20261102T100000", "20261109T100000", "20261110T110000", "20261109T150000Z"),
+        ("20270607T100000", "20270614T100000", "20270615T110000", "20270614T140000Z"),
+    ] {
+        let doc = series("NEEDS-ACTION", "NEEDS-ACTION")
+            .replace("DTSTART:20261102T100000Z", &format!("DTSTART;TZID=America/New_York:{first}"))
+            .replace("RECURRENCE-ID:20261109T100000Z", &format!("RECURRENCE-ID;TZID=America/New_York:{day}"))
+            .replace("DTSTART:20261110T100000Z", &format!("DTSTART;TZID=Europe/London:{moved}"));
+        for out in [false, true] {
+            let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+            (s.clock.offset, s.clock.zone) = (None, mailcraft_time::Zone::named("Europe/London"));
+            s.settle_zone();
+            apply(&mut s, account, None, None, vec![change("\"2\"", &doc)]);
+            s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+            accept(&mut s, "Moved");
+            // (Here as well, so that the mail is answered by mail.)
+            let here = crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap();
+            let copy = Event { id: 0, calendar: here, origin: Default::default(), uid: format!("s1#{named}"), ..titled(&s, "Moved") };
+            s.mailbox.add_event(copy).unwrap();
+            let message = invitation(&mut s, account);
+            let ics = format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:s1\r\nRECURRENCE-ID:{named}\r\nDTSTART:{named}\r\nDURATION:PT1H\r\nSUMMARY:Day\r\nORGANIZER:mailto:bo@example.org\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            );
+            s.mailbox.message_mut(message).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.into_bytes())];
+            let decline = json!({"message": message, "response": "decline", "send": true});
+            if out {
+                assert_eq!(ask(&mut s, account).answers.len(), 1, "{named}");
+                let told = s.run("calendar.respond", &decline);
+                assert!(told.as_ref().is_err_and(|e| e.to_string().contains("still on its way")), "{named}: {told:?}");
+                assert_eq!(outbox(&s), 0, "{named}");
+            } else {
+                let told = run(&mut s, "calendar.respond", decline);
+                assert_eq!((told["onServer"].clone(), outbox(&s)), (json!(false), 1), "{named}");
+                assert!(ask(&mut s, account).answers.is_empty(), "{named}");
+            }
+        }
+    }
+}

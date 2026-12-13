@@ -410,8 +410,9 @@ fn only<'a>(mut events: impl Iterator<Item = &'a Event>) -> Option<Id> {
 
 /// The instant a `RECURRENCE-ID` with a time names (`written`: `20261026T140000Z` in UTC, or
 /// `20261026T140000` by the clock of the zone its own `TZID` names, which the reader resolved into
-/// the invitation's (`event`) [`Origin::original`]; without one, by the clock of the zone the
-/// invitation is written in, else by the clock here). `None` for a day without a time.
+/// the invitation's (`event`, or a calendar server's copy of the day) [`Origin::original`]; without
+/// one, by the clock of the zone the event is written in, else by the clock here). `None` for a
+/// day without a time.
 fn recurrence_instant(written: &str, event: &Event, here: &dyn Fn(Timestamp) -> i32) -> Option<Timestamp> {
     let written = written.trim();
     let number = |from: usize, to: usize| {

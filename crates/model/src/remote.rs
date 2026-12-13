@@ -64,7 +64,8 @@ pub struct Origin {
     /// series has it (Unix seconds; for a whole day, midnight UTC of the day), whenever it
     /// happens now. It is what a `RECURRENCE-ID` names the occurrence by. Also, for an invitation
     /// to one occurrence and the copy answering it keeps here: the instant its `RECURRENCE-ID`
-    /// names, when that is in UTC or in a zone that says when it is.
+    /// names, when that is in UTC or in a zone that says when it is; and the same for a changed
+    /// day as a calendar server has it (#209).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub original: Option<Timestamp>,
 }
