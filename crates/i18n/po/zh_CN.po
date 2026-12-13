@@ -7784,6 +7784,12 @@ msgstr "输入此帐户的日历和联系人的密码。在服务器要求之前
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "为报告指定标题，一行，最多 200 个字符。"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "更换帐户的服务器无法撤消，之前所做的任何操作也无法撤消。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16996,8 +17002,8 @@ msgstr "正在切换前保存邮箱副本…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。更换帐户的服务器无法撤消，之前所做的任何操作也无法撤消。"
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -32555,16 +32561,16 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。更换帐户的服务器无法撤消，之前所做的任何操作也无法撤消。"
+
+#, fuzzy
 #~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
 #~ msgstr "无法以这种方式读取 Google 日历。请输入另一台保存您日历的服务器的地址。"
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
 #~ msgstr "忘记这些地址以及从中读取的内容。服务器上的日历和联系人保持原样。"
-
-#, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

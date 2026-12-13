@@ -7804,6 +7804,12 @@ msgstr "Indique a palavra-passe dos calendários e contactos desta conta. Nada �
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "Dê um título ao relatório, numa linha e com no máximo 200 caracteres."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Dar outros servidores a uma conta não pode ser anulado, nem nada do que foi feito antes."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17033,8 +17039,8 @@ msgstr "A guardar uma cópia da sua caixa antes da troca…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-msgstr "Guardar não envia nada por si. O MailCraft lê então os servidores por conta própria. Dar outros servidores a uma conta não pode ser anulado, nem nada do que foi feito antes."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "Guardar não envia nada por si. O MailCraft lê então os servidores por conta própria."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -32772,16 +32778,16 @@ msgid "−Lines"
 msgstr "−Linhas"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "Guardar não envia nada por si. O MailCraft lê então os servidores por conta própria. Dar outros servidores a uma conta não pode ser anulado, nem nada do que foi feito antes."
+
+#, fuzzy
 #~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
 #~ msgstr "Os calendários do Google não podem ser lidos desta forma. Escreva o endereço de outro servidor onde tenha calendários."
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
 #~ msgstr "Esquecer estes endereços e o que foi lido deles. Os calendários e contactos nos servidores ficam como estão."
-
-#, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "Guardar não envia nada por si. O MailCraft lê então os servidores por conta própria."
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

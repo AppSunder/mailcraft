@@ -1234,3 +1234,22 @@ fn info_offers_contacts_only_where_they_are_read() {
         assert_eq!(said.first().map(String::as_str), Some(line), "{which}");
     }
 }
+
+/// Before Save the window says that a change of servers can't be undone, with a contacts address
+/// alone that isn't read too (an Exchange server's account): that one is no less of a change.
+#[test]
+fn the_window_says_before_save_that_it_cannot_be_undone() {
+    let (mut a, id) = app();
+    let t = crate::theme::Tokens::light();
+    for kind in [mailcraft_model::AccountKind::Imap, mailcraft_model::AccountKind::Exchange] {
+        a.session.mailbox.account_mut(id).unwrap().kind = kind;
+        let mut d = DavSettings::open(&a, id).unwrap();
+        d.contacts = format!("{CARD}/ada/");
+        let texts = shown(|ui| {
+            let _ = crate::dav_settings::show(ui.ctx(), &mut d, &mut a, &t, false);
+        });
+        assert!(texts.iter().any(|t| t.ends_with("can't be undone, and nor can anything done before it.")), "{kind:?}: {texts:?}");
+        let reads = texts.iter().any(|t| t.contains("MailCraft then reads the servers"));
+        assert_eq!(reads, kind == mailcraft_model::AccountKind::Imap, "{kind:?}");
+    }
+}

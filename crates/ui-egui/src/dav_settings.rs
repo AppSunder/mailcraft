@@ -695,14 +695,9 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             stop = ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked();
         }
         if !unread {
-            hint(
-                ui,
-                t,
-                tl!(
-                    "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-                ),
-            );
+            hint(ui, t, tl!("Saving sends nothing itself. MailCraft then reads the servers on its own."));
         }
+        hint(ui, t, tl!("Giving an account other servers can't be undone, and nor can anything done before it."));
         let ready = !(d.calendars.trim().is_empty() && d.contacts.trim().is_empty());
         let (ok, cancel) = buttons(ui, tl!("Save"), ready);
         submit = ok || (enter && ready);

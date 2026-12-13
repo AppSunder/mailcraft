@@ -7842,6 +7842,12 @@ msgstr "Vnesite geslo koledarjev in stikov tega računa. Nič se ne pošlje, dok
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "Poročilu dajte naslov, v eni vrstici in z največ 200 znaki."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Spremembe strežnikov računa ni mogoče razveljaviti, prav tako ne ničesar, kar je bilo narejeno prej."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17095,8 +17101,8 @@ msgstr "Shranjevanje kopije vašega nabiralnika pred preklopom…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-msgstr "Shranjevanje samo po sebi ne pošlje ničesar. MailCraft nato prebere strežnike sam. Spremembe strežnikov računa ni mogoče razveljaviti, prav tako ne ničesar, kar je bilo narejeno prej."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "Shranjevanje samo po sebi ne pošlje ničesar. MailCraft nato prebere strežnike sam."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -33196,16 +33202,16 @@ msgid "−Lines"
 msgstr "−Vrstice"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "Shranjevanje samo po sebi ne pošlje ničesar. MailCraft nato prebere strežnike sam. Spremembe strežnikov računa ni mogoče razveljaviti, prav tako ne ničesar, kar je bilo narejeno prej."
+
+#, fuzzy
 #~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
 #~ msgstr "Koledarjev Google na ta način ni mogoče brati. Vnesite naslov drugega strežnika, na katerem imate koledarje."
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
 #~ msgstr "Pozabi te naslove in kar je bilo prebrano z njih. Koledarji in stiki na strežnikih ostanejo, kakršni so."
-
-#, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "Shranjevanje samo po sebi ne pošlje ničesar. MailCraft nato prebere strežnike sam."
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

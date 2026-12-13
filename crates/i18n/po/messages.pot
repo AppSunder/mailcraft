@@ -6476,6 +6476,11 @@ msgstr ""
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -14113,7 +14118,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
 msgstr ""
 
 #. interface

@@ -7819,6 +7819,12 @@ msgstr "Introduceți parola calendarelor și contactelor acestui cont. Nu se tri
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "Dați raportului un titlu, pe un rând și de cel mult 200 de caractere."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Schimbarea serverelor unui cont nu poate fi anulată și nici ce s-a făcut înainte."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17059,8 +17065,8 @@ msgstr "Se salvează o copie a cutiei poștale înainte de schimbare…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-msgstr "Salvarea nu trimite nimic singură. MailCraft citește apoi serverele pe cont propriu. Schimbarea serverelor unui cont nu poate fi anulată și nici ce s-a făcut înainte."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "Salvarea nu trimite nimic singură. MailCraft citește apoi serverele pe cont propriu."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -32978,16 +32984,16 @@ msgid "−Lines"
 msgstr "−Linii"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "Salvarea nu trimite nimic singură. MailCraft citește apoi serverele pe cont propriu. Schimbarea serverelor unui cont nu poate fi anulată și nici ce s-a făcut înainte."
+
+#, fuzzy
 #~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
 #~ msgstr "Calendarele Google nu pot fi citite astfel. Tastați adresa altui server pe care aveți calendare."
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
 #~ msgstr "Uitați aceste adrese și ce s-a citit din ele. Calendarele și contactele de pe servere rămân neschimbate."
-
-#, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "Salvarea nu trimite nimic singură. MailCraft citește apoi serverele pe cont propriu."
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

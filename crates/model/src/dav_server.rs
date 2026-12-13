@@ -333,12 +333,23 @@ impl DavServer {
 
     /// Whether the collection at `href`, of that kind, goes when these settings become `now`.
     pub fn leaves(&self, now: &DavServer, href: &str, contacts: bool) -> bool {
-        let homes = |s: &DavServer| -> Vec<String> {
+        // (One server may be written in several ways, [`origin_of`]; a path in one.)
+        let place = |address: &str| {
+            let address = address.trim();
+            let (_, rest) = address.split_once("://")?;
+            let path = rest.split_once('/').map_or("", |(_, path)| path.trim_end_matches('/'));
+            Some((origin_of(address)?, path.to_string()))
+        };
+        let homes = |s: &DavServer| -> Vec<(String, String)> {
             let homes = if contacts { &s.contact_homes } else { &s.calendar_homes };
-            homes.iter().map(|h| h.trim().trim_end_matches('/').to_string()).collect()
+            homes.iter().filter_map(|h| place(h)).collect()
         };
         let (was, stay) = (homes(self), homes(now));
-        let under = |home: &String| href.strip_prefix(home.as_str()).is_some_and(|rest| rest.starts_with('/'));
+        let here = place(href);
+        let under = |(origin, path): &(String, String)| {
+            here.as_ref()
+                .is_some_and(|(o, p)| o == origin && (path.is_empty() || p.strip_prefix(path.as_str()).is_some_and(|rest| rest.starts_with('/'))))
+        };
         !self.signs_in_as(now) || (!was.iter().all(|h| stay.contains(h)) && !stay.iter().any(under))
     }
 }
