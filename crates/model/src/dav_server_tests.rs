@@ -465,3 +465,27 @@ fn a_home_written_another_way_is_the_same_home() {
         }
     }
 }
+
+/// A home can itself be the address book or calendar: it
+/// stays while that home does, and when a wider home is narrowed to it.
+#[test]
+fn a_home_that_is_itself_a_collection_keeps_it() {
+    let (people, work) = ("https://dav.example.org/ada/people/", "https://dav.example.org/ada/work/");
+    for contacts in [true, false] {
+        let with = |homes: &[&str]| {
+            let homes: Vec<String> = homes.iter().map(|h| h.to_string()).collect();
+            let collections =
+                [people, work].iter().map(|href| crate::DavCollectionState { href: href.to_string(), contacts, ..Default::default() }).collect();
+            if contacts {
+                DavServer { contact_homes: homes, collections, ..Default::default() }
+            } else {
+                DavServer { calendar_homes: homes, collections, ..Default::default() }
+            }
+        };
+        for now in [people, "https://dav.example.org/ada/people"] {
+            assert_eq!(with(&[people, work]).left_by(&with(&[now])), [work], "one of two taken away");
+            assert_eq!(with(&["https://dav.example.org/ada/"]).left_by(&with(&[now])), [work], "narrowed to one");
+        }
+        assert_eq!(with(&[people, work]).left_by(&with(&["https://dav.example.org/ada/peop"])), [people, work], "no part of a name");
+    }
+}
