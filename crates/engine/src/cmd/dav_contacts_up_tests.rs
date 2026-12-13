@@ -601,7 +601,7 @@ fn what_cannot_be_sent_is_refused_before_anything_changes() {
     refused(&mut d, "people.edit", json!({"id": id, "title": "X"}));
     d.read();
     // The server doesn't say which version it has, or only roughly.
-    for etag in ["", "W/\"1\"", "\"a b\"", &format!("\"{}\"", "e".repeat(1_100))] {
+    for etag in ["", "W/\"1\"", "\"a b\"", "\"a\"b\"", &format!("\"{}\"", "e".repeat(1_100))] {
         let raw = d.server.one().to_string();
         d.server.cards.insert(format!("{BOOK}ada.vcf"), (etag.into(), raw));
         d.read();
