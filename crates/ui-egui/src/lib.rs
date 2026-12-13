@@ -6718,6 +6718,9 @@ impl MailApp {
             self.ews_calendar_tick(ctx);
             // The calendars of a calendar server, when they are due ([`dav_job`]).
             self.dav_tick();
+            if let Some(left) = self.dav_due_in() {
+                ctx.request_repaint_after(left);
+            }
             // The tasks by themselves, after the calendar ([`task_sync`]).
             self.tasks_tick(ctx);
             // The rules on the servers by themselves, after the tasks ([`rule_sync`]).

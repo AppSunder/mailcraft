@@ -161,7 +161,7 @@ fn an_untouched_install_asks_no_server_for_anything() {
     a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "separatePassword": true})).unwrap();
     for _ in 0..2_000 {
         look(&mut a);
-        if read() > 0 {
+        if read() > 0 && !a.dav.secrets.is_reading() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -361,27 +361,34 @@ fn one_account_in_trouble_does_not_hold_up_another() {
     assert_eq!(order.len(), 4);
 }
 
+/// What a server took is held as it was sent, not as it would be found now; but another the owner has
+/// given since stays, and isn't replaced by the one the job went out with.
 #[test]
-fn what_is_held_is_the_password_that_was_sent_not_what_would_be_found_now() {
-    let (mut a, id) = app(false);
-    a.dav_passwords.insert((id, HOME.into()), "own".into());
-    a.services.dav = Some(Box::new(move |job: DavJob| {
-        let (send, receive) = std::sync::mpsc::channel();
-        let download = DavDownload {
-            account: job.ask.account,
-            email: job.ask.email.clone(),
-            server: job.ask.server.clone(),
-            signed_in: vec![HOME.into()],
-            ..Default::default()
-        };
-        send.send(DavDone { download }).unwrap();
-        receive
-    }));
-    a.dav_tick();
-    // While the job was out, something else was put in its place.
-    a.dav_passwords.insert((id, HOME.into()), "changed".into());
-    a.dav_tick();
-    assert_eq!(a.dav_passwords.get(&(id, HOME.to_string())).map(String::as_str), Some("own"));
+fn what_is_held_is_the_password_that_was_sent_unless_the_owner_gave_another_since() {
+    for since in [None, Some("changed")] {
+        let (mut a, id) = app(false);
+        a.dav_passwords.insert((id, HOME.into()), "own".into());
+        a.services.dav = Some(Box::new(move |job: DavJob| {
+            let (send, receive) = std::sync::mpsc::channel();
+            let download = DavDownload {
+                account: job.ask.account,
+                email: job.ask.email.clone(),
+                server: job.ask.server.clone(),
+                signed_in: vec![HOME.into()],
+                ..Default::default()
+            };
+            send.send(DavDone { download }).unwrap();
+            receive
+        }));
+        a.dav_tick();
+        // While the job was out, it was let go, or something else was put in its place.
+        a.dav_passwords.clear();
+        if let Some(since) = since {
+            assert!(a.hold_dav_password(id, HOME, since));
+        }
+        a.dav_tick();
+        assert_eq!(a.dav_passwords.get(&(id, HOME.to_string())).map(String::as_str), since.or(Some("own")));
+    }
 }
 
 // ---- the invariants, held by design (round 5) -------------------------------------------------
@@ -606,6 +613,32 @@ fn a_password_given_while_the_refused_job_was_out_is_kept() {
     go.send(()).unwrap();
     until_taken_in(&mut a, id);
     assert_eq!(a.dav_password(id, HOME).as_deref(), Some("new"), "what was refused was the old one, not this");
+}
+
+/// A server that took the password first and refused it later in the same run refused it.
+#[test]
+fn a_password_taken_and_then_refused_is_not_held() {
+    let (mut a, id) = app(true);
+    a.services.dav = Some(Box::new(|job: DavJob| {
+        let (send, receive) = std::sync::mpsc::channel();
+        let download = DavDownload {
+            account: job.ask.account,
+            email: job.ask.email.clone(),
+            server: job.ask.server.clone(),
+            generation: job.ask.generation,
+            problem: mailcraft_model::DavProblem::WrongPassword,
+            signed_in: vec![HOME.into()],
+            refused: vec![HOME.into()],
+            ..Default::default()
+        };
+        send.send(DavDone { download }).unwrap();
+        receive
+    }));
+    a.dav_passwords.insert((id, HOME.into()), "once".into());
+    a.dav_tick();
+    a.dav_tick();
+    assert!(a.dav.refused.contains_key(&id));
+    assert_eq!(a.dav_password(id, HOME), None);
 }
 
 #[test]

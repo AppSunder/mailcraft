@@ -303,6 +303,18 @@ fn a_remembered_password_the_server_refused_is_asked_for_again() {
     assert_eq!(a.dav_password(id, HOME).as_deref(), Some("new"));
 }
 
+/// Start the store's read that is wanted, and wait until its answer is taken in.
+fn until_read(a: &mut MailApp) {
+    assert!(a.dav_secrets_first(), "a read starts");
+    for _ in 0..2_000 {
+        if !a.dav_secrets_first() && !a.dav.secrets.is_reading() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("the read never answered");
+}
+
 /// Poll the threads forgetting passwords until none is pending for `k`.
 fn until_forgotten(a: &mut MailApp, k: &str) {
     for _ in 0..2_000 {
@@ -475,22 +487,16 @@ fn a_contacts_servers_password_is_looked_up_only_when_it_is_read() {
     assert!(!a.dav_secrets_first(), "no read starts");
     a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "contactHomes": [book], "separatePassword": true}))
         .unwrap();
-    // (Once the calendar server's password, forgotten above with its address, is out of the store.)
-    for _ in 0..2_000 {
-        if !a.dav_secrets_first() && store.asked.load(Ordering::SeqCst) > 0 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    assert_eq!(store.asked.load(Ordering::SeqCst), 1, "the calendar server's alone");
+    // (Once the calendar server's password, forgotten above with its address, is out of the store:
+    // that looks into it too.)
+    let k = key(&a, id);
+    until_forgotten(&mut a, &k);
+    let before = store.asked.load(Ordering::SeqCst);
+    until_read(&mut a);
+    assert_eq!(store.asked.load(Ordering::SeqCst) - before, 1, "the calendar server's alone");
     a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Imap;
-    for _ in 0..2_000 {
-        if !a.dav_secrets_first() && store.asked.load(Ordering::SeqCst) > 1 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    assert_eq!(store.asked.load(Ordering::SeqCst), 2, "and the contacts server's, once it is read");
+    until_read(&mut a);
+    assert_eq!(store.asked.load(Ordering::SeqCst) - before, 2, "and the contacts server's, once it is read");
 }
 
 /// A contacts server of its own that refuses its password: that one alone is forgotten, held and in

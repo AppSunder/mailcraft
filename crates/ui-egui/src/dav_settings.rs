@@ -446,9 +446,12 @@ impl DavSettings {
         }
         // (The settings are new: the job may look at once, and what the last one said of the old
         // ones is not theirs.)
-        app.dav.shown.remove(&self.account);
+        // (Unless they are the ones a server refused, which still holds its reads up.)
+        if !app.dav_still_refused(self.account, app.dav.refused.get(&self.account).copied(), crate::now_ms()) {
+            app.dav.shown.remove(&self.account);
+        }
         app.dav.trouble.remove(&self.account);
-        app.dav.contacts.afresh(self.account);
+        app.dav_contacts_afresh(self.account);
         app.dav.next = 0.0;
         true
     }
