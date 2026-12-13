@@ -163,6 +163,7 @@ fn an_older_copy_is_destroyed_only_while_it_is_a_draft_that_lies_in_drafts_alone
                 let drafts = d.mailbox_named("Drafts").unwrap().to_string();
                 let inbox = d.mailbox_named("Inbox").unwrap().to_string();
                 d.emails.iter_mut().find(|email| email.id == sent).unwrap().keywords.remove("$draft");
+                d.profile.one_mailbox = false;
                 assert!(d.add_to_mailbox(&sent, &inbox) && drafts != inbox);
             });
         }
@@ -181,6 +182,7 @@ fn a_draft_the_owner_deleted_goes_wherever_it_lies_as_long_as_it_is_one() {
         let id = saved(&through(&stand_in), Some(&seal)).1[0].id.clone();
         stand_in.with(|d| {
             let inbox = d.mailbox_named("Inbox").unwrap().to_string();
+            d.profile.one_mailbox = false;
             assert!(d.add_to_mailbox(&id, &inbox));
             if undrafted {
                 d.emails[0].keywords.remove("$draft");
