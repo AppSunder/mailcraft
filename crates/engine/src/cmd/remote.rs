@@ -4077,7 +4077,10 @@ fn forget_command(s: &mut Session, v: &Value) -> CmdResult {
     // Its calendar server's calendars went too (#209): they are read from the start again, not from
     // where the last read stopped, which would bring only what changed since.
     if let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) {
+        let had = !server.collections.is_empty();
         server.collections.clear();
+        // (Also when nothing of them was here: what is kept to read on from is in the file.)
+        s.dirty |= had;
         super::dav_sync::forget_server(s, account);
     }
     Ok(gone)

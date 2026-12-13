@@ -652,3 +652,20 @@ fn an_account_gnome_signs_in_for_does_nothing_through_microsoft() {
     assert_eq!(mb.account_row(id).unwrap().can_sync_rules(), mb.keeps_rules(id));
     assert!(mb.add_shared_mailbox(id, "team@example.org").is_err() && !mb.account_row(id).unwrap().can_open_shared_mailbox());
 }
+
+/// Contacts of an address book that stay as the mailbox's own keep their categories' colours, which
+/// only the account's list had.
+#[test]
+fn contacts_kept_as_the_mailboxs_own_bring_their_categories() {
+    let mut mb = Mailbox::default();
+    let id = mb.add_account(account("ada@example.org", AccountKind::Imap));
+    let folder = mb.add_contact_folder(crate::contact_sync::ContactFolder { account: id, remote: "book-1".into(), ..Default::default() }).unwrap();
+    let category = |name: &str| crate::Category { name: name.into(), ..mb.categories.first().cloned().unwrap_or_default() };
+    let list = vec![category("Rowing"), category("Unused")];
+    mb.account_categories.insert(id, list);
+    let contact = crate::Contact { display_name: "Grace".into(), folder, categories: vec!["rowing".into()], ..Default::default() };
+    let contact = mb.add_contact(contact);
+    mb.keep_dav_as_own(id, &["book-1".into()]);
+    assert_eq!(mb.contact(contact).unwrap().folder, 0);
+    assert!(mb.categories.iter().any(|c| c.name == "Rowing") && !mb.categories.iter().any(|c| c.name == "Unused"));
+}

@@ -6204,7 +6204,9 @@ impl Mailbox {
     pub fn keep_dav_as_own(&mut self, account: Id, collections: &[String]) {
         let kept: HashSet<Id> =
             self.calendars.iter().filter(|c| c.origin.account == account && collections.contains(&c.origin.id)).map(|c| c.id).collect();
-        // Their events' categories were looked up on the account's list; as the mailbox's own they
+        let books: HashSet<Id> =
+            self.contact_folders.iter().filter(|f| f.account == account && collections.contains(&f.remote)).map(|f| f.id).collect();
+        // Their events' (and contacts') categories were looked up on the account's list; as the mailbox's own they
         // use the shared one, so a category only the account's list has comes along with its
         // colour. The shared list wins a name it has, and stays within its cap.
         let wanted: Vec<Category> = {
@@ -6214,6 +6216,7 @@ impl Mailbox {
                 .values()
                 .filter(|e| kept.contains(&e.calendar))
                 .flat_map(|e| e.categories.iter())
+                .chain(self.contacts.values().filter(|c| books.contains(&c.folder)).flat_map(|c| c.categories.iter()))
                 .filter_map(|name| theirs.iter().find(|c| same_category(&c.name, name.trim())))
                 .filter(|c| seen.insert(category_key(&c.name)))
                 .cloned()
@@ -6238,8 +6241,6 @@ impl Mailbox {
             Arc::make_mut(e).origin = crate::Origin::default();
         }
         // Its address books' contacts likewise, on this computer.
-        let books: HashSet<Id> =
-            self.contact_folders.iter().filter(|f| f.account == account && collections.contains(&f.remote)).map(|f| f.id).collect();
         for c in self.contacts.values_mut().filter(|c| books.contains(&c.folder)) {
             let c = Arc::make_mut(c);
             (c.folder, c.origin, c.moved_from) = (0, crate::Origin::default(), 0);

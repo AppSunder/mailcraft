@@ -190,10 +190,11 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
     // What gave no contact is here too, as far as fetching goes (and before the contact of an
     // earlier version, which it would otherwise be fetched again for at every read).
     for (href, r) in seen.iter().filter(|(_, r)| r.bare) {
-        if (!r.etag.is_empty() || recent(href))
-            && let Some(ask) = collections.iter_mut().find(|c| c.href == r.collection)
-            && ask.known.len() < MAX_KNOWN
-        {
+        let Some(ask) = collections.iter_mut().find(|c| c.href == r.collection) else { continue };
+        if r.etag.is_empty() && !recent(href) {
+            // (Read again, as a contact without a version is below.)
+            (ask.sync_token, ask.ctag) = (String::new(), String::new());
+        } else if ask.known.len() < MAX_KNOWN {
             ask.known.push(DavKnown { href: href.clone(), etag: r.etag.clone() });
         }
     }

@@ -440,7 +440,7 @@ fn what_a_change_of_the_settings_leaves() {
 }
 
 /// One home written another way is the same home: the server's name in capitals, its own port, a
-/// dot after it. The path is as it is written.
+/// dot after it, escapes the path doesn't need, dot segments.
 #[test]
 fn a_home_written_another_way_is_the_same_home() {
     let book = "https://dav.example.org/card/ada/people/";
@@ -455,12 +455,19 @@ fn a_home_written_another_way_is_the_same_home() {
         "https://DAV.example.org/card/ada",
         "https://dav.example.org:443/card/ada/",
         "https://dav.example.org/card/",
+        "https://dav.example.org/card/%61da/",
+        "https://dav.example.org/x/../card/./ada/",
     ];
     for a in ways {
         for b in ways {
             assert!(was(a).left_by(&now(b)).is_empty(), "{a} {b}");
         }
-        for other in ["https://dav.example.org:8443/card/ada/", "https://dav.example.org/Card/ada/", "https://cards.example.org/card/ada/"] {
+        for other in [
+            "https://dav.example.org:8443/card/ada/",
+            "https://dav.example.org/Card/ada/",
+            "https://cards.example.org/card/ada/",
+            "https://dav.example.org/card/ada%2Fpeople/",
+        ] {
             assert_eq!(was(a).left_by(&now(other)), [book], "{a} {other}");
         }
     }
@@ -488,4 +495,16 @@ fn a_home_that_is_itself_a_collection_keeps_it() {
         }
         assert_eq!(with(&[people, work]).left_by(&with(&["https://dav.example.org/ada/peop"])), [people, work], "no part of a name");
     }
+}
+
+/// Without a user name the account's address signs in: another address is another place, and with
+/// one it isn't.
+#[test]
+fn another_address_is_another_place_only_where_it_signs_in() {
+    let bare = DavServer::default();
+    assert!(bare.is_another_place("ada@example.org", &bare, "eve@example.org"));
+    assert!(!bare.is_another_place("ada@example.org", &bare, " Ada@Example.org"));
+    let named = DavServer { username: "ada".into(), ..Default::default() };
+    assert!(!named.is_another_place("ada@example.org", &named, "eve@example.org"));
+    assert!(named.is_another_place("ada@example.org", &bare, "ada@example.org"));
 }

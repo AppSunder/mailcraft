@@ -370,3 +370,69 @@ fn a_card_that_always_fails_does_not_have_the_book_read_every_minute() {
     }
     assert_eq!(names(&s), ["Ada", "Cleo", "Dana"]);
 }
+
+/// A card that gave no contact and has no ETag is read again after a day: the address book is then
+/// listed, whatever its marks, or the server would only say that nothing changed.
+#[test]
+fn an_unreadable_card_without_an_etag_has_its_book_listed_again_after_a_day() {
+    let (mut s, id) = session();
+    s.clock.now = Some(1_791_993_600);
+    apply(&mut s, id, Some(listing_of(&[BOOK], true)), vec![read(vec![change("x.vcf", "", "<html>busy</html>")], true, true, "tok-1")]);
+    for (later, token, known) in [(60, json!("tok-1"), 1), (2 * 86_400, json!(null), 0)] {
+        s.clock.now = Some(1_791_993_600 + later);
+        let asked = ask(&mut s, json!({"account": id}));
+        let book = &asked["collections"][0];
+        let got = if book["syncToken"] == "" { json!(null) } else { book["syncToken"].clone() };
+        assert_eq!((got, book["known"].as_array().map_or(0, Vec::len)), (token, known), "{asked}");
+    }
+}
+
+/// Without a user name the account's address signs in to the contacts server: no step goes back past
+/// another one, with what was read under it.
+#[test]
+fn another_address_that_signs_in_is_not_undone() {
+    for (username, undone) in [("", false), ("ada", true)] {
+        let (mut s, id) = session();
+        s.run("account.davSet", &json!({"id": id, "username": username})).unwrap();
+        s.run("account.edit", &json!({"id": id, "email": "eve@example.org"})).unwrap();
+        let _ = s.run("edit.undo", &json!({}));
+        assert_eq!(s.mailbox.account(id).unwrap().email == "ada@example.org", undone, "{username:?}");
+    }
+}
+
+/// With as many collections as an account holds, an undo leaves every address book where its read
+/// was: what makes room is a calendar the server no longer lists.
+#[test]
+fn an_undo_at_the_cap_drops_no_address_books_read() {
+    let (mut s, id) = session();
+    let most = mailcraft_model::DavServer::MAX_COLLECTIONS;
+    let state = |href: String, contacts: bool| mailcraft_model::DavCollectionState { href, contacts, sync_token: "t".into(), ..Default::default() };
+    let books = |n: usize| (0..n).map(|n| state(format!("{HOME}{n}/"), true)).collect::<Vec<_>>();
+    let calendar = |name: &str| state(format!("https://dav.example.org/cal/ada/{name}/"), false);
+    let set = |s: &mut Session, list: Vec<mailcraft_model::DavCollectionState>| {
+        s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections = list;
+    };
+    let mut then = vec![calendar("gone"), calendar("work")];
+    then.extend(books(most - 2));
+    set(&mut s, then);
+    s.run("people.new", &json!({"displayName": "Cleo"})).unwrap();
+    let mut now = vec![calendar("work")];
+    now.extend(books(most - 1));
+    set(&mut s, now.clone());
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections, now);
+}
+
+/// Forgetting what came from the server changes the file also when only the marks to read on from
+/// were there.
+#[test]
+fn forgetting_only_the_marks_is_a_change_to_save() {
+    let (mut s, id) = session();
+    s.dirty = false;
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    assert!(!s.dirty, "there was nothing");
+    let state = mailcraft_model::DavCollectionState { href: BOOK.into(), contacts: true, ..Default::default() };
+    s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.push(state);
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    assert!(s.dirty);
+}
