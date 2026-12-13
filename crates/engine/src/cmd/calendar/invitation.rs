@@ -1250,10 +1250,11 @@ pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: 
     // that names. One with only the uid may be anything, and stays here; so does one that names
     // another organizer, or none when the series has one: it is of another meeting, as the import has
     // it. The reader gives a changed day that names nobody its series' organizer.)
+    let resource = |event: &Event| if event.origin.series.is_empty() { event.origin.id.clone() } else { event.origin.series.clone() };
     let of = |other: &&Event| {
         let day = || other.origin.original.is_some() && other.uid.rsplit_once('#').is_some_and(|(uid, _)| uid == event.uid);
-        // (A calendar server keeps a series and its changed days in one resource, which the series is named by.)
-        let together = other.calendar == event.calendar && other.origin.series == event.origin.id;
+        // (A calendar server keeps a series and its changed days in one resource.)
+        let together = other.calendar == event.calendar && resource(other) == resource(event);
         together && (event.private || !other.private) && day() && same_organizer(event, other)
     };
     let most = crate::cmd::dav_sync::MAX_PER_RESOURCE;

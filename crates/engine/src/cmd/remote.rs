@@ -3924,8 +3924,8 @@ fn keep_unsent(mailbox: &mut Mailbox, account: Id, gone: &[Id]) -> Vec<Dropped> 
     told
 }
 
-/// Remove the calendars `ids` and their events from the mailbox, and the changes of them that
-/// still waited. (Only those: what else is given up is for a path that tells the owner, as
+/// Remove the calendars `ids` and their events from the mailbox, and the changes of those events
+/// that still waited, but for deletions, which are sent. (Only those: what else is given up is for a path that tells the owner, as
 /// [`settle_changes`].) How many events went. (Calendars opened by address that the
 /// owner removes, #70.)
 pub(crate) fn forget_calendars(mailbox: &mut Mailbox, ids: &[Id]) -> usize {
@@ -3935,7 +3935,9 @@ pub(crate) fn forget_calendars(mailbox: &mut Mailbox, ids: &[Id]) -> usize {
     }
     mailbox.calendars.retain(|calendar| !ids.contains(&calendar.id));
     let gone: HashSet<Id> = events.iter().copied().collect();
-    mailbox.event_changes.retain(|change| !gone.contains(&change.event));
+    // (A deletion stays: it is of an event that went before, also when it goes by the id of the copy
+    // that was moved here, whose original is still to be taken off.)
+    mailbox.event_changes.retain(|change| change.kind == EventChangeKind::Delete || !gone.contains(&change.event));
     events.len()
 }
 

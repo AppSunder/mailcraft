@@ -530,6 +530,49 @@ fn a_changed_day_the_clocks_skip_is_written_as_the_day_it_names() {
     }
 }
 
+/// The same for a series whose times have no zone, where the calendar is shown by that clock; and a
+/// whole-day series whose changed day is named with a time.
+#[test]
+fn a_changed_day_of_a_series_without_a_zone_is_the_day_it_names() {
+    for (start, named, moved, here) in [
+        ("DTSTART:20111228T000000", "20111230T000000", "DTSTART:20120101T120000", "Pacific/Apia"),
+        ("DTSTART;VALUE=DATE:20261012", "20261014T000000", "DTSTART;VALUE=DATE:20261015", "UTC"),
+        ("DTSTART;VALUE=DATE:20261012", "20261014T000000", "DTSTART;VALUE=DATE:20261015", "Asia/Tokyo"),
+        ("DTSTART;VALUE=DATE:20261012", "20261014T000000", "DTSTART;VALUE=DATE:20261015", "America/New_York"),
+    ] {
+        let here = zone(here);
+        let file = format!(
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\n{start}\r\nRRULE:FREQ=DAILY;COUNT=9\r\nEND:VEVENT\r\n\
+             BEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID:{named}\r\nSUMMARY:Moved\r\n{moved}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        let events = read_in(&file, here).events;
+        let text = write_series(&events[0], &events[1..], &options(), Some(here), &|_| 0);
+        assert!(text.contains("SUMMARY:Moved") && text.contains("RECURRENCE-ID") && !text.contains("EXDATE"), "{}: {text}", here.id());
+    }
+}
+
+/// Every changed day that names nobody is given its series' organizer, but not one of a length that
+/// thousands of copies of would fill the memory.
+#[test]
+fn a_huge_organizer_is_not_copied_to_every_changed_day() {
+    let read = |name: &str| {
+        let days: String = (0..500)
+            .map(|n| {
+                format!("BEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID:20261013T10{:02}{:02}Z\r\nDTSTART:20261013T110000Z\r\nEND:VEVENT\r\n", n / 60, n % 60)
+            })
+            .collect();
+        let series = format!(
+            "BEGIN:VEVENT\r\nUID:s\r\nORGANIZER;CN={name}:mailto:bo@example.org\r\nDTSTART:20261012T100000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\n"
+        );
+        parse(&format!("BEGIN:VCALENDAR\r\n{series}{days}END:VCALENDAR\r\n"), &|_| 0).events
+    };
+    let held =
+        |events: &[Event]| events.iter().skip(1).filter_map(|e| e.organizer.as_ref()).map(|who| who.name.len() + who.email.len()).sum::<usize>();
+    let usual = read("Bo");
+    assert!(usual.len() == 501 && usual.iter().all(|e| e.organizer.as_ref().is_some_and(|who| who.email == "bo@example.org")));
+    assert_eq!(held(&read(&"x".repeat(500_000))), 0);
+}
+
 /// A changed instance is written as one only when that is asked for, and one for a day: anything
 /// else that was handed over with the series is left out.
 #[test]

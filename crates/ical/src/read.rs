@@ -26,6 +26,9 @@ const MAX_DEPTH: usize = 64;
 /// Longest keyword (`VEVENT`, `CANCELLED`, a `RECURRENCE-ID`) kept, in bytes.
 const MAX_KEYWORD: usize = 64;
 
+/// The most bytes of an organizer that each changed day of a series is given from it.
+const MAX_INHERITED: usize = 2_048;
+
 type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
 
 /// Parse iCalendar text. Never fails: junk gives an empty file, a broken component is skipped.
@@ -272,14 +275,16 @@ impl Reader<'_> {
         for (changed, index, day) in days {
             // What its series says of it and it doesn't: who organizes it, and, when its
             // `RECURRENCE-ID` is a time without a zone, the instant that is (by the series' clock).
+            // (An organizer far longer than any is not copied: a file may have thousands of such days.)
+            let fits = |who: &Address| who.name.len().saturating_add(who.email.len()) <= MAX_INHERITED;
             let said = self
                 .file
                 .events
                 .get(index)
-                .map(|series| (series.organizer.clone(), (!series.all_day).then(|| series.occurrence_instant(day, self.offset_at))));
+                .map(|series| (series.organizer.as_ref().filter(|who| fits(who)).cloned(), series.occurrence_instant(day, self.offset_at)));
             if let (Some((organizer, instant)), Some(event)) = (said, self.file.events.get_mut(changed)) {
                 event.organizer = event.organizer.take().or(organizer);
-                event.origin.original = event.origin.original.or(instant);
+                event.origin.original = event.origin.original.or(Some(instant));
             }
             if let Some(event) = self.file.events.get_mut(index)
                 && event.exceptions.len() < MAX_EXDATES
@@ -380,11 +385,15 @@ fn series_day(series: &Event, at: &Stamp, offset_at: OffsetAt) -> Date {
 pub(crate) fn changed_day(series: &Event, event: &Event, offset_at: OffsetAt) -> Option<Date> {
     let named = event.uid.strip_prefix(series.uid.as_str())?.strip_prefix('#')?;
     let instant = event.origin.original?;
-    let instant = When::Utc(DateTime::from_timestamp(instant, 0));
+    let seconds = instant;
+    let instant = When::Utc(DateTime::from_timestamp(seconds, 0));
     let at = match When::parse(named)? {
         When::Date(day) => Stamp::plain(When::Date(day)),
         // (The day as written counts where the series has that occurrence at the instant: on a day
         // the clocks skip, the instant alone is the day after. [`day_written`])
+        When::Local(written) if series.zone().is_none() && series.occurrence_instant(written.date, offset_at) == seconds => {
+            Stamp::plain(When::Local(written))
+        }
         When::Local(written) => Stamp { when: instant, written, zone: series.zone() },
         When::Utc(_) => Stamp::plain(instant),
     };

@@ -4,6 +4,7 @@
 //! read and never written to. None notes a change for a server nothing is sent to, none changes the
 //! server's events here, and one that answers that it did something has done it.
 
+use mailcraft_model::remote::{EventChange, EventChangeKind};
 use mailcraft_model::{Account, AccountKind, Address, Attachment, Event, EwsServer, FolderKind, Id, JmapServer, Message, OAuth, OAuthProvider};
 use serde_json::{Value, json};
 
@@ -567,6 +568,34 @@ fn a_changed_day_in_another_document_is_not_forwarded_with_the_series() {
     assert!(!apart.contains("Clinic") && apart.contains("EXDATE"), "{apart}");
     let together = forwarded(true, &text.concat(), &|_| {}).unwrap();
     assert!(together.contains("Clinic") && !together.contains("EXDATE"), "{together}");
+    // (Also with a `#` in the UID, and the changed day first in the document.)
+    let odd = [&text[1], &text[0]].map(|one| one.replace("UID:far", "UID:far#1")).concat();
+    let mut w = world("IMAP");
+    let account = w.account;
+    apply(&mut w.s, account, None, vec![read(vec![change("f.ics", "\"1\"", &calendar_of(&odd))], true, false, "token-2")]);
+    let series = w.s.mailbox.events.values().find(|e| e.uid == "far#1" && e.recurrence.is_some()).unwrap().id;
+    w.s.run("calendar.forward", &json!({"id": series, "to": "dana@example.org", "send": true})).unwrap();
+    let out = String::from_utf8_lossy(&outbox(&w.s)[0].attachments[0].data).into_owned();
+    assert!(out.contains("Clinic"), "{out}");
+}
+
+/// A changed day that an earlier version took in without its series' organizer is the same one when
+/// its file is opened again.
+#[test]
+fn a_changed_day_taken_in_without_an_organizer_is_not_there_twice() {
+    let text = [
+        vevent("UID:far\r\nORGANIZER:mailto:ann@example.org\r\nDTSTART:20261012T140000Z\r\nRRULE:FREQ=DAILY;COUNT=20"),
+        vevent("UID:far\r\nRECURRENCE-ID:20261022T140000Z\r\nSUMMARY:Clinic\r\nDTSTART:20261022T150000Z"),
+    ]
+    .concat();
+    let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0);
+    let data = crate::cmd::base64_encode(calendar_of(&text).as_bytes());
+    s.run("file.import", &json!({"name": "c.ics", "data": data})).unwrap();
+    let count = s.mailbox.events.len();
+    let day = s.mailbox.events.values().find(|e| e.title == "Clinic").unwrap().id;
+    s.mailbox.event_mut(day).unwrap().organizer = None;
+    s.run("file.import", &json!({"name": "c.ics", "data": data})).unwrap();
+    assert_eq!(s.mailbox.events.len(), count);
 }
 
 /// A series whose times have no zone takes its changed day along, as any other does.
@@ -724,6 +753,9 @@ fn forgetting_a_calendar_leaves_the_word_about_other_changes() {
     assert_eq!(w.s.mailbox.event_changes.len(), 1);
     assert_eq!(crate::cmd::remote::settle_changes(&mut w.s).len(), 1);
     crate::cmd::remote::note_forward(&mut w.s, &event, None, vec![Address::new("Dana", "dana@example.org")], "").unwrap();
+    // (Nor the deletion of what was moved into it, which goes by the id of the copy there.)
+    let moved = EventChange { kind: EventChangeKind::Delete, remote: "first".into(), ..w.s.mailbox.event_changes[0].clone() };
+    w.s.mailbox.event_changes.push(EventChange { event: event.id, ..moved });
     crate::cmd::remote::forget_calendars(&mut w.s.mailbox, &[event.calendar]);
-    assert!(w.s.mailbox.event_changes.is_empty());
+    assert_eq!(w.s.mailbox.event_changes.iter().map(|c| c.kind).collect::<Vec<_>>(), [EventChangeKind::Delete]);
 }
