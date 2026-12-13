@@ -61,6 +61,7 @@ crates/ui-egui/src/keep_offline.rs 3  # inline test; test messages made
 # Not a message's text part read: other things named body, bodies made here, tests (found by the forms around a field read).
 apps/mailcraft/src/alerts.rs 3  # an alert's own body (not a message's); an alert's own body
 crates/dav/src/standin.rs 6  # the DAV stand-in server's bodies (a test server); the fake DAV server's items
+crates/dav/src/standin_scheduling.rs 1  # the DAV stand-in server's stored document (a test server)
 crates/engine/src/cmd/calendar/share.rs 1  # a sharing message made here
 crates/engine/src/cmd/mail_source.rs 1  # View Source: the stored text only when there is no HTML
 crates/engine/src/cmd/react.rs 1  # a reaction made here

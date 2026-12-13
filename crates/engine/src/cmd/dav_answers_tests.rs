@@ -511,14 +511,15 @@ fn an_answer_whose_calendar_is_never_read_is_given_up_but_not_while_the_server_i
             ..Default::default()
         };
         assert_eq!(run(&mut s, "sync.applyDav", json!({"result": download}))["unanswered"], json!([]), "{outcome:?}");
-        for problem in [DavProblem::Unreachable, DavProblem::WrongPassword, DavProblem::Certificate, DavProblem::Busy, DavProblem::NotCalendarServer]
-        {
+        for problem in [DavProblem::Unreachable, DavProblem::WrongPassword, DavProblem::Certificate, DavProblem::Busy] {
             for _ in 0..super::dav_answers::MAX_UNREAD {
                 assert_eq!(unread(&mut s, account, problem)["unanswered"], json!([]), "{problem:?}");
             }
         }
         for round in 1..=super::dav_answers::MAX_UNREAD {
-            let took = unread(&mut s, account, DavProblem::ServerErrors);
+            // (Whatever the owner's address leads to answers, and never as a calendar.)
+            let problem = [DavProblem::ServerErrors, DavProblem::Redirected, DavProblem::NotCalendarServer][round as usize % 3];
+            let took = unread(&mut s, account, problem);
             let last = round == super::dav_answers::MAX_UNREAD;
             assert_eq!(took["unanswered"], if last { json!(["Review"]) } else { json!([]) }, "{outcome:?}, run {round}");
         }
@@ -551,4 +552,20 @@ fn a_refused_answer_that_the_meeting_shows_all_the_same_is_through() {
     assert_eq!((took["unanswered"].clone(), took["sent"].clone()), (json!([]), json!(1)));
     assert_eq!(answer_of(&s, "Review"), Response::Accepted);
     assert!(s.mailbox.event_changes.is_empty());
+}
+
+#[test]
+fn runs_that_didnt_read_the_calendar_dont_use_up_the_tries() {
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    accept(&mut s, "Review");
+    ask(&mut s, account);
+    apply(&mut s, account, None, Some(DavPutOver::NotNow), vec![]);
+    for _ in 0..6 {
+        assert_eq!(unread(&mut s, account, DavProblem::ServerErrors)["unanswered"], json!([]));
+    }
+    // It never arrived, as the first good read shows: it goes again, after a wait.
+    let took = apply(&mut s, account, None, None, vec![change("\"1\"", &said("NEEDS-ACTION"))]);
+    assert_eq!(took["unanswered"], json!([]));
+    s.clock.now = s.clock.now.map(|now| now + 90_000);
+    assert_eq!(ask(&mut s, account).answers.len(), 1);
 }

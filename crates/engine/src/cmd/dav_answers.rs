@@ -300,10 +300,19 @@ fn look<'a>(download: &'a DavDownload, collection: &str, href: &str) -> Look<'a>
     }
 }
 
-/// Whether the server answered for itself in a run that ended so. One that was away, busy or
-/// didn't let the owner in says nothing of an answer, however often.
+/// Whether something answered at the server's address in a run that ended so. One that was away,
+/// busy or didn't let the owner in says nothing of an answer, however often. (A network's own
+/// sign-in page doesn't have the server's certificate: it is `Certificate`, not another answer.)
 fn reached(problem: DavProblem) -> bool {
-    matches!(problem, DavProblem::None | DavProblem::ServerErrors | DavProblem::Limits | DavProblem::Refused | DavProblem::Full)
+    !matches!(
+        problem,
+        DavProblem::Unreachable
+            | DavProblem::Certificate
+            | DavProblem::Busy
+            | DavProblem::NeedsPassword
+            | DavProblem::WrongPassword
+            | DavProblem::UnsupportedSignIn
+    )
 }
 
 /// What became of an answer.
@@ -334,8 +343,11 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             c.out = Some(said);
         }
         let base = c.base.as_deref();
-        let mut tries = MAX_TRIES;
-        let fate = match (c.out, look(download, home, &href)) {
+        let seen = look(download, home, &href);
+        if !matches!(seen, Look::Nothing(false)) {
+            c.unread = 0;
+        }
+        let fate = match (c.out, seen) {
             // (A server may take a meeting off its calendar once it has the answer.)
             (Some(DavPutOver::Done), Look::Gone) => Fate::Through,
             (_, Look::Gone) => Fate::Lost,
@@ -359,10 +371,8 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             // (Nothing changed there: what was refused isn't in it. Unread, it is looked at first.)
             (Some(DavPutOver::Refused), Look::Nothing(true)) => Fate::Lost,
             (Some(_), Look::Nothing(whole)) => {
-                if !whole {
-                    tries = MAX_UNREAD;
-                }
-                c.failures = c.failures.saturating_add(u32::from(outcome.is_none() && (whole || reached(download.problem))));
+                let count = if whole { &mut c.failures } else { &mut c.unread };
+                *count = count.saturating_add(u32::from(outcome.is_none() && (whole || reached(download.problem))));
                 Fate::Waits
             }
         };
@@ -375,7 +385,7 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             }
             fate => fate,
         };
-        let fate = if c.failures >= tries && matches!(fate, Fate::Waits) { Fate::Lost } else { fate };
+        let fate = if (c.failures >= MAX_TRIES || c.unread >= MAX_UNREAD) && matches!(fate, Fate::Waits) { Fate::Lost } else { fate };
         match fate {
             Fate::Waits | Fate::Again => {
                 if c != was
