@@ -21276,6 +21276,12 @@ msgid "The message wasn't filed"
 msgstr "ההודעה לא תויקה"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "ההודעה שעליה משיבים מציינת אנשים רק בתוך ההצפנה שלה, בשדה עותק או השב אל. הם לא נוספו לתשובה שלך: יש להוסיף אותם ידנית אם התשובה צריכה להגיע אליהם."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."

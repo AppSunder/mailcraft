@@ -21306,6 +21306,12 @@ msgid "The message wasn't filed"
 msgstr "Mesajul nu a fost clasat"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "Mesajul la care răspundeți numește persoane doar în interiorul criptării, în Cc sau Răspuns către. Nu au fost adăugate la răspuns: adăugați-le dvs. dacă trebuie să ajungă și la ele."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."

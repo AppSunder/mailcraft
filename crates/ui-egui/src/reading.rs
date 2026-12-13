@@ -508,6 +508,7 @@ pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
     remote::tick(app, ctx);
     encrypted::tick(app, ctx);
     app.forget_unopened_layouts(ctx);
+    app.session.note_names_left_out();
 }
 
 /// What the layout cache kept of the messages `gone` says are gone is let go of.

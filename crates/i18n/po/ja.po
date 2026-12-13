@@ -21242,6 +21242,12 @@ msgid "The message wasn't filed"
 msgstr "メッセージは整理されませんでした"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "返信先のメッセージには、暗号化された内容の中だけに (Cc または返信先として) 記載されている人がいます。返信には追加されていません。その人にも送る場合は、ご自分で追加してください。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."

@@ -7448,11 +7448,12 @@ impl MailApp {
         }
     }
 
-    /// An agent's screenshot is answered with a refusal: an Encrypted message's text is on screen.
+    /// An agent's screenshot is answered with a refusal: what an Encrypted message opened to was on
+    /// screen, in the reading pane, a row of the list or a reply's line.
     fn refuse_shot(&mut self, token: u64) {
         if let Some(i) = self.pending_shots.iter().position(|(t, ..)| *t == token) {
             let (_, _, _, reply, ..) = self.pending_shots.remove(i);
-            let _ = reply.send(json!({"ok": false, "error": "an Encrypted message was opened in the window while the screenshot was waiting: its text isn't shown to agents, so there is no screenshot"}));
+            let _ = reply.send(json!({"ok": false, "error": "something an Encrypted message opened to was in the window while the screenshot was waiting: that isn't shown to agents, so there is no screenshot"}));
         }
     }
 

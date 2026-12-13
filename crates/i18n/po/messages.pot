@@ -17633,6 +17633,11 @@ msgid "The message wasn't filed"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "The message you are writing has changes that aren't saved."
 msgstr ""

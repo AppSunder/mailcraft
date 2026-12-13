@@ -21229,6 +21229,12 @@ msgid "The message wasn't filed"
 msgstr "邮件未移入文件夹"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "您正在答复的邮件仅在其加密内容中（抄送或答复地址）列出了某些人。他们未被添加到您的答复中：如果答复也应发给他们，请自行添加。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."
