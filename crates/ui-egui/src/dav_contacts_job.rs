@@ -39,7 +39,8 @@ impl MailApp {
     /// its is due. `skip` are the accounts whose calendars are passed over for now, `refused`
     /// those that refused what both would be given.
     pub(crate) fn next_dav_ask(&mut self, skip: &[Id], refused: &[Id], now: f64) -> Option<DavAsk> {
-        let mut held: Vec<Id> = refused.to_vec();
+        // (What the calendars' server refused says nothing of another one for the contacts.)
+        let mut held: Vec<Id> = refused.iter().copied().filter(|id| !self.dav_contacts_apart(*id)).collect();
         held.extend(self.dav.contacts.trouble.iter().filter(|(_, (_, next))| now < *next).map(|(id, _)| *id));
         for id in self.dav.contacts.refused.keys().copied().collect::<Vec<Id>>() {
             if self.dav_still_refused(id, self.dav.contacts.refused.get(&id).copied(), now) {
@@ -78,6 +79,8 @@ impl MailApp {
         if matches!(problem, DavProblem::Full | DavProblem::ServerErrors) {
             self.dav.contacts.trouble.remove(&account);
         } else {
+            // (The back-off says when, not the quarter of an hour: another password ends it.)
+            self.session.dav_contacts.ask_again(account);
             let failing = self.dav.contacts.trouble.get(&account).map_or(0, |(n, _)| *n).saturating_add(1);
             self.dav.contacts.trouble.insert(account, (failing, now + crate::dav_job::backoff(failing, wait)));
         }

@@ -145,7 +145,7 @@ impl MailApp {
 impl DavSync {
     /// A keyed hash of the passwords a job was given (by origin) and the settings it was asked
     /// under: what is kept of a refusal, instead of the passwords.
-    fn mark(&self, identity: &str, passwords: &HashMap<String, (String, bool)>) -> u64 {
+    pub(crate) fn mark(&self, identity: &str, passwords: &HashMap<String, (String, bool)>) -> u64 {
         let mut sorted: Vec<(&String, &String)> = passwords.iter().map(|(o, (p, _))| (o, p)).collect();
         sorted.sort();
         self.key.hash_one((identity, sorted))
@@ -309,7 +309,7 @@ impl MailApp {
     }
 
     /// What each origin of the account's homes would be given now, and whether it is the mail password.
-    fn dav_passwords_of(&self, account: Id) -> HashMap<String, (String, bool)> {
+    pub(crate) fn dav_passwords_of(&self, account: Id) -> HashMap<String, (String, bool)> {
         let mut passwords = HashMap::new();
         if let Some(server) = self.session.mailbox.account(account).and_then(|a| a.dav.as_ref()) {
             for origin in server.home_origins() {
@@ -322,7 +322,7 @@ impl MailApp {
     }
 
     /// The settings the account's calendars are read under now, or none.
-    fn dav_identity(&self, account: Id) -> String {
+    pub(crate) fn dav_identity(&self, account: Id) -> String {
         self.session.mailbox.account(account).and_then(|a| a.dav.as_ref().map(|d| d.identity(&a.email))).unwrap_or_default()
     }
 

@@ -532,8 +532,8 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             ui.add(egui::TextEdit::singleline(&mut d.contacts).hint_text("https://dav.example.org/addressbooks/ada/").desired_width(f32::INFINITY)),
         );
         hint(ui, t, tl!("The https:// addresses your provider gives for calendars (CalDAV) and contacts (CardDAV). Either may be left empty."));
-        // (Its own server keeps them: an Exchange server's, a JMAP account's.)
-        let reads_contacts = account.kind == AccountKind::Imap;
+        // (Its own server keeps them: an Exchange server's, a JMAP account's, Microsoft's.)
+        let reads_contacts = account.may_have_contacts_in_dav();
         if !reads_contacts && !d.contacts.trim().is_empty() {
             hint(ui, t, tl!("Contacts at this address aren't read for this kind of account."));
         }
@@ -668,10 +668,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             ui.label(egui::RichText::new(d.error.as_str()).color(t.red));
         }
         if set_up {
-            stop = ui
-                .link(tl!("Stop using these servers"))
-                .on_hover_text(tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."))
-                .clicked();
+            stop = ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked();
         }
         hint(ui, t, tl!("Saving sends nothing itself. MailCraft then reads the servers on its own."));
         let ready = !(d.calendars.trim().is_empty() && d.contacts.trim().is_empty());
@@ -703,9 +700,32 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     Outcome::Open
 }
 
+fn stop_tip() -> &'static str {
+    tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are.")
+}
+
+/// Where the account's calendars and contacts are, in a line.
+fn server_line(a: &Account) -> String {
+    let host = a.dav.as_ref().and_then(|server| server.home_origins().first().map(|o| host_shown(o))).unwrap_or_default();
+    crate::i18n::fmt(tl!("Calendars and contacts: {server}"), &[("server", &host)])
+}
+
 /// The account's line in File › Info: where its calendars and contacts are and how the last read
-/// went, with a way to set them up or change them. Only while the feature is on.
+/// went, with a way to set them up or change them. While the feature is off, only what is set up,
+/// with a way to stop using it: what was read before stays here and can't be changed.
 pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
+    if !app.session.dav_enabled && a.dav.is_some() {
+        ui.horizontal(|ui| {
+            ui.add_space(36.0);
+            ui.label(egui::RichText::new(server_line(a)).font(regular(11.5)).color(t.text_dim));
+            if ui.link(tl!("Stop using these servers")).on_hover_text(stop_tip()).clicked()
+                && let Err(e) = app.execute("account.davOff", json!({"id": a.id}))
+            {
+                app.status(e);
+            }
+        });
+        ui.add_space(4.0);
+    }
     if !app.session.dav_enabled || !may_have(a) {
         return;
     }
@@ -714,10 +734,7 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
         ui.add_space(36.0);
         let (line, link) = match a.dav.as_ref() {
             None => (tl!("Calendars and contacts: not set up").to_string(), tl!("Set Up…")),
-            Some(server) => {
-                let host = server.home_origins().first().map(|o| host_shown(o)).unwrap_or_default();
-                (crate::i18n::fmt(tl!("Calendars and contacts: {server}"), &[("server", &host)]), tl!("Change…"))
-            }
+            Some(_) => (server_line(a), tl!("Change…")),
         };
         ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
         if ui.link(link).on_hover_text(tl!("Where this account's calendars and contacts are kept")).clicked() {

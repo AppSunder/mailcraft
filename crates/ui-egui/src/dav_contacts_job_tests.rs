@@ -88,7 +88,6 @@ fn a_contacts_server_in_trouble_holds_up_its_own_reads_alone_and_is_said_once() 
     let (mut a, id, jobs) = app(CONTACTS, DavProblem::Unreachable);
     for _ in 0..3 {
         turn(&mut a);
-        a.session.dav_contacts = Default::default();
     }
     assert_eq!(*jobs.lock().unwrap(), [true, false, false]);
     assert!(a.dav.trouble.is_empty() && a.dav.contacts.trouble.contains_key(&id));
@@ -106,13 +105,11 @@ fn a_refused_password_isnt_sent_again_to_the_same_server_by_either_turn() {
     let (mut a, _, jobs) = app(CALENDARS, DavProblem::WrongPassword);
     for _ in 0..3 {
         turn(&mut a);
-        a.session.dav_contacts = Default::default();
     }
     assert_eq!(*jobs.lock().unwrap(), [true], "one server for both");
     let (mut a, _, jobs) = app(CONTACTS, DavProblem::WrongPassword);
     for _ in 0..3 {
         turn(&mut a);
-        a.session.dav_contacts = Default::default();
     }
     assert_eq!(*jobs.lock().unwrap(), [true, false, false], "the calendars' own server took no refusal");
 }
@@ -123,4 +120,39 @@ fn a_contacts_job_that_ended_without_an_answer_is_the_contacts_trouble() {
     a.services.dav = Some(Box::new(|_| std::sync::mpsc::channel().1));
     turn(&mut a);
     assert!(a.dav.trouble.is_empty() && a.dav.contacts.trouble.contains_key(&id));
+}
+
+/// A run that ended for want of a password, or of a server, says nothing of when the contacts
+/// were last read: what puts that right is tried at once, not in a quarter of an hour.
+#[test]
+fn a_password_typed_after_a_run_that_wanted_one_starts_a_read_at_once() {
+    for problem in [DavProblem::NeedsPassword, DavProblem::Unreachable, DavProblem::WrongPassword] {
+        let (mut a, id, jobs) = app(CONTACTS, problem);
+        turn(&mut a);
+        turn(&mut a);
+        assert_eq!(*jobs.lock().unwrap(), [true, false], "{problem:?}");
+        turn(&mut a);
+        assert_eq!(jobs.lock().unwrap().iter().filter(|c| **c).count(), 1, "{problem:?}: its back-off holds");
+        a.execute("account.davSet", json!({"id": id, "separatePassword": true})).unwrap();
+        assert!(a.hold_dav_password(id, CONTACTS, "another"));
+        a.dav.contacts.afresh(id);
+        for _ in 0..2 {
+            turn(&mut a);
+        }
+        assert_eq!(jobs.lock().unwrap().iter().filter(|c| **c).count(), 2, "{problem:?}");
+    }
+}
+
+/// The calendars' server refusing its password holds up the contacts only where they are on it.
+#[test]
+fn a_password_the_calendar_server_refused_leaves_another_contacts_server_alone() {
+    for (contacts, read) in [(CONTACTS, true), (CALENDARS, false)] {
+        let (mut a, id, jobs) = app(contacts, DavProblem::None);
+        a.dav.contacts.last = true;
+        let mark = a.dav.mark(&a.dav_identity(id), &a.dav_passwords_of(id));
+        a.dav.refused.insert(id, (mark, crate::now_ms()));
+        turn(&mut a);
+        assert_eq!(jobs.lock().unwrap().contains(&true), read, "{contacts}");
+        assert!(!jobs.lock().unwrap().contains(&false));
+    }
 }

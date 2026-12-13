@@ -1296,6 +1296,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     *s.mailbox.account_mut(id)? = a;
     if !books_dropped.is_empty() {
         s.mailbox.keep_dav_as_own(id, &books_dropped);
+        super::dav_contacts::forget_cards(s, id);
     }
     if let Some(collections) = dav_dropped {
         super::dav_sync::forget_server(s, id);
