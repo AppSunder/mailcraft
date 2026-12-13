@@ -145,7 +145,8 @@ to its server, and sends mail through it. The command line has no way to reach a
     (It does see the whole message at the moment it sends it, as any server that sends mail does.)
   - **The key** is one GnuPG on this computer has the secret half of, whose User ID has the account's address
     and which can be used now. (With several, the first GnuPG lists.) A Public key that only came in with
-    mail is never used for it.
+    mail is never used for it, nor one whose encryption key GnuPG says isn't on this computer (a subkey
+    kept elsewhere): what is encrypted to that couldn't be read here.
   - **Without an encrypted copy nothing goes up at all.** No such key, an expired one, an encryption
     that failed, the browser build (which has no keys), or a server whose session doesn't say that it
     takes both (`emailImportArguments` with `header`, `emailSubmissionArguments` with
@@ -154,18 +155,40 @@ to its server, and sends mail through it. The command line has no way to reach a
     held the same way.
   - **An upload the server lost** before it used it is made once more, when the server says so and nothing was
     sent. Any other lost answer holds the message as above.
+  - **A server that takes one call to a request** is given the copy first and asked to send after it. Turned away
+    then (a busy server, say), the copy is deleted again and the message waits. If it can't be deleted, or the run
+    ended or was stopped between the two, one encrypted copy of a message not sent yet stays in Sent, marked as a draft.
+  - **A server that no longer says it stores every message encrypted**, and did at the last Send/Receive, is
+    sent nothing in that run: it would keep what is sent as it can be read. Each message is held in the Outbox
+    and says so. The next Send/Receive that has nothing to send takes the change in, and says that too; from then on it is a
+    server like any other, and Send Again sends the message, the server keeping a copy it can read. If it says by
+    then that it encrypts again, nothing changed.
 - **Drafts on such a server** (#1523), in the desktop app: a draft you save goes up with the next
   Send/Receive, encrypted on this computer to the same key and imported into the server's Drafts. Its text, files, Cc
   and Bcc are inside the encryption only; its subject, From and To are told to the server, which lists them. The
   server can change nothing in an encrypted message, so a draft saved again is a new message there, and the
   one before is deleted with the Send/Receive after the one that stored the new: a draft is there twice for a
-  while, never not at all. If the answer to a save was lost, nothing is deleted and that draft isn't saved there again
-  until you save it here again; the server may then have one copy too many.
-  - The draft on this computer stays as you wrote it; the server's copy is never read back over it. Sent or
-    discarded, it is deleted from the server too. (Sent or discarded in the very moment it was going up, the copy
-    just made stays in Drafts.)
-  - When it can't be encrypted, nothing goes up: the draft stays on this computer and the status bar says
-    why, once. A draft that is to be Encrypted to others stays here, as on every account.
+  while, never not at all.
+  - **The one before is looked at first**: it is deleted only while the server says that it is a draft still and lies
+    in Drafts alone. If another program sent or moved it meanwhile, it stays and is shown where it is. The same goes
+    for the copy of a draft you sent or discarded here.
+  - **The draft on this computer stays as you wrote it**; the server's copy is never read back over it, whatever
+    the server lists of it. Only when that copy turns up in Sent, a draft no more, has another program sent
+    it, and the draft here is that message then. If you saved it again since, what you wrote stays in Drafts
+    as a draft of its own.
+  - Sent or discarded, it is deleted from the server too. (Sent or discarded in the very moment it was going
+    up, the copy just made stays in Drafts.) Undo brings a discarded one back, and it goes up as a new one.
+  - Saved from another account (you changed From), it goes from the first one's server once it is stored in the
+    other: on its server, or on this computer where drafts stay here.
+  - **When it can't go up**, the draft stays on this computer and the status bar names it and says why, once for each
+    reason. An upload the server lost before it used it is made once more first. It isn't tried at every
+    Send/Receive, but when you save it again and when MailCraft next starts; and one that couldn't be
+    encrypted, also when your keys are looked at anew (you come back to the window, or open the list of your
+    keys). A server that is busy or can't be reached is simply asked again with the next one.
+  - If the answer to a save was lost, or MailCraft was closed before it was kept, the server may have the copy or
+    not. Nothing is deleted for it, and the draft goes up again as above, so one copy too many may stay in Drafts
+    there, which you can delete. Nothing is lost.
+  - A draft that is to be Encrypted to others stays here, as on every account.
   - Not yet: opening a draft saved from another computer. It comes down encrypted, and MailCraft doesn't decrypt
     drafts yet, so it is listed and can be deleted, not read or gone on with here: go on where you began it.
 - **Contacts are kept in step both ways** (#1068, #1076), when the server offers JMAP for
