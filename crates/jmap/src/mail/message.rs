@@ -7,6 +7,9 @@
 //! is read from: the few fields a list needs are put in a header block of their own, one line to a field,
 //! and the program's MIME reader (encoded words, address lists, dates) reads that.
 //!
+//! A server that stores every message encrypted can't serve those, and is the exception: it keeps a few
+//! fields readable, already parsed ([`Fields::parsed`]), and the rest is in the message itself.
+//!
 //! Everything here reads hostile JSON: a field of the wrong type is a field that is not there, every list
 //! and string is cut to a size, and nothing is indexed or unwrapped.
 
@@ -17,7 +20,7 @@ use mailcraft_model::{Address, FlagStatus};
 use mailcraft_time::Timestamp;
 use serde_json::Value;
 
-use crate::Id;
+use crate::{EncryptedBodies, Id};
 
 /// Longest preview kept, in characters (RFC 8621 §4.1.4 allows a server up to 256).
 pub(super) const MAX_PREVIEW: usize = 256;
@@ -119,9 +122,13 @@ pub(super) fn known(id: &str, mailbox: &str, marks: Marks) -> GraphMessage {
     GraphMessage { server: server(id, mailbox, marks, 0), ..Default::default() }
 }
 
-/// An email this mailbox has not: its header fields, size, arrival, preview and marks.
-pub(super) fn whole(id: &str, mailbox: &str, entry: &Value, marks: Marks) -> GraphMessage {
-    let fields = Fields::read(entry.get("headers"));
+/// An email this mailbox has not: its header fields, size, arrival, preview and marks. `encrypted`: what
+/// its server serves of one, when it stores them encrypted.
+pub(super) fn whole(id: &str, mailbox: &str, entry: &Value, marks: Marks, encrypted: Option<&EncryptedBodies>) -> GraphMessage {
+    let fields = match encrypted {
+        Some(server) if !server.serves("headers") => Fields::parsed(entry, server),
+        _ => Fields::read(entry.get("headers")),
+    };
     let received = entry
         .get("receivedAt")
         .and_then(Value::as_str)
@@ -182,6 +189,34 @@ impl Fields {
             // (0 is what the reader says of a date that is missing or makes no sense.)
             date: Some(message.date).filter(|date| *date != 0),
             cut,
+        }
+    }
+}
+
+impl Fields {
+    /// The fields `server` parsed for the client (RFC 8621 §4.1.2). Recipients and a subject it doesn't
+    /// serve are left out (`cut`), as ones past what is kept are: they are in the message, and a rule that
+    /// reads them can't tell before it is here.
+    fn parsed(entry: &Value, server: &EncryptedBodies) -> Fields {
+        let list = |property: &str| entry.get(property).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        fn text(value: Option<&Value>) -> &str {
+            value.and_then(Value::as_str).unwrap_or_default()
+        }
+        let people = |property: &str| -> Vec<Address> {
+            let address = |a: &Value| person(Address { name: text(a.get("name")).to_string(), email: text(a.get("email")).to_string() });
+            list(property).iter().take(MAX_PEOPLE).filter_map(address).collect()
+        };
+        let subject = text(entry.get("subject"));
+        Fields {
+            message_id: text(list("messageId").first()).chars().filter(|c| !c.is_control() && !c.is_whitespace()).take(MAX_TEXT).collect(),
+            subject: line(subject, MAX_TEXT),
+            from: people("from").into_iter().next().unwrap_or_default(),
+            to: people("to"),
+            cc: people("cc"),
+            date: Some(text(entry.get("sentAt"))).filter(|date| date.len() <= MAX_DATE).and_then(|date| mailcraft_time::iso_to_timestamp(date, 0)),
+            cut: ["subject", "to", "cc"].iter().any(|property| !server.serves(property))
+                || [list("to"), list("cc")].iter().any(|people| people.len() > MAX_PEOPLE)
+                || longer_than(subject, MAX_TEXT),
         }
     }
 }

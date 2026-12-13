@@ -8,6 +8,11 @@ use serde_json::json;
 
 use super::*;
 
+/// An email of a server that serves the raw fields, as every server does that has no word against it.
+fn whole(id: &str, mailbox: &str, entry: &Value, marks: Marks) -> GraphMessage {
+    super::whole(id, mailbox, entry, marks, None)
+}
+
 /// The raw header fields of an email as a server shows them: the name, and all that follows the colon.
 fn fields(list: &[(&str, &str)]) -> Value {
     Value::Array(list.iter().map(|(name, value)| json!({"name": name, "value": value})).collect())

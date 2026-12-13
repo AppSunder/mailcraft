@@ -103,6 +103,7 @@ fn result() -> JmapMailResult {
             ..Default::default()
         }],
         calendars_read: true,
+        encrypted_bodies: Some(true),
     }
 }
 

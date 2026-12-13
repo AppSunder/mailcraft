@@ -8,7 +8,7 @@
 //! limits get safe defaults and caps ([`CoreLimits`]). Properties the crate does not understand are ignored,
 //! as §2 requires; capability objects are kept as JSON for the caller.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde_json::{Map, Value};
@@ -21,7 +21,7 @@ use crate::template::AddressTemplate;
 
 // The core (RFC 8620 §2), mail (RFC 8621 §1.3.1) and submission (RFC 8621 §1.3.2) capabilities, named once, in the
 // shared types.
-pub use mailcraft_jmap_types::{CAPABILITY_CORE, CAPABILITY_MAIL, CAPABILITY_SUBMISSION};
+pub use mailcraft_jmap_types::{CAPABILITY_CORE, CAPABILITY_ENCRYPTED_BODIES, CAPABILITY_MAIL, CAPABILITY_SUBMISSION};
 
 /// The most accounts a session may list.
 pub const MAX_ACCOUNTS: usize = 1024;
@@ -158,6 +158,45 @@ impl Default for CoreLimits {
     }
 }
 
+/// The most `emailProperties` read, and the longest name of one kept.
+const MAX_EMAIL_PROPERTIES: usize = 256;
+const MAX_PROPERTY_LEN: usize = 64;
+
+/// What a client can't do without in an email: where it is, its marks, its octets, its size and when it
+/// arrived. (Without `keywords`, say, every message would come down unread.)
+const NEEDED_PROPERTIES: [&str; 6] = ["id", "blobId", "mailboxIds", "keywords", "size", "receivedAt"];
+/// What a server with the capability serves when its list can't be used.
+const ENCRYPTED_PROPERTIES: [&str; 13] =
+    ["id", "blobId", "threadId", "mailboxIds", "keywords", "size", "receivedAt", "sentAt", "subject", "from", "to", "messageId", "references"];
+
+/// A server that stores every message encrypted ([`CAPABILITY_ENCRYPTED_BODIES`]): what it serves of one.
+/// Everything else of a message is in its blob, which only the owner's key opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EncryptedBodies {
+    email_properties: BTreeSet<String>,
+}
+
+impl EncryptedBodies {
+    /// Reads the capability's object. The capability says what kind of server it is, whatever its object
+    /// holds: one whose `emailProperties` is no list, or a list without what a client needs, serves the
+    /// capability's own list.
+    fn read(value: &Value) -> EncryptedBodies {
+        let listed = value.get("emailProperties").and_then(Value::as_array).into_iter().flatten().take(MAX_EMAIL_PROPERTIES);
+        let mut email_properties: BTreeSet<String> =
+            listed.filter_map(Value::as_str).filter(|name| name.len() <= MAX_PROPERTY_LEN).map(str::to_owned).collect();
+        if !NEEDED_PROPERTIES.iter().all(|name| email_properties.contains(*name)) {
+            email_properties = ENCRYPTED_PROPERTIES.iter().map(|name| (*name).to_owned()).collect();
+        }
+        EncryptedBodies { email_properties }
+    }
+
+    /// Whether `Email/get` may ask for `property`. Always so for the id, the blob, the mailboxes, the
+    /// keywords, the size and the arrival date.
+    pub fn serves(&self, property: &str) -> bool {
+        self.email_properties.contains(property)
+    }
+}
+
 /// An account the credentials give access to (RFC 8620 §1.6.2, §2).
 #[derive(Clone, PartialEq)]
 pub struct Account {
@@ -210,6 +249,7 @@ pub struct Session {
     address: Address,
     capabilities: BTreeMap<String, Value>,
     core: CoreLimits,
+    encrypted_bodies: Option<EncryptedBodies>,
     accounts: BTreeMap<Id, Account>,
     primary_accounts: BTreeMap<String, Id>,
     username: String,
@@ -306,6 +346,7 @@ impl Session {
             .and_then(Value::as_object)
             .map(CoreLimits::from_capability)
             .ok_or_else(|| shape("the session lacks the core capability"))?;
+        let encrypted_bodies = capabilities.get(CAPABILITY_ENCRYPTED_BODIES).map(EncryptedBodies::read);
 
         let accounts_object = object.get("accounts").and_then(Value::as_object).ok_or_else(|| shape("the session has no accounts object"))?;
         if accounts_object.len() > MAX_ACCOUNTS {
@@ -344,7 +385,20 @@ impl Session {
         let upload = read_template(object, "uploadUrl", address, &UPLOAD_VARIABLES, &UPLOAD_VARIABLES)?;
         let event_source = read_template(object, "eventSourceUrl", address, &EVENT_SOURCE_VARIABLES, &EVENT_SOURCE_VARIABLES).ok();
 
-        Ok(Self { address: address.clone(), capabilities, core, accounts, primary_accounts, username, api, download, upload, event_source, state })
+        Ok(Self {
+            address: address.clone(),
+            capabilities,
+            core,
+            encrypted_bodies,
+            accounts,
+            primary_accounts,
+            username,
+            api,
+            download,
+            upload,
+            event_source,
+            state,
+        })
     }
 
     /// The address the session was fetched from.
@@ -370,6 +424,11 @@ impl Session {
     /// The core limits, defaulted and capped.
     pub fn core_limits(&self) -> &CoreLimits {
         &self.core
+    }
+
+    /// What the server serves of an email, when it stores every message encrypted.
+    pub fn encrypted_bodies(&self) -> Option<&EncryptedBodies> {
+        self.encrypted_bodies.as_ref()
     }
 
     /// The accounts, by id.
