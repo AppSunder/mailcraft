@@ -74,7 +74,7 @@ WordCraft does.
 | Windows | x64, x86 and arm64 `.msi` + portable `.zip` | Azure Artifact Signing (`AZURE_*` secrets, OIDC sign-in) or a certificate (`WINDOWS_CERTIFICATE*`) |
 | Linux | x86_64 and aarch64 `.AppImage` (+ `.zsync` for AppImageUpdate), `.flatpak` bundle, `.deb`, `.rpm`, `.tar.gz` | checksums |
 | FreeBSD | x86_64 `.tar.gz` (built in a FreeBSD VM; tried on every release run, on a test build only when asked for; when the VM build fails, the release goes out without it and the run shows a warning) | checksums |
-| Web | `mailcraft-web-<version>.zip` (static site: `index.html`, wasm, glue) | none |
+| Web | `mailcraft-web-<version>.tar.gz` (static site: `index.html`, wasm, glue, `manifest.json`) | checksums; the manifest's SHA-256 is in the release notes |
 
 4. The run makes ONE **draft** GitHub release, `MailCraft v<version>`, at the commit it built,
    with every file and a `SHA256SUMS.txt` (`sha256sum` format). The draft has **no tag**: GitHub
@@ -375,7 +375,8 @@ the tool from the checked file (the extensions are fetched by `wix extension add
 packages' hashes have been checked). trunk and wasm-bindgen come pinned through
 `taiki-e/install-action`, and trunk runs offline so it downloads nothing itself; the
 wasm-bindgen version in `package.yml` follows the one in `Cargo.lock`. To move a tool, change
-its version and its sha256 together, taken from the file itself.
+its version and its sha256 together, taken from the file itself, in `package.yml` and
+`reproducible.yml` (the browser build's tools) both.
 
 Test build (dry run): `gh workflow run release.yml --ref main` (kind `dry-run`, the default)
 builds everything on `main`, unsigned, and keeps the files as workflow artifacts for three days
@@ -534,7 +535,7 @@ newer compiler): set it to a recent date whose `channel-rust-nightly.toml` lists
 `x86_64-unknown-linux-gnu`, and run the Fuzz workflow on the pull request (changing `fuzz.yml`
 fuzzes every target). The first weekly run after the merge writes the cache for the new date.
 Moving to a newer Rust is a change of its own: replace the
-version in `.github/workflows/ci.yml`, `package.yml` and `release.yml` together, and run
+version in `.github/workflows/ci.yml`, `package.yml`, `reproducible.yml` and `release.yml` together, and run
 `cargo xtask ci` with it first. There is no `rust-toolchain.toml`: the workflows say the version,
 and a contributor's own toolchain is theirs to choose (`rust-version` in `Cargo.toml` is the floor).
 
@@ -553,6 +554,49 @@ a build runs in mapped to fixed names (`--remap-path-prefix`). To check a releas
 its tag the same way and compare the SHA-256 with `SHA256SUMS.txt`. The packages around the
 programs (the `.msi`, `.dmg` and AppImage) carry signatures and timestamps of their own, so it is
 the programs inside them that compare.
+
+### The browser build
+
+The browser build is reproducible too, and the archive says what it holds. The same workflow builds
+it twice (`packaging/web/package.sh` from two checkouts) and compares the archives. What makes it
+hold: the tools are pinned (trunk 0.21.14, wasm-bindgen 0.2.129 which must be the one in
+`Cargo.lock`, wasm-opt from binaryen version_123 by sha256; `package.yml` and `reproducible.yml`
+name the same ones), trunk runs offline, the build folder, Cargo's and rustup's are mapped to fixed
+names (`packaging/web/build.sh`), and the archive is made with sorted names, owner 0, time 0 and
+`gzip -n` (GNU tar). The page has no inline script or style (`cargo xtask web-externalise` moves
+trunk's start script into `init-<hash>.js`; the style sheet is `style.css`), so the site can send
+a Content-Security-Policy. The build was loaded under the strictest one (`connect-src 'self'`,
+`frame-ancestors 'none'`, in `packaging/web/README.md`); the sample `_headers` and `.htaccess` send a
+looser default (`connect-src 'self' https:`, no `frame-ancestors`) so JMAP servers on other
+origins and iframe embedding keep working.
+
+`manifest.json`, made by `cargo xtask web-manifest <folder> --version <version>` (`--check`
+changes nothing and fails on a file the manifest doesn't list, a listed file that is missing or
+changed, or a manifest that isn't what the files give; the web job runs it), is indented JSON with
+a final newline (`files` first, then `version`):
+
+```json
+{
+  "files": {
+    "NOTICE": "<sha256>",
+    "index.html": "<sha256>",
+    "mailcraft-web-<hash>_bg.wasm": "<sha256>"
+  },
+  "version": "0.18.0"
+}
+```
+
+`files` holds every file of the folder except `manifest.json` itself, by path relative to the
+folder (`/`-separated), sorted by path, each with its lowercase hex SHA-256. The draft's notes end
+with `Web build manifest SHA-256:` and the SHA-256 of `manifest.json` itself. To check a release:
+check out its tag, run `bash packaging/web/package.sh` on Linux with the tools above (the Rust
+version of `.github/workflows/reproducible.yml`), and compare the SHA-256 of the new
+`dist/release/mailcraft-web-<version>.tar.gz` with `SHA256SUMS.txt`, or only the manifest's
+(`sha256sum mailcraft-web-<version>/manifest.json`) with the notes. A host that serves the files
+makes `manifest.json` again if it changed or added a file (`cargo xtask web-manifest`), checks the
+folder against it (`--check`), and signs it last with its own key (for example
+`minisign -S -m manifest.json`, giving `manifest.json.minisig`). The signature is no listed file:
+it is kept out of the folder whenever the manifest is made or checked.
 
 ## What has been checked, and what has not
 
