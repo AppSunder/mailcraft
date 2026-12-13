@@ -529,6 +529,7 @@ jobs:
           fi
           # The web manifest line is this run's own: one a copied-back earlier release or an earlier
           # draft carries is dropped, and the line goes last; nothing else of the notes is touched.
+          # shellcheck disable=SC2016 # the backticks are Markdown's
           { printf '%s\n\nWeb build manifest SHA-256: `%s`\n' \
               "$(grep -v '^Web build manifest SHA-256:' "$body" || true)" "$manifest"; } >"$RUNNER_TEMP/body-web.md"
           body="$RUNNER_TEMP/body-web.md"
