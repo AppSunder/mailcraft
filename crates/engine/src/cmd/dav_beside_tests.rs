@@ -188,3 +188,33 @@ fn a_calendar_an_undo_gives_back_to_its_server_is_read_from_the_start() {
     let dav = s.mailbox.account(id).and_then(|a| a.dav.clone()).unwrap();
     assert!(dav.collections.iter().all(|c| c.sync_token.is_empty() && c.ctag.is_empty()), "{dav:?}");
 }
+
+/// After a change of time zone an undo has the events as they were at the step, with the place in the
+/// server's changes they go with: a read under way goes on from a later one, and is not taken in.
+#[test]
+fn a_read_under_way_when_an_undo_crosses_a_change_of_zone_is_not_taken_in() {
+    let (mut s, id) = session(AccountKind::Imap);
+    let zone = |name: &str| mailcraft_time::Zone::named(name);
+    (s.clock.offset, s.clock.zone) = (None, zone("Europe/London"));
+    s.settle_zone();
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.clock.zone = zone("America/New_York");
+    assert!(s.settle_zone());
+    let once = |uid: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20261016T100000Z\r\nDTEND:20261016T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    };
+    apply(&mut s, id, None, vec![read(vec![change("b.ics", "\"1\"", &once("b"))], false, true, "token-2")]);
+    assert_eq!(of_dav(&s), (1, 2));
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap()["ask"].clone();
+    assert_eq!(ask["collections"][0]["syncToken"].as_str(), Some("token-2"));
+    let under_way = json!({"result": {"account": id, "email": ME, "server": ask["server"], "generation": ask["generation"],
+        "collections": [read(vec![change("c.ics", "\"1\"", &once("c"))], false, true, "token-3")]}});
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (1, 1), "what the read before brought isn't here");
+    assert!(s.run("sync.applyDav", &under_way).is_err());
+    // Asked again from where the events are, the server gives both.
+    let asked = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert_eq!(asked["ask"]["collections"][0]["syncToken"].as_str(), Some("token"));
+}

@@ -739,10 +739,13 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     };
     // (A calendar server's copy of a meeting answered here is no other meeting, whichever of its
     // occurrences the message is about.)
+    let here = remote::offset_of(s);
     let same_uid = |other: &Event| {
-        let whole = other.uid.trim().eq_ignore_ascii_case(&event.uid) && invitation.instance.is_none();
-        let copy = || of_dav(s, other) && other.uid.split('#').next().is_some_and(|uid| uid.trim().eq_ignore_ascii_case(&event.uid));
-        !event.uid.is_empty() && (whole || copy())
+        let is = |uid: &str| uid.trim().eq_ignore_ascii_case(&event.uid);
+        // (An occurrence has the series' `UID`, `#` and its `RECURRENCE-ID`; any other `#` is the `UID`'s own.)
+        let one_of = || other.uid.rsplit_once('#').is_some_and(|(uid, written)| is(uid) && instance_day(written, &here).is_some());
+        let dav = of_dav(s, other);
+        !event.uid.is_empty() && ((is(&other.uid) && (dav || invitation.instance.is_none())) || (dav && one_of()))
     };
     let listed = |o: &Occurrence| {
         let other = s.mailbox.event(o.event)?;

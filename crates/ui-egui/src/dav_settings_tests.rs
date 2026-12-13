@@ -150,6 +150,18 @@ fn the_status_says_nothing_before_a_read_and_names_the_trouble_after_one() {
     assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), Some("The server wouldn't sign in."));
 }
 
+/// Address books aren't read yet, so they aren't counted.
+#[test]
+fn only_calendars_are_said_to_be_read() {
+    let (mut a, id) = app();
+    let collection = |href: &str, contacts| mailcraft_model::DavCollectionState { href: href.into(), contacts, ..Default::default() };
+    let (calendar, book) = (collection("/cal/", false), collection("/card/", true));
+    for (collections, said) in [(vec![calendar, book.clone()], Some("1 calendar read")), (vec![book], None)] {
+        a.session.mailbox.account_mut(id).unwrap().dav = Some(mailcraft_model::DavServer { collections, ..Default::default() });
+        assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), said);
+    }
+}
+
 /// An address with no calendars at it is said to be the trouble, and Find is named; once another is
 /// saved, its first read doesn't wait for the old one's back-off (#2689).
 #[test]

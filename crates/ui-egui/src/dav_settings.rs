@@ -498,7 +498,8 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
         Some(DavProblem::ServerErrors) => tl!("The server answered some requests with errors. MailCraft asks again later."),
         Some(DavProblem::Full) => tl!("The mailbox holds as much from this server as it may."),
         Some(DavProblem::None | DavProblem::Limits) | None => {
-            let n = server.collections.len();
+            // (Address books aren't read yet.)
+            let n = server.collections.iter().filter(|c| !c.contacts).count();
             if n == 0 {
                 return None;
             }

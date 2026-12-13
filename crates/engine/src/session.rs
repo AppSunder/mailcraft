@@ -4788,9 +4788,12 @@ impl Session {
         let (back, said) = crate::undo::keep_in_step(u.mailbox, &u.touched, &now, self.interface_language);
         self.mailbox = back;
         // (A calendar server's read under way says only what is new since events that a calendar
-        // put back hasn't: it isn't taken in, #209.)
-        let emptied: std::collections::BTreeSet<Id> = crate::undo::dav_back(&self.mailbox, &now).map(|(account, _)| account).collect();
-        for account in emptied {
+        // put back hasn't, or that went with a change of zone: it isn't taken in, #209.)
+        let mut behind: std::collections::BTreeSet<Id> = crate::undo::dav_back(&self.mailbox, &now).map(|(account, _)| account).collect();
+        if self.mailbox.zone != now.zone {
+            behind.extend(self.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id));
+        }
+        for account in behind {
             let generation = self.dav_generation.entry(account).or_default();
             *generation = generation.wrapping_add(1);
         }

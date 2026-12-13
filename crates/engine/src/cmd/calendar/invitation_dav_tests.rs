@@ -289,6 +289,24 @@ fn an_accepted_meeting_the_calendar_server_has_as_the_mail_does_is_there_once() 
     }
 }
 
+/// A calendar server's own event whose `UID` has a `#` in it is another event, and clashes; one that
+/// is an occurrence of the meeting the mail is about doesn't.
+#[test]
+fn only_an_occurrence_of_the_meeting_is_left_out_of_its_clashes() {
+    for (servers, more, clashes) in [("u#notes", "", true), ("u#20261015", "", false), ("u", SECOND, false), ("u#notes", SECOND, false)] {
+        let (mut s, account) = with_dav();
+        // (An occurrence, at the time of the meeting in the mail.)
+        let more = more.replace("DTSTART:20261022", "DTSTART:20261015").replace("DTEND:20261022", "DTEND:20261015");
+        brings(&mut s, account, &[("a.ics", servers, &more)]);
+        let theirs = s.mailbox.events.values().find(|e| e.uid.starts_with("u#")).map(|e| e.id).unwrap();
+        let uid = if more.is_empty() { "u" } else { servers };
+        let message = mail(&mut s, account, "REQUEST", uid, "");
+        let said = run(&mut s, "calendar.invitation", json!({"message": message}));
+        let listed = said["conflicts"].as_array().unwrap().iter().any(|c| c["id"].as_u64() == Some(theirs));
+        assert_eq!(listed, clashes, "{servers} {more:?}: {said}");
+    }
+}
+
 /// A JMAP account's own calendar gives each occurrence as an event of its own: a mail about one is
 /// about that one, not about the series a calendar server has beside it.
 #[test]
