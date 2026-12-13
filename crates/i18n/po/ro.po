@@ -32954,6 +32954,10 @@ msgid "−Lines"
 msgstr "−Linii"
 
 #, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "Salvarea nu trimite nimic. Contactele nu sunt citite încă: adresa este păstrată pentru când vor fi."
+
+#, fuzzy
 #~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 #~ msgstr "Căutarea se conectează la un singur server odată: lăsați goală una dintre cele două adrese."
 

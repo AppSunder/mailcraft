@@ -32960,6 +32960,10 @@ msgid "−Lines"
 msgstr "−Řádky"
 
 #, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "Uložení nic neodesílá. Kontakty se zatím nečtou: adresa se uchová, až se číst budou."
+
+#, fuzzy
 #~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 #~ msgstr "Hledání se přihlašuje vždy jen k jednomu serveru: jednu z obou adres nechte prázdnou."
 

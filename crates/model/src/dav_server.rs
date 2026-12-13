@@ -395,6 +395,16 @@ impl crate::Account {
         self.may_have_contacts_in_dav() && self.dav.as_ref().is_some_and(|d| !d.contact_homes.is_empty())
     }
 
+    /// The origins of its servers that are signed in to, each once: the calendar homes', and the
+    /// contact homes' when its contacts are read there. The password of any other is neither asked
+    /// for nor looked up.
+    pub fn dav_read_origins(&self) -> Vec<String> {
+        let Some(server) = self.dav.as_ref() else { return Vec::new() };
+        let contacts = server.contact_homes.iter().filter(|_| self.contacts_in_dav());
+        let read: Vec<String> = server.calendar_homes.iter().chain(contacts).filter_map(|home| origin_of(home)).collect();
+        server.home_origins().into_iter().filter(|origin| read.contains(origin)).collect()
+    }
+
     /// Whether a contacts server named in the account's settings is read: no other server keeps
     /// its contacts (an Exchange server, a JMAP server, Microsoft for one that signs in there).
     pub fn may_have_contacts_in_dav(&self) -> bool {

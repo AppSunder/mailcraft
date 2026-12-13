@@ -32751,6 +32751,10 @@ msgid "−Lines"
 msgstr "−שורות"
 
 #, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "השמירה לא שולחת דבר. אנשי הקשר עדיין לא נקראים: הכתובת נשמרת לזמן שבו ייקראו."
+
+#, fuzzy
 #~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 #~ msgstr "חיפוש מתחבר לשרת אחד בכל פעם: השאר אחת משתי הכתובות ריקה."
 

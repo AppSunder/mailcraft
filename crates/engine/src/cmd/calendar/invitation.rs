@@ -20,7 +20,7 @@
 use std::sync::Arc;
 
 use mailcraft_ical::WriteOptions;
-use mailcraft_model::{Address, Attachment, Attendee, Body, Event, FolderKind, Id, Message, Occurrence, Origin, Response, ShowAs};
+use mailcraft_model::{Address, Attachment, Attendee, Body, Calendar, Event, FolderKind, Id, Message, Occurrence, Origin, Response, ShowAs};
 use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
@@ -257,7 +257,8 @@ impl About {
 }
 
 /// The events of the calendar that have a `UID`, best first: the copy that the server of the
-/// message's own account keeps, a series before its changed days.
+/// message's own account keeps (one it is answered on before one that is only read), a series
+/// before its changed days.
 fn with_uid<'a>(s: &'a Session, uid: &str, account: Id) -> Vec<&'a Event> {
     let uid = uid.trim();
     if uid.is_empty() {
@@ -268,8 +269,10 @@ fn with_uid<'a>(s: &'a Session, uid: &str, account: Id) -> Vec<&'a Event> {
     let same =
         |event: &&Arc<Event>| event.uid.trim().eq_ignore_ascii_case(uid) && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed());
     let mut found: Vec<&Event> = s.mailbox.events.values().filter(same).map(Arc::as_ref).take(1_000).collect();
-    found
-        .sort_by_key(|event| (event.origin.account != account, event.recurrence.is_none() && !event.origin.series.is_empty(), event.start, event.id));
+    let own = |event: &Event| event.origin.account == account;
+    found.sort_by_key(|event| {
+        (!own(event), own(event) && !answered_there(s, event), event.recurrence.is_none() && !event.origin.series.is_empty(), event.start, event.id)
+    });
     found
 }
 
@@ -287,15 +290,7 @@ fn about(s: &Session, invitation: &Invitation) -> About {
     let Some(series) = found.iter().find(|event| event.recurrence.is_some()) else {
         return shown_occurrence(s, &found, written, *day, &invitation.event).map_or(About::Nothing, About::Event);
     };
-    // The day as the series here names its days: a series that repeats in a zone of its own
-    // has the day written there on the day here that its first occurrence is apart; a time in
-    // UTC is the occurrence that starts on that day here.
-    let here = remote::offset_of(s);
-    let day = &match series.zone().filter(|_| !series.all_day) {
-        Some(_) if written.ends_with(['Z', 'z']) => series.series_day_on(*day, &here).unwrap_or(*day),
-        Some(zone) => day.add_days(zone.wall(series.instants(&here).0).date.days_until(series.start.date)),
-        None => *day,
-    };
+    let day = &series_day(s, series, written, *day);
     // On a server, an occurrence that was changed is an event of its own that says which day of
     // which series it stands for.
     if remote::keeper(&s.mailbox, &series.origin).is_some() && !series.origin.id.is_empty() {
@@ -307,6 +302,18 @@ fn about(s: &Session, invitation: &Invitation) -> About {
         }
     }
     if super::happens_on(s, series, *day) { About::Occurrence(series.id, *day) } else { About::Nothing }
+}
+
+/// The day `day` of a `RECURRENCE-ID` (`written`) as the series here names its days: a series that
+/// repeats in a zone of its own has the day written there on the day here that its first occurrence
+/// is apart; a time in UTC is the occurrence that starts on that day here.
+fn series_day(s: &Session, series: &Event, written: &str, day: Date) -> Date {
+    let here = remote::offset_of(s);
+    match series.zone().filter(|_| !series.all_day) {
+        Some(_) if written.ends_with(['Z', 'z']) => series.series_day_on(day, &here).unwrap_or(day),
+        Some(zone) => day.add_days(zone.wall(series.instants(&here).0).date.days_until(series.start.date)),
+        None => day,
+    }
 }
 
 /// One occurrence of a series as a calendar that is only read here shows it (a JMAP account's,
@@ -373,10 +380,11 @@ fn recurrence_instant(written: &str, event: &Event, here: &dyn Fn(Timestamp) -> 
     }
 }
 
-/// Take away what answering an invitation to a JMAP account (#1072) put on this computer before
-/// its server's calendar showed the meeting, now that the server's copy is here: the meeting would
-/// be there twice. A copy of the whole meeting is the one with the server's `UID`; one of an
-/// occurrence (`<uid>#<recurrence-id>`) is the occurrence the server shows ([`shown_occurrence`]).
+/// Take away what answering an invitation to a JMAP account (#1072), or to one with a calendar
+/// server (#209), put on this computer before that server's calendar showed the meeting, now that
+/// the server's copy is here: the meeting would be there twice. A copy of the whole meeting is the one with the server's `UID`; one of an
+/// occurrence (`<uid>#<recurrence-id>`) is the occurrence the server shows ([`shown_occurrence`]),
+/// or the one its series has, at the same time.
 /// Only a meeting somebody else organizes that the owner is invited to, and when the server names
 /// its organizer, the same one. The server's copy stays as it is; the answer the owner gave is the
 /// one noted on the invitation, which says it ([`invitation`]). What the owner changed in the copy
@@ -417,7 +425,14 @@ pub(crate) fn merge_answered_copies(s: &mut Session, account: Id) -> usize {
             }
             let Some((series, written)) = uid.rsplit_once('#') else { return false };
             let (Some(day), Some(shown)) = (instance_day(written, &here), theirs.get(&series.trim().to_lowercase())) else { return false };
+            // (A calendar server gives the series itself, with its rule.)
+            let has = |series: &Event| {
+                let day = series_day(s, series, written.trim(), day);
+                let days = series.occurrences_in(day.add_days(-1), day.add_days(1), &here);
+                days.iter().any(|o| o.day == day && (o.start, o.end) == (copy.start, copy.end))
+            };
             shown_occurrence(s, shown, written.trim(), day, copy).and_then(|id| s.mailbox.event(id)).is_some_and(|shown| same(copy, shown))
+                || shown.iter().any(|shown| shown.recurrence.is_some() && has(shown) && same(copy, shown))
         })
         .map(|copy| copy.id)
         .collect();
@@ -436,20 +451,28 @@ pub(crate) fn merge_answered_copies(s: &mut Session, account: Id) -> usize {
 
 /// Whether an account's server keeps the event, and takes answers to it there.
 fn on_server(s: &Session, id: Id) -> bool {
-    s.mailbox.event(id).is_some_and(|event| answered_there(s, &event.origin))
+    s.mailbox.event(id).is_some_and(|event| answered_there(s, event))
 }
 
-/// Whether what comes from `origin` is kept by a server that an invitation is answered on: an
-/// account's server, but not a JMAP account's, whose calendars are only read here (#1072). Its
-/// meetings are answered by mail, as they were before its calendars were read.
-fn answered_there(s: &Session, origin: &Origin) -> bool {
-    remote::keeper(&s.mailbox, origin).is_some_and(|account| account.kind != mailcraft_model::AccountKind::Jmap)
+/// Whether a calendar is kept by a server that an invitation is answered on: an account's server,
+/// but not a JMAP account's (#1072) nor a calendar server (#209), whose calendars are only read
+/// here. Their meetings are answered by mail, as they were before the calendars were read.
+fn answers(s: &Session, calendar: &Calendar) -> bool {
+    remote::keeper(&s.mailbox, &calendar.origin).is_some_and(|account| account.kind != mailcraft_model::AccountKind::Jmap)
+        && !remote::from_dav(&s.mailbox, calendar)
+}
+
+/// Whether the event is kept by a server that an invitation is answered on ([`answers`]).
+fn answered_there(s: &Session, event: &Event) -> bool {
+    remote::keeper(&s.mailbox, &event.origin).is_some_and(|account| account.kind != mailcraft_model::AccountKind::Jmap)
+        && !s.mailbox.calendar(event.calendar).is_some_and(|calendar| remote::from_dav(&s.mailbox, calendar))
 }
 
 /// Whether the event is shown from a calendar a server keeps that is only read here (a JMAP
-/// account's, #1072): an answer to it is mailed, and the meeting stays as the server has it.
+/// account's, #1072, a calendar server's, #209): an answer to it is mailed, and the meeting
+/// stays as the server has it.
 fn only_read(s: &Session, event: &Event) -> bool {
-    remote::keeper(&s.mailbox, &event.origin).is_some() && !answered_there(s, &event.origin)
+    remote::keeper(&s.mailbox, &event.origin).is_some() && !answered_there(s, event)
 }
 
 /// Whether an address is one of the owner's own.
@@ -550,9 +573,9 @@ fn file_away(s: &mut Session, message: Id) -> bool {
 }
 
 /// Whether the account a message came to has a calendar that its server keeps and answers
-/// invitations on (not a JMAP account's, which is only read: [`answered_there`]).
+/// invitations on (not one that is only read: [`answers`]).
 fn served(s: &Session, account: Id) -> bool {
-    s.mailbox.calendars.iter().any(|calendar| calendar.origin.account == account && answered_there(s, &calendar.origin))
+    s.mailbox.calendars.iter().any(|calendar| calendar.origin.account == account && answers(s, calendar))
 }
 
 /// Whether a meeting is over: its end has passed, and for a series the end of its last occurrence.
@@ -627,7 +650,7 @@ fn blocked(s: &Session, invitation: &Invitation, about: About, event: &Event) ->
     }
     let on_calendar = about.event().and_then(|id| s.mailbox.event(id));
     // (One shown from a calendar that is only read is answered by mail, as one here is.)
-    let kept = on_calendar.filter(|event| answered_there(s, &event.origin));
+    let kept = on_calendar.filter(|event| answered_there(s, event));
     if event.organizer.as_ref().is_some_and(|who| is_mine(s, who)) || kept.is_some_and(|event| !event.origin.guest) {
         return Some("organizer");
     }
@@ -931,11 +954,7 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
     }
     // The meeting on this computer with that `UID` is not replaced (or taken off) by an
     // invitation from somebody who isn't its organizer.
-    if about
-        .event()
-        .and_then(|id| s.mailbox.event(id))
-        .is_some_and(|have| !answered_there(s, &have.origin) && !same_organizer(have, &invitation.event))
-    {
+    if about.event().and_then(|id| s.mailbox.event(id)).is_some_and(|have| !answered_there(s, have) && !same_organizer(have, &invitation.event)) {
         return Err(fail("This invitation has the ID of a meeting on your calendar but names another organizer, so it can't change that meeting."));
     }
     // On this computer: the meeting goes into a calendar here (declined, it doesn't, and comes
@@ -945,7 +964,8 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
     let proposal = super::meeting::proposed(s, v, invitation.event.response_options.allow_proposals, send, response)?;
     let proposal = proposal.map(|(start, end, _)| (start, end));
     let reply = if send { Some(reply_message(s, &invitation, &owner, response, &note, proposal)?) } else { None };
-    // Shown from a calendar that is only read here (a JMAP account's, #1072): the answer is mailed,
+    // Shown from a calendar that is only read here (a JMAP account's, #1072, a calendar server's,
+    // #209): the answer is mailed,
     // and the meeting is not changed, taken off or put a second time beside it.
     if let Some(id) = about.event().filter(|id| s.mailbox.event(*id).is_some_and(|have| only_read(s, have))) {
         if let Some(reply) = reply {
@@ -1267,6 +1287,10 @@ fn delete_answered(s: &mut Session, v: &Value) -> CmdResult {
     s.prefs.delete_answered_requests = on;
     Ok(json!({"value": on}))
 }
+
+#[cfg(test)]
+#[path = "invitation_dav_tests.rs"]
+mod dav_tests;
 
 #[cfg(test)]
 #[path = "invitation_jmap_tests.rs"]

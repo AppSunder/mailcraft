@@ -33172,6 +33172,10 @@ msgid "−Lines"
 msgstr "−Vrstice"
 
 #, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "Shranjevanje ne pošlje ničesar. Stiki se še ne berejo: naslov se shrani za takrat, ko se bodo."
+
+#, fuzzy
 #~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 #~ msgstr "Iskanje se prijavi le v en strežnik naenkrat: eno od obeh naslovov pustite prazno."
 

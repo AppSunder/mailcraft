@@ -219,3 +219,42 @@ fn an_account_whose_contacts_microsoft_keeps_now_lets_go_of_the_cards() {
     assert_eq!(d.s.mailbox.contacts.len(), 1, "they stay on this computer");
     assert!(!crate::dav_cards::Cards::open(d.s.path.as_deref().unwrap(), d.id).has(&format!("{CARD}one/a")));
 }
+
+/// What is kept on this computer is the owner's: no card, deletion or listing of the server's
+/// changes it or takes it away, however alike they are, nor does stopping to use the server.
+#[test]
+fn nothing_the_server_sends_touches_what_was_here_before() {
+    let mut d = desk("before");
+    let twin = json!({"displayName": "Ada", "emails": [{"label": "home", "value": "a@example.org"}], "notes": "Mine"});
+    d.s.run("people.new", &twin).unwrap();
+    d.s.run("people.new", &json!({"displayName": "Only here"})).unwrap();
+    d.s.run("calendar.new", &json!({"title": "A", "start": "2026-11-02T10:00"})).unwrap();
+    let local = |d: &Desk| {
+        let m = &d.s.mailbox;
+        let contacts: Vec<_> = m.contacts.values().filter(|c| c.origin.is_local()).cloned().collect();
+        let events: Vec<_> = m.events.values().filter(|e| e.origin.is_local()).cloned().collect();
+        (contacts, events)
+    };
+    let before = local(&d);
+    assert_eq!((before.0.len(), before.1.len()), (2, 1));
+    d.both();
+    assert_eq!(local(&d), before, "a card and an event like them");
+    let book = format!("{CARD}one/");
+    let gone = vec![DavChange { href: format!("{book}a"), gone: true, ..Default::default() }];
+    d.apply(true, &[CARD], &book, gone, None, true, "t2");
+    assert_eq!((local(&d) == before, d.counts().1), (true, 0));
+    d.read_one(true, CARD);
+    d.apply(true, &[CARD], &book, vec![], Some(vec![]), true, "t3");
+    assert_eq!((local(&d) == before, d.counts().1), (true, 0));
+    d.read_one(true, CARD);
+    // A home that went, the address book gone from the server, and the server given up.
+    d.set(json!({"contactHomes": []}));
+    assert_eq!(local(&d), before);
+    d.set(json!({"contactHomes": [CARD]}));
+    d.read_one(true, CARD);
+    d.apply(true, &[], &book, vec![], None, true, "");
+    assert_eq!((local(&d) == before, d.counts().1), (true, 0));
+    d.read_one(true, CARD);
+    d.s.run("account.davOff", &json!({"id": d.id})).unwrap();
+    assert_eq!((local(&d), d.counts()), (before, (0, 0)));
+}

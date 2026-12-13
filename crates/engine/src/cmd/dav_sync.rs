@@ -473,6 +473,10 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
             }
         }
     }
+    // A meeting answered here before the server had it goes, now that the server's copy is here.
+    if reads > 0 && super::calendar::merge_answered_copies(s, account) > 0 {
+        changed = true;
+    }
     if changed || took.added + took.updated + took.removed + took.calendars > 0 {
         s.dirty = true;
         s.mailbox_changed();
