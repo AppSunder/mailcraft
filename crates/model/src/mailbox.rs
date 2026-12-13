@@ -6520,6 +6520,9 @@ impl Mailbox {
                 let unlisted =
                     self.calendars.iter().filter(|c| c.origin.account == a.id && !c.is_subscribed() && crate::remote::at_address(&c.origin.id));
                 collections.extend(unlisted.map(|c| c.origin.id.clone()));
+                // (And its address books likewise; Microsoft's own contacts folders are at no address.)
+                let books = self.contact_folders.iter().filter(|f| f.account == a.id && crate::remote::at_address(&f.remote));
+                collections.extend(books.map(|f| f.remote.clone()));
                 dropped.push((a.id, collections));
                 fixed.push("calendar and contacts servers of an account that can't have any dropped".into());
             }
