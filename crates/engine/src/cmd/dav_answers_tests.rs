@@ -932,14 +932,21 @@ fn a_changed_whole_day_is_the_mails_too() {
             .replace("DTSTART:20261110T100000Z", "DTSTART;VALUE=DATE:20261110")
             .replace("DURATION:PT1H", "DURATION:P1D")
     };
-    let doc = whole(series("NEEDS-ACTION", "NEEDS-ACTION"));
-    for copy in [false, true] {
+    let plain = whole(series("NEEDS-ACTION", "NEEDS-ACTION"));
+    // (The last two: the mail, or the server, has the day written the other way that is read. By the
+    // server's name it isn't found as the mail's meeting, but it is the same day: one answer goes.)
+    let (short, long) = ("DATE:20261109", "DATE:2026-11-09");
+    for (copy, mail, there) in [(false, short, short), (true, short, short), (false, long, short), (false, short, long)] {
+        let by_server = !copy && there == short;
+        let doc = plain.replace(short, there);
         let (mut s, account, _kept) = with(&doc);
         s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
         let day = titled(&s, "Moved");
         assert!(day.all_day && day.origin.original == Some(1_794_182_400), "midnight of the ninth: {:?}", day.origin);
-        if copy {
+        if !by_server {
             accept(&mut s, "Moved");
+        }
+        if copy {
             let here = crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap();
             let origin = mailcraft_model::remote::Origin { original: day.origin.original, ..Default::default() };
             s.mailbox.add_event(Event { id: 0, calendar: here, origin, ..day.clone() }).unwrap();
@@ -948,12 +955,12 @@ fn a_changed_whole_day_is_the_mails_too() {
         let (head, moved) = doc.split_once("RRULE:FREQ=WEEKLY;COUNT=6").unwrap();
         let moved = &moved[moved.find("BEGIN:VEVENT").unwrap()..];
         assert!(head.contains("BEGIN:VCALENDAR"));
-        let ics = format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\n{moved}");
+        let ics = format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\n{moved}").replace(there, mail);
         s.mailbox.message_mut(message).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.into_bytes())];
         let told = run(&mut s, "calendar.respond", json!({"message": message, "response": "decline", "send": true}));
-        assert_eq!((told["onServer"].clone(), outbox(&s)), (json!(!copy), usize::from(copy)));
+        assert_eq!((told["onServer"].clone(), outbox(&s)), (json!(by_server), usize::from(!by_server)), "{mail} {there}");
         let answers = ask(&mut s, account).answers;
-        assert_eq!(answers.len(), usize::from(!copy), "one way or the other");
+        assert_eq!(answers.len(), usize::from(by_server), "{mail} {there}: one way or the other");
         if let Some(answer) = answers.first() {
             assert_eq!(answer.body, doc.replacen("NEEDS-ACTION", "~", 1).replace("NEEDS-ACTION", "DECLINED").replace('~', "NEEDS-ACTION"));
         }
@@ -974,6 +981,22 @@ fn a_meeting_deleted_and_there_again_in_one_read_is_the_one_that_is_there() {
         assert!(s.mailbox.event_changes.is_empty());
         assert_eq!(answer_of(&s, "Review"), if there == "ACCEPTED" { Response::Accepted } else { Response::None });
     }
+}
+
+/// A meeting that went and came back as the version the owner answered, in one read, while the
+/// answer waits: it waits on, and goes up once.
+#[test]
+fn an_answer_outlives_a_deletion_that_the_same_read_takes_back() {
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    accept(&mut s, "Review");
+    let event = titled(&s, "Review").id;
+    let gone = DavChange { href: href(), gone: true, ..Default::default() };
+    let applied = apply(&mut s, account, None, None, vec![gone, change("\"1\"", &said("NEEDS-ACTION"))]);
+    assert_eq!((applied["unanswered"].clone(), applied["kept"].clone()), (json!([]), json!([])));
+    assert_eq!((titled(&s, "Review").id, answer_of(&s, "Review")), (event, Response::Accepted));
+    let answers = ask(&mut s, account).answers;
+    assert_eq!((answers.len(), answers[0].etag.as_str()), (1, "\"1\""));
+    assert!(ask(&mut s, account).answers.is_empty(), "once");
 }
 
 /// Runs follow each other within seconds while a first read goes on: an answer the server took and

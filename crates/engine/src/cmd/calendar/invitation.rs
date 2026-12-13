@@ -157,7 +157,10 @@ fn tidy(mut event: Event, offset_at: &dyn Fn(Timestamp) -> i32) -> (Event, Optio
     // One occurrence of a series comes from the reader as `<uid>#<recurrence-id>`.
     let mut instance = None;
     if let Some((uid, written)) = event.uid.rsplit_once('#')
-        && let Some(day) = instance_day(written, offset_at)
+        // (Written the longer way, `2026-11-09`, it is named as the others are: only when the reader
+        // says that it is an occurrence, since any meeting can have such a uid.)
+        && let written = if event.origin.original.is_some() { written.replace(['-', ':'], "") } else { written.to_string() }
+        && let Some(day) = instance_day(&written, offset_at)
     {
         instance = Some((written.trim().to_string(), day));
         event.uid = uid.to_string();
@@ -281,11 +284,12 @@ fn with_uid<'a>(s: &'a Session, uid: &str, account: Id, dav: bool) -> Vec<&'a Ev
 fn servers_copies<'a>(s: &'a Session, invitation: &Invitation) -> Vec<&'a Event> {
     let Some((written, _)) = &invitation.instance else { return with_uid(s, &invitation.event.uid, invitation.account, true) };
     let here = remote::offset_of(s);
-    let named = recurrence_instant(written, &invitation.event, &here);
+    // (The reader's instant first: it has one for a whole day too, which can be written two ways.)
+    let instant = |written: &str, event: &Event| event.origin.original.or_else(|| recurrence_instant(written, event, &here));
+    let named = instant(written, &invitation.event);
     let is_day = |event: &&Event| {
         event.uid.trim().rsplit_once('#').is_some_and(|(uid, day)| {
-            uid.trim().eq_ignore_ascii_case(invitation.event.uid.trim())
-                && (day == written || (named.is_some() && recurrence_instant(day, event, &here) == named))
+            uid.trim().eq_ignore_ascii_case(invitation.event.uid.trim()) && (day == written || (named.is_some() && instant(day, event) == named))
         })
     };
     s.mailbox.events.values().map(Arc::as_ref).filter(is_day).filter(|event| of_dav(s, event)).collect()
@@ -1277,10 +1281,12 @@ pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: 
     };
     let series = item(event);
     // (Such a day is an event whose uid is the series', `#` and its `RECURRENCE-ID`, with the instant
-    // that names. One with only the uid may be anything, and stays here.)
+    // that names. One with only the uid may be anything, and stays here; so does one that names
+    // another organizer: it is of another meeting, as the import has it.)
+    let nobody = |event: &Event| event.organizer.as_ref().is_none_or(|who| who.email.trim().is_empty());
     let of = |other: &&Event| {
         let day = || other.origin.original.is_some() && other.uid.rsplit_once('#').is_some_and(|(uid, _)| uid == event.uid);
-        other.calendar == event.calendar && (event.private || !other.private) && day()
+        other.calendar == event.calendar && (event.private || !other.private) && day() && (nobody(other) || same_organizer(event, other))
     };
     let most = crate::cmd::dav_sync::MAX_PER_RESOURCE;
     let changed: Vec<Event> = if event.recurrence.is_some() && !event.uid.is_empty() {
