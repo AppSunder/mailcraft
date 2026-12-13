@@ -139,7 +139,7 @@ fn a_whole_empty_list_for_an_account_of_another_kind_takes_nothing_away() {
 }
 
 /// A forward an earlier version noted for a JMAP account (#1090) is given up by the read that finds
-/// it unfit, and the owner is told, once, in the run's answer and so in its problems report.
+/// it unfit, and the owner is told, once, in the run's answer.
 #[test]
 fn a_waiting_forward_given_up_by_a_calendar_read_is_told_once() {
     let (mut s, account) = session();
