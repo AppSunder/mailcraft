@@ -22964,6 +22964,12 @@ msgid "This build doesn't check for new versions."
 msgstr "ეს ანაწყობი ახალ ვერსიებს არ ამოწმებს."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "ეს ანაწყობი სურათებს მხოლოდ იმ ანგარიშში აჩვენებს, რომლის სერვერიც მათ ჩამოტვირთავს: სხვებში მათ ადგილას ჩანაცვლებები რჩება."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
@@ -27143,7 +27149,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "დაზიანებულია ან საჩვენებლად ზედმეტად დიდია"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "საჩვენებლად ზედმეტად დიდია"
@@ -28442,17 +28448,53 @@ msgstr "ანგარიშს შესასვლელად მომხ�
 msgid "the account is gone"
 msgstr "ანგარიში აღარ არსებობს"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "ანგარიშში შესვლა არ არის შესრულებული: დააჭირეთ „გაგზავნა/მიღებას“ და შემდეგ სცადეთ ხელახლა"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "ანგარიში {name}, რომლის ონლაინ არქივიც ესაა, აღარ არსებობს"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "ანგარიშის სერვერთან დაკავშირება ვერ მოხერხდა"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "ანგარიშის სერვერმა მისი ჩამოტვირთვა ვერ შეძლო"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "ანგარიშის სერვერი სურათებს არ ჩამოტვირთავს და ამ ვერსიასაც არ შეუძლია"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "ანგარიშის სერვერს გამოსადეგი სახელი არ აქვს"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "ანგარიშის სერვერი ახლა ძალიან ბევრ მოთხოვნას იღებს: სცადეთ ხელახლა მოგვიანებით"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "ანგარიშის სერვერმა უარი თქვა მის ჩამოტვირთვაზე: დააჭირეთ „გაგზავნა/მიღებას“ და შემდეგ სცადეთ ხელახლა"
 
 #. what a command says
 #: crates/mobile/src/error.rs

@@ -67,6 +67,39 @@ fn finish(s: &mut Session, id: Id, outcome: Result<Plain, Failure>) {
     s.finish_decrypt(id, job.token, outcome);
 }
 
+/// What a server says of itself is no change of the owner's: an undo, and a redo, of what was done before it was
+/// learnt leaves it known (#1524: taken back, the account's pictures would be downloaded past its server).
+#[test]
+fn what_a_server_last_said_of_itself_is_never_undone_nor_redone() {
+    for says in [true, false] {
+        let (mut s, account) = session();
+        let learn =
+            |s: &mut Session, says| apply_jmap_mail(s, JmapMailResult { encrypted_bodies: Some(says), ..piece(account) }).map(|_| ()).unwrap();
+        let known = |s: &Session| s.mailbox.account(account).unwrap().encrypted_bodies;
+        learn(&mut s, !says);
+        s.run("folder.new", &json!({"account": account, "name": "Plans"})).unwrap();
+        learn(&mut s, says);
+        assert!(s.undo());
+        assert_eq!(known(&s), says, "undone");
+        learn(&mut s, !says);
+        assert!(s.redo());
+        assert_eq!(known(&s), !says, "redone");
+        // A server the owner went back to by undoing is as it last said, not as the other one says.
+        learn(&mut s, says);
+        s.run("account.edit", &json!({"id": account, "jmap": {"session": "https://other.example.org/jmap"}})).unwrap();
+        s.mailbox.account_mut(account).unwrap().encrypted_bodies = !says;
+        assert!(s.undo());
+        assert_eq!(known(&s), says, "back to the server before");
+        assert!(s.redo());
+        // Not under another address on the same server, where a "no" may be that address's alone.
+        s.mailbox.account_mut(account).unwrap().encrypted_bodies = true;
+        s.run("account.edit", &json!({"id": account, "email": "someone.else@example.org"})).unwrap();
+        s.mailbox.account_mut(account).unwrap().encrypted_bodies = false;
+        assert!(s.undo());
+        assert!(known(&s), "another address's no");
+    }
+}
+
 #[test]
 fn an_account_knows_what_its_server_said_at_the_last_run_that_reached_it() {
     let (mut s, account) = session();

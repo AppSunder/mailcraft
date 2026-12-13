@@ -23004,6 +23004,12 @@ msgid "This build doesn't check for new versions."
 msgstr "Această versiune nu verifică dacă există versiuni noi."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "Această versiune afișează imagini doar într-un cont al cărui server le descarcă: în celelalte rămân substituenți."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
@@ -27199,7 +27205,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "este deteriorată sau mai mare decât se poate afișa"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "este prea mare pentru afișare"
@@ -28498,17 +28504,53 @@ msgstr "contul nu are nume de utilizator sau adresă de e-mail cu care să se co
 msgid "the account is gone"
 msgstr "contul nu mai există"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "contul nu este conectat: apăsați Trimitere/primire, apoi încercați din nou"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "contul {name} a cărui arhivă online este aceasta nu mai există"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "serverul contului nu a putut fi contactat"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "serverul contului nu a putut să o descarce"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "serverul contului nu descarcă imagini, iar această versiune nu poate"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "serverul contului nu are un nume utilizabil"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "serverul contului primește prea multe cereri în acest moment: încercați din nou mai târziu"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "serverul contului a refuzat să o descarce: apăsați Trimitere/primire, apoi încercați din nou"
 
 #. what a command says
 #: crates/mobile/src/error.rs

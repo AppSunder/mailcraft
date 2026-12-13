@@ -21786,6 +21786,12 @@ msgid "This build doesn't check for new versions."
 msgstr "Dieser Build sucht nicht nach neuen Versionen."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "Dieser Build zeigt Bilder nur in einem Konto an, dessen Server sie herunterlädt: In anderen bleiben sie Platzhalter."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
@@ -25783,7 +25789,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "es ist beschädigt oder zu groß für die Anzeige"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "es ist zu groß für die Anzeige"
@@ -27031,17 +27037,53 @@ msgstr "das Konto hat keinen Benutzernamen und keine E-Mail-Adresse für die Anm
 msgid "the account is gone"
 msgstr "das Konto ist nicht mehr vorhanden"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "das Konto ist nicht angemeldet: Klicken Sie auf „Senden/Empfangen“, und versuchen Sie es dann erneut"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "das Konto {name}, dessen Onlinearchiv dies ist, gibt es nicht mehr"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "der Server des Kontos war nicht erreichbar"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "der Server des Kontos konnte es nicht herunterladen"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "der Server des Kontos lädt keine Bilder herunter, und diese Version kann es nicht"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "der Server des Kontos hat keinen verwendbaren Namen"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "der Server des Kontos wird gerade zu oft gefragt: Versuchen Sie es später erneut"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "der Server des Kontos hat das Herunterladen verweigert: Klicken Sie auf „Senden/Empfangen“, und versuchen Sie es dann erneut"
 
 #. what a command says
 #: crates/mobile/src/error.rs

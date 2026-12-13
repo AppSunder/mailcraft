@@ -261,13 +261,13 @@ fn a_list_that_cant_be_used_is_the_capabilitys_own() {
     ] {
         values.push(serde_json::json!({"emailProperties": list}));
     }
-    let own = EncryptedBodies { email_properties: ENCRYPTED_PROPERTIES.iter().map(|name| (*name).to_owned()).collect() };
+    let own: BTreeSet<String> = ENCRYPTED_PROPERTIES.iter().map(|name| (*name).to_owned()).collect();
     for value in values {
         let said = value.to_string().chars().take(80).collect::<String>();
-        assert_eq!(encrypted(value).encrypted_bodies(), Some(&own), "{said}");
+        assert_eq!(encrypted(value).encrypted_bodies().unwrap().email_properties, own, "{said}");
     }
     // An odd entry beside a list that can be used is passed over.
     let mut odd: Vec<Value> = ENCRYPTED_PROPERTIES.iter().map(|name| Value::from(*name)).collect();
     odd.extend([Value::Null, Value::from(7), Value::from("p".repeat(MAX_PROPERTY_LEN + 1))]);
-    assert_eq!(encrypted(serde_json::json!({"emailProperties": odd})).encrypted_bodies(), Some(&own));
+    assert_eq!(encrypted(serde_json::json!({"emailProperties": odd})).encrypted_bodies().unwrap().email_properties, own);
 }

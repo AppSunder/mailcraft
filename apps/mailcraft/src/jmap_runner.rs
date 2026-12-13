@@ -35,16 +35,21 @@
 use std::future::{Future, ready};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, sync_channel};
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
+use std::time::{Duration, Instant};
 
+use mailcraft_jmap::connection::busy_seconds;
 use mailcraft_jmap::fetch::{failed_fetch, fetch_messages};
+use mailcraft_jmap::pictures::{Failure, Proxies};
 use mailcraft_jmap::{
-    Connection, Credentials, Error, HttpExchange, HttpRequest, HttpResponse, RequestKind, RetryAfter, TransportError, UnixTime, failed_run, sync_mail,
+    Connection, Credentials, Error, HttpExchange, HttpRequest, HttpResponse, RequestKind, RetryAfter, TransportError, UnixTime, Unusable, failed_run,
+    sync_mail,
 };
 use mailcraft_model::sync::{GraphFetchResult, JmapFetchRequest, JmapMailRequest, JmapMailResult};
 use mailcraft_net::NetError;
-use mailcraft_ui_egui::jmap_mail::{JmapFetchJob, JmapJob};
+use mailcraft_ui_egui::jmap_mail::{JmapFetchJob, JmapJob, JmapPictureJob, NoPicture};
+
+use crate::picture_cache::{self, Cache};
 
 /// A job's own stop: the window's flag (Stop, another mailbox opened), which is shared and set back
 /// for the next run, latched into one that is the job's alone.
@@ -89,6 +94,8 @@ pub(crate) fn patience(kind: RequestKind) -> Duration {
         RequestKind::Upload => 300,
         // (The desktop app listens to no event source: the head of an answer alone, as a session's.)
         RequestKind::EventSource => 30,
+        // (As long as one downloaded directly.)
+        RequestKind::Picture => 30,
     })
 }
 
@@ -96,33 +103,69 @@ pub(crate) fn patience(kind: RequestKind) -> Duration {
 /// job is called off.
 pub(crate) struct Transport {
     stop: Stop,
+    /// When all its exchanges together are to be over, if they are.
+    until: Option<Instant>,
 }
 
 impl Transport {
     pub(crate) fn new(stop: Stop) -> Transport {
-        Transport { stop }
+        Transport { stop, until: None }
+    }
+
+    /// One whose exchanges together are waited for no longer than `all`, whatever holds them up ([`within`]).
+    pub(crate) fn within(stop: Stop, all: Duration) -> Transport {
+        Transport { stop, until: Instant::now().checked_add(all) }
     }
 
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         if self.stop.stopped() {
             return Err(TransportError::Aborted);
         }
-        let fields: Vec<(&str, &str)> = request.fields().collect();
-        let answer = mailcraft_net::https::send_with(
-            &mailcraft_net::https::Request {
-                method: request.method().as_str(),
-                url: request.url(),
-                fields: &fields,
-                body: request.body(),
-                max_response: request.max_response_bytes(),
-                // No certificate the owner trusts beyond the system's: a JMAP account has none.
-                trusted: "",
-            },
-            patience(request.kind()),
-        )
-        .map_err(|error| judged(&error))?;
-        Ok(response(answer, now()))
+        let patience = patience(request.kind());
+        let Some(until) = self.until else { return send(request, patience) };
+        let request = request.clone();
+        within(until.saturating_duration_since(Instant::now()), move |left| send(&request, patience.min(left)))
     }
+}
+
+/// `exchange` on a thread of its own, waited for no longer than `left`, which it is told: looking a name up,
+/// connecting and shaking hands have limits of their own, or none, beside the answer's. One that takes longer is
+/// left to finish by itself, and what it brings is dropped.
+pub(crate) fn within<T: Send + 'static>(
+    left: Duration,
+    exchange: impl FnOnce(Duration) -> Result<T, TransportError> + Send + 'static,
+) -> Result<T, TransportError> {
+    if left.is_zero() {
+        return Err(TransportError::TimedOut);
+    }
+    let (tx, rx) = sync_channel(1);
+    let spawned = std::thread::Builder::new().name("jmap picture".into()).spawn(move || {
+        let _ = tx.send(exchange(left));
+    });
+    spawned.map_err(|_| TransportError::Other)?;
+    rx.recv_timeout(left).map_err(|error| match error {
+        RecvTimeoutError::Timeout => TransportError::TimedOut,
+        RecvTimeoutError::Disconnected => TransportError::Other,
+    })?
+}
+
+/// One exchange, on this thread.
+fn send(request: &HttpRequest, patience: Duration) -> Result<HttpResponse, TransportError> {
+    let fields: Vec<(&str, &str)> = request.fields().collect();
+    let answer = mailcraft_net::https::send_with(
+        &mailcraft_net::https::Request {
+            method: request.method().as_str(),
+            url: request.url(),
+            fields: &fields,
+            body: request.body(),
+            max_response: request.max_response_bytes(),
+            // No certificate the owner trusts beyond the system's: a JMAP account has none.
+            trusted: "",
+        },
+        patience,
+    )
+    .map_err(|error| judged(&error))?;
+    Ok(response(answer, now()))
 }
 
 impl HttpExchange for Transport {
@@ -258,6 +301,49 @@ pub(crate) fn run_fetch_with(request: &JmapFetchRequest, secret: &str, stop: &St
             Err(error) => failed_fetch(request, &error),
         }
     })
+}
+
+/// The longest a picture may take through the account's server, the session and any wait for another picture's
+/// read of it included: with a direct download after it ([`mailcraft_net::pictures::PATIENCE`]), less than
+/// the window waits, which has to hear what the server says of the account.
+pub(crate) const PICTURE_PATIENCE: Duration = Duration::from_secs(28);
+
+/// A picture of a message in an account whose server stores every message encrypted (#1524), on this
+/// thread: one kept in `cache` (it may have come for another account: nobody is asked for it), else through the
+/// account's server, else with `direct`, and that **only when the server's own session says it fetches none**. Every
+/// failure is why there is no picture, and nothing else is tried. With a job on hold nothing is sent at all.
+pub(crate) fn picture(
+    job: &JmapPictureJob,
+    proxies: &Proxies,
+    cache: Option<&Arc<Cache>>,
+    direct: impl FnOnce(&str) -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, NoPicture> {
+    picture_cache::picture_with(&job.url, cache, job.keep, |url| {
+        if let Some(why) = &job.hold {
+            return Err(why.clone());
+        }
+        let credentials = credentials(&job.email, job.bearer, &job.secret).ok_or(NoPicture::SignIn)?;
+        // (A picture has no Stop of its own: the window just stops waiting, as for a direct one.)
+        let http = Transport::within(Stop::new(Arc::default()), PICTURE_PATIENCE);
+        match crate::block_on::block_on(proxies.picture(http, &job.session, &job.email, credentials, url)) {
+            Ok(Some(bytes)) => Ok(bytes),
+            Ok(None) => direct(url).map_err(NoPicture::Direct),
+            Err(failure) => Err(no_picture(&failure)),
+        }
+    })
+}
+
+/// What a failure is to the owner. Nothing the server said goes on.
+fn no_picture(failure: &Failure) -> NoPicture {
+    let error = failure.error();
+    match error {
+        Error::CredentialsRefused if matches!(failure, Failure::Picture(_)) => NoPicture::Denied,
+        Error::CredentialsRefused => NoPicture::Refused,
+        Error::Busy { .. } => NoPicture::Busy(busy_seconds(error)),
+        Error::Unusable(Unusable::BodyTooLarge) => NoPicture::TooLarge,
+        Error::Transport(_) => NoPicture::Unreachable,
+        _ => NoPicture::Failed,
+    }
 }
 
 #[cfg(test)]

@@ -34,6 +34,11 @@ pub const UPLOAD_RESPONSE_LIMIT: usize = 64 * 1024;
 /// The most one event stream may bring before it is closed and opened again, in octets (RFC 8620 §7.3: a
 /// stream that is kept open says little, a ping a minute and the changes, so this is weeks of it).
 pub const EVENT_SOURCE_RESPONSE_LIMIT: usize = 16 * 1024 * 1024;
+/// The largest picture from the web accepted, in octets: what a picture may be when it is fetched directly.
+pub const PICTURE_RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
+/// The kinds of picture asked for, plain ones first, as when one is fetched directly. What comes is told by
+/// its own octets, whatever it says it is.
+const PICTURE_ACCEPT: &str = "image/png, image/jpeg, image/gif, image/*;q=0.5, */*;q=0.1";
 /// The most of an error response's body that is read for a problem details object, in octets.
 pub const PROBLEM_BODY_LIMIT: usize = 64 * 1024;
 /// The longest header field value the response keeps; longer ones are dropped.
@@ -72,6 +77,8 @@ pub enum RequestKind {
     /// Listening to the event source (RFC 8620 §7.3): a `GET` answered with a `text/event-stream` that the
     /// program reads as it comes, a chunk at a time, for as long as it lasts ([`crate::push`]).
     EventSource,
+    /// Having the server fetch a picture that a message has on the web ([`crate::pictures`]).
+    Picture,
 }
 
 impl RequestKind {
@@ -83,6 +90,7 @@ impl RequestKind {
             Self::Download => DOWNLOAD_RESPONSE_LIMIT,
             Self::Upload => UPLOAD_RESPONSE_LIMIT,
             Self::EventSource => EVENT_SOURCE_RESPONSE_LIMIT,
+            Self::Picture => PICTURE_RESPONSE_LIMIT,
         }
     }
 
@@ -125,6 +133,8 @@ impl HttpRequest {
             fields.push(("Accept", FieldValue::Plain("application/json".to_owned())));
         } else if kind == RequestKind::EventSource {
             fields.push(("Accept", FieldValue::Plain("text/event-stream".to_owned())));
+        } else if kind == RequestKind::Picture {
+            fields.push(("Accept", FieldValue::Plain(PICTURE_ACCEPT.to_owned())));
         }
         Self { method, address, fields, body: Vec::new(), kind, max_response: kind.max_response_bytes() }
     }

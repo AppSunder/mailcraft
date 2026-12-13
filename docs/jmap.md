@@ -64,6 +64,41 @@ to its server, and sends mail through it. The command line has no way to reach a
     (`-word`) finds it unless what is listed has the word, though its text may. Neither `hasattachment:yes` nor
     `-hasattachment:yes` finds it, the list's filter for attachments leaves it out, and Arrange By
     Attachments puts it with the messages that show none.
+  - **Its pictures on the web come through the server** (#1524), when the capability names where
+    (`imageProxyUrl`, an address template with `{url}`), so that a sender never sees your internet
+    address. You still ask for them as for any message's; then each is asked of that address with the
+    account's password or token in the `Authorization` field, never in the address, and checked like any
+    other picture (8 MB at the most, and a picture by its own bytes). The address must be an `https://` one
+    at the session's own server, port included. **Nothing is ever downloaded past the server**: when it is busy,
+    fails, sends the request on elsewhere or names an address that can't be used, while you aren't signed in
+    (after a restart too, until the password or token is typed), and when the session can't be read, the
+    picture stays a placeholder that says why, with Try again. Only when the session names no such address does the desktop app download the picture
+    itself, as for any account; the browser build can't. The account a message is in now decides: one you
+    move or copy to another account, or save and open from a file, has its pictures downloaded as that account's
+    are, and one you move into such an account has them come through its server. The pictures of a reply's
+    or a forward's original go the way the original's do, whichever account you write from. A picture kept on this
+    computer from before, for whatever account, is shown without asking anyone. In the browser build the
+    window decodes the bytes itself, so no `blob:` address is made.
+    **MailCraft learns that a server does this from a Send/Receive that reaches it**, and goes by the last one:
+    until the first one that says so (an account just added, a server that begins to do it, a mailbox file from
+    before MailCraft knew of it), the pictures you ask for in that account are downloaded directly, as in
+    any JMAP account, and their senders' servers see your internet address. Asking every JMAP server before each
+    picture would leave an ordinary account without pictures whenever it isn't signed in. What was learnt stays through an
+    undo and a redo, and a server that can't be reached changes nothing. An account whose session address you change
+    (which you can until its mail is here) is a new account in this: its pictures are downloaded directly until
+    the new server's first Send/Receive says otherwise, unless the old server already had them come through it.
+    A password or token the server turns down **when the session is read** for a picture is turned down for the
+    account, as in a Send/Receive: it is forgotten, you are told, and no more pictures are asked for with it until you
+    sign in again with Send/Receive (the few already on their way finish). A 401 **to the picture's own request**
+    (or a 403 whose problem details say 401) holds only that account's pictures: you stay signed in, mail comes and goes
+    as before, and no more pictures are asked for with that password or token until you give another or the
+    next Send/Receive with it has gone well; then Try again loads them. An account whose server says it is busy (429 or
+    503) has no more of them asked for until the time it names has passed, an hour at the most, a minute when it
+    names none (in the browser build also when it names a date and not a number of seconds); other accounts, also at the
+    same server, go on.
+    **A server that offers this must not pass on the 401, 403, 429 or 503 of a picture's own host** as its own answer:
+    they would be about somebody else's server, and the sender chooses it. One that does has the account's pictures held as
+    above, and nothing else of the account; a plain 403 fails that one picture. 502 or 404 says what is meant.
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
   and mail gone from a mailbox small enough to be read whole in a run (no more messages than
   Messages to download per folder, nor than the server takes in one request).
