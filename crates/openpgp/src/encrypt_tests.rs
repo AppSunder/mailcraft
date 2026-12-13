@@ -218,8 +218,8 @@ fn a_subkey_whose_secret_is_elsewhere_is_left_out_of_the_certificate() {
     let bytes = public_bytes(&two);
     let subkeys: Vec<String> = two.secret_subkeys.iter().map(|s| format!("{:X}", s.key.fingerprint())).collect();
     // Whichever is left out, the other is encrypted to, and reads it.
-    for gone in 0..2 {
-        let found = encryption_certificates_without(&bytes, NOW, &[subkeys[gone].to_lowercase()]);
+    for (gone, subkey) in subkeys.iter().enumerate() {
+        let found = encryption_certificates_without(&bytes, NOW, &[subkey.to_lowercase()]);
         assert_eq!((found.len(), &found[0].addresses[..]), (1, &["alice@example.org".to_string()][..]));
         let armoured = encrypt(CONTENT, &[found[0].bytes.clone()], NOW, &mut seeded(1)).unwrap();
         let mut left = two.clone();
