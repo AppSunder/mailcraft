@@ -12,7 +12,7 @@ use crate::WriteOptions;
 use crate::lines::{fold, param_value};
 use crate::read::changed_day;
 use crate::rrule;
-use crate::values::{When, escape_text, format_date, format_local, format_utc, valid_time};
+use crate::values::{escape_text, format_date, format_local, format_utc, valid_time};
 use crate::zones::{tzid, write_zone};
 
 /// Write a `VCALENDAR` (`VERSION:2.0`, `PRODID:-//MailCraft//MailCraft//EN`) with CRLF line endings
@@ -42,36 +42,32 @@ const SERIES_YEARS: i32 = 10;
 /// RFC 5545 asks. All-day events are dates, which have no zone. Without a `zone` (or with one
 /// the system couldn't name) the times are floating, as [`write()`] writes them.
 pub fn write_in(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Option<Zone>) -> String {
-    write_all(events, tasks, opts, zone, false)
+    write_all(events, tasks, opts, zone, None)
 }
 
 /// [`write_in`] for one series with its changed instances, as [`parse`](crate::parse) gives them
 /// (the uid of each is the series', `#` and the `RECURRENCE-ID`): each is written under the series'
 /// `UID` with its `RECURRENCE-ID` by the series' clock, and the series doesn't skip its day. One
-/// that isn't known to be a day the series skips is left out, as is, without a `zone`, every one
-/// but a whole day.
-pub fn write_series(series: &Event, changed: &[Event], opts: &WriteOptions, zone: Option<Zone>) -> String {
+/// that isn't known to be a day the series skips is left out. `offset_at` is the clock the events
+/// are shown by, for a `zone` that isn't known by name.
+pub fn write_series(series: &Event, changed: &[Event], opts: &WriteOptions, zone: Option<Zone>, offset_at: &dyn Fn(Timestamp) -> i32) -> String {
     let events: Vec<&Event> = std::iter::once(series).chain(changed).collect();
-    write_all(&events, &[], opts, zone, true)
+    write_all(&events, &[], opts, zone, Some(offset_at))
 }
 
-/// `series`: the first event is a series, and the others its changed instances.
-fn write_all(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Option<Zone>, series: bool) -> String {
+/// `series`: the first event is a series, and the others its changed instances; the clock they are
+/// shown by.
+fn write_all(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Option<Zone>, series: Option<&dyn Fn(Timestamp) -> i32>) -> String {
     let zone = zone.filter(|zone| !zone.is_local());
-    let series = events.first().copied().filter(|_| series);
+    let series = events.first().copied().zip(series);
     // The days of the series that are written as changed instances: each once.
     let mut days: HashSet<Date> = HashSet::new();
     // (Each event, with the day it stands in for. What is no day of the series isn't written.)
     let events: Vec<(&Event, Option<(&Event, Date)>)> = match series {
         None => events.iter().map(|event| (*event, None)).collect(),
-        Some(series) => {
-            // (Without a zone, the day of a whole-day series that is named as a day, with no time.)
-            let dated =
-                |event: &Event| series.all_day && event.uid.rsplit_once('#').is_some_and(|(_, day)| matches!(When::parse(day), Some(When::Date(_))));
-            let day = |event: &Event| match zone {
-                Some(here) => changed_day(series, event, &|instant| here.offset_at(instant)),
-                None => dated(event).then(|| changed_day(series, event, &|_| 0)).flatten(),
-            };
+        Some((series, shown_by)) => {
+            let offset_at = |instant: Timestamp| zone.map_or_else(|| shown_by(instant), |here| here.offset_at(instant));
+            let day = |event: &Event| changed_day(series, event, &offset_at);
             let changed = events.iter().skip(1).filter_map(|event| Some((*event, Some((series, day(event)?)))));
             std::iter::once((series, None)).chain(changed.filter(|(_, of)| of.is_some_and(|(_, day)| days.insert(day)))).collect()
         }

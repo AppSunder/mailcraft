@@ -254,8 +254,11 @@ BEGIN:VEVENT\r\nUID:s@example.org\r\nRECURRENCE-ID:20261012T140000\r\nDTSTART:20
     let first = parse(text, &|_| 0);
     assert_eq!(first.events[0].exceptions, [d(2026, 10, 12)]);
     assert_eq!(first.events[1].uid, "s@example.org#20261012T140000");
+    // (Written as an event of its own, it no longer says which instant it was named by.)
+    let mut expected = first.events.clone();
+    assert!(expected[1].origin.original.take().is_some());
     let second = round_trip(&first.events, &[]);
-    assert_eq!(second.events, first.events);
+    assert_eq!(second.events, expected);
 }
 
 fn text() -> impl Strategy<Value = String> {
