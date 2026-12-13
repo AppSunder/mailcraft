@@ -475,6 +475,37 @@ fn a_home_written_another_way_is_the_same_home() {
     }
 }
 
+/// A query's escapes are written in several ways too, as the reader takes them: what one stands for
+/// is undone only where it means the same, and dot segments and slashes are text there.
+#[test]
+fn a_query_written_another_way_is_the_same_query() {
+    let at = |query: &str| DavServer {
+        contact_homes: vec![format!("https://dav.example.org/card/{query}")],
+        collections: vec![crate::DavCollectionState { href: "https://dav.example.org/card/people/".into(), contacts: true, ..Default::default() }],
+        ..Default::default()
+    };
+    let gone = |a: &str, b: &str| !at(a).left_by(&at(b)).is_empty();
+    for (a, b) in [("?x=a", "?x=%61"), ("?x=%2f", "?x=%2F"), ("?x=\"", "?x=%22"), ("?%7Ex=./a", "?~x=%2E/a")] {
+        assert!(!gone(a, b) && !gone(b, a), "{a} {b}");
+    }
+    for (a, b) in [
+        ("?x=a", "?x=b"),
+        ("?x=a&y=b", "?x=a%26y=b"),
+        ("?x=a", "?x%3Da"),
+        ("?x=a/b", "?x=a%2Fb"),
+        ("?x=a+b", "?x=a%2Bb"),
+        ("?x=?", "?x=%3F"),
+        ("?x=%", "?x=%25"),
+        ("?x=a#b", "?x=a%23b"),
+        ("?x=b/../a", "?x=a"),
+        ("?x=./a", "?x=a"),
+        ("?x=a/", "?x=a"),
+        ("?x=%2561", "?x=%61"),
+    ] {
+        assert!(gone(a, b) && gone(b, a), "{a} {b}");
+    }
+}
+
 /// A home can itself be the address book or calendar: it
 /// stays while that home does, and when a wider home is narrowed to it.
 #[test]

@@ -345,14 +345,16 @@ impl DavServer {
 
     /// Whether the collection at `href`, of that kind, goes when these settings become `now`.
     pub fn leaves(&self, now: &DavServer, href: &str, contacts: bool) -> bool {
-        // (One server may be written in several ways, [`origin_of`], and so may a path, [`plain_path`].)
+        // (One server may be written in several ways, [`origin_of`], and so may a path, [`plain_path`],
+        // and a query, [`plain_text`].)
         let place = |address: &str| {
             let address = address.trim();
             let (_, rest) = address.split_once("://")?;
             // (Only the path is a path: dot segments in a query are none.)
             let (path, query) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
             let path = path.split_once('/').map_or("", |(_, path)| path);
-            Some((origin_of(address)?, plain_path(path) + query))
+            let query = plain_text(query, b"/?#").unwrap_or_else(|| query.to_string());
+            Some((origin_of(address)?, plain_path(path) + &query))
         };
         let homes = |s: &DavServer| -> Vec<(String, String)> {
             let homes = if contacts { &s.contact_homes } else { &s.calendar_homes };
@@ -377,13 +379,7 @@ fn plain_path(path: &str) -> String {
     let plain = || {
         let mut out: Vec<String> = Vec::new();
         for raw in path.split('/') {
-            let (mut segment, mut bytes) = (String::new(), raw.bytes());
-            while let Some(b) = bytes.next() {
-                let mut digit = || bytes.next().and_then(|b| char::from(b).to_digit(16)).and_then(|d| u8::try_from(d).ok());
-                let (b, escaped) = if b == b'%' { (digit()?.checked_mul(16)?.checked_add(digit()?)?, true) } else { (b, false) };
-                let needs_none = b.is_ascii_alphanumeric() || b"-._~".contains(&b) || (!escaped && b"!$&'()*+,;=:@".contains(&b));
-                if needs_none { segment.push(char::from(b)) } else { segment.push_str(&format!("%{b:02X}")) }
-            }
+            let segment = plain_text(raw, b"")?;
             match segment.as_str() {
                 "." => {}
                 ".." => drop(out.pop()?),
@@ -393,6 +389,20 @@ fn plain_path(path: &str) -> String {
         Some(out.join("/"))
     };
     plain().unwrap_or_else(|| path.to_string()).trim_end_matches('/').to_string()
+}
+
+/// `text` (a path's segment, or a query with what stands `bare` in one) with the escapes that aren't
+/// needed undone and the others in capitals, and what needs one escaped. `None` when an escape is cut
+/// short. An escape of a character with a meaning of its own (`&`, `/`) stays: it means another thing.
+fn plain_text(text: &str, bare: &[u8]) -> Option<String> {
+    let (mut out, mut bytes) = (String::new(), text.bytes());
+    while let Some(b) = bytes.next() {
+        let mut digit = || bytes.next().and_then(|b| char::from(b).to_digit(16)).and_then(|d| u8::try_from(d).ok());
+        let (b, escaped) = if b == b'%' { (digit()?.checked_mul(16)?.checked_add(digit()?)?, true) } else { (b, false) };
+        let needs_none = b.is_ascii_alphanumeric() || b"-._~".contains(&b) || (!escaped && (b"!$&'()*+,;=:@".contains(&b) || bare.contains(&b)));
+        if needs_none { out.push(char::from(b)) } else { out.push_str(&format!("%{b:02X}")) }
+    }
+    Some(out)
 }
 
 /// The origin of `address` (`https://dav.example.org`, `https://dav.example.org:8443`): the scheme
