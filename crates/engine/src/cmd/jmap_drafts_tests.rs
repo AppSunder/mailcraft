@@ -550,7 +550,7 @@ fn a_draft_that_went_up_encrypted_is_looked_at_before_it_is_deleted_though_the_s
         // (Another program sends D1 now: the server is asked to delete it only if it is a draft still.)
         s.run(command, &json!({})).unwrap();
         let asked = JmapChange::DestroyDraft { id: "D1".into(), mailbox: String::new(), sent: "M2".into() };
-        assert_eq!(deletes(&s, account), [asked.clone()], "{command}");
+        assert_eq!(deletes(&s, account), std::slice::from_ref(&asked), "{command}");
         // It is none: the message sent stays, and is shown.
         apply_jmap_mail(&mut s, JmapMailResult { changes: vec![JmapChangeDone { change: asked, outcome: JmapOutcome::Gone }], ..piece(account) })
             .unwrap();
