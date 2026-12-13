@@ -497,7 +497,7 @@ fn answers(s: &Session, calendar: &Calendar) -> bool {
 
 /// Whether the event is kept by a server that an invitation is answered on ([`answers`]).
 fn answered_there(s: &Session, event: &Event) -> bool {
-    remote::keeper(&s.mailbox, &event.origin).is_some_and(|account| account.kind != mailcraft_model::AccountKind::Jmap) && !of_dav(s, event)
+    remote::acts_itself(&s.mailbox, event)
 }
 
 /// Whether the event is in a calendar from a calendar server (#209).

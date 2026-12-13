@@ -478,3 +478,61 @@ fn a_saved_calendar_with_changed_days_comes_back_as_what_is_here() {
         assert_eq!(import(&mut s, text), before + 5, "nothing is there twice");
     }
 }
+
+/// A JMAP account's own calendar (#1072) is only read here, like a calendar server's: its server
+/// forwards nothing, so a meeting, or one day of a series, goes as mail and nothing waits for the
+/// server (#1090).
+#[test]
+fn a_jmap_accounts_meeting_is_sent_on_as_mail_not_noted_for_its_server() {
+    let jmap = |w: &mut World| {
+        let account = w.account;
+        w.s.mailbox.account_mut(account).unwrap().dav = None;
+        assert!(!from_dav(&w.s.mailbox, w.s.mailbox.calendar(w.calendar).unwrap()));
+    };
+    let forward = |event: fn(&World) -> Id, more: Value| {
+        let mut w = world("JMAP");
+        jmap(&mut w);
+        let mut v = json!({"id": event(&w), "to": "dana@example.org", "send": true});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let said = w.s.run("calendar.forward", &v).unwrap();
+        assert_eq!((said["to"].as_u64(), said["onServer"].as_bool()), (Some(1), Some(false)), "{said}");
+        assert!(w.s.mailbox.event_changes.is_empty());
+        let mail = outbox(&w.s).remove(0);
+        assert!(mail.subject.starts_with("FW:") && mail.to.iter().any(|who| who.email == "dana@example.org"), "{mail:?}");
+        String::from_utf8_lossy(&mail.attachments[0].data).into_owned()
+    };
+    assert!(forward(|w| w.meeting, json!({})).contains("SUMMARY:Design review"));
+    assert!(
+        forward(|w| w.series, json!({"scope": "occurrence", "occurrence": "2026-11-05"})).contains("DTSTART;TZID=America/New_York:20261105T100000")
+    );
+    // A series as a JMAP server gives it: one event for each day, none repeating.
+    let mut w = world("JMAP");
+    jmap(&mut w);
+    let series = w.series;
+    w.s.mailbox.event_mut(series).unwrap().recurrence = None;
+    w.s.run("calendar.forward", &json!({"id": series, "to": "dana@example.org", "send": true})).unwrap();
+    let sent = String::from_utf8_lossy(&outbox(&w.s)[0].attachments[0].data).into_owned();
+    assert!(
+        !sent.contains("FREQ=WEEKLY") && sent.contains("DTSTART;TZID=America/New_York:20261015T100000") && w.s.mailbox.event_changes.is_empty(),
+        "{sent}"
+    );
+}
+
+/// A forward that an earlier version noted for a JMAP account, which nothing ever sent, is given
+/// up and said so; one of a Microsoft account is kept.
+#[test]
+fn a_forward_noted_for_a_jmap_account_is_given_up_and_said_so() {
+    let waiting = |which: &str| {
+        let mut w = world(which);
+        let account = w.account;
+        w.s.mailbox.account_mut(account).unwrap().dav = None;
+        let event = w.s.mailbox.event(w.meeting).unwrap().clone();
+        crate::cmd::remote::note_forward(&mut w.s, &event, None, vec![Address::new("Dana", "dana@example.org")], "").unwrap();
+        assert_eq!(w.s.mailbox.event_changes.len(), 1);
+        let dropped = crate::cmd::remote::settle_changes(&mut w.s);
+        (w.s.mailbox.event_changes.len(), dropped.into_iter().map(|d| d.message).collect::<Vec<_>>())
+    };
+    let (left, said) = waiting("JMAP");
+    assert!(left == 0 && said.len() == 1 && said[0].contains("was not forwarded") && said[0].contains("Nobody was written to"), "{said:?}");
+    assert_eq!(waiting("Microsoft"), (1, vec![]));
+}
