@@ -567,8 +567,45 @@ fn a_whole_days_changed_day_stays_that_day_when_the_zone_changes() {
     }
 }
 
+/// The same where the days are written as midnights in a zone, which those of another zone see on the
+/// day before or after: the series skips the day as written, and the moved one goes along.
+#[test]
+fn a_whole_day_named_by_a_midnight_in_a_zone_is_the_day_as_written() {
+    let zones = ["Europe/London", "Asia/Tokyo", "America/New_York", "America/Los_Angeles"];
+    for (written, read) in zones.iter().flat_map(|written| zones.iter().map(move |read| (*written, *read))) {
+        let whole = |start: &str, end: &str| {
+            format!("DTSTART;TZID={written}:{start}T000000\r\nDTEND;TZID={written}:{end}T000000\r\nX-MICROSOFT-CDO-ALLDAYEVENT:TRUE\r\n")
+        };
+        let file = format!(
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\n{}RRULE:FREQ=DAILY;COUNT=9\r\nEXDATE;TZID={written}:20261110T000000\r\nEND:VEVENT\r\n\
+             BEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID;TZID={written}:20261111T000000\r\nSUMMARY:Moved\r\n{}END:VEVENT\r\nEND:VCALENDAR\r\n",
+            whole("20261109", "20261110"),
+            whole("20261112", "20261113"),
+        );
+        let events = read_in(&file, zone(read)).events;
+        let days = [10, 11].map(|day| at(2026, 11, day, 0, 0).date);
+        assert_eq!(events[0].exceptions, days, "{written} {read}");
+        assert_eq!(events[1].origin.original, Some(at(2026, 11, 11, 0, 0).to_timestamp(0)), "{written} {read}");
+        for shown in zones {
+            let text = write_series(&events[0], &events[1..], &options(), Some(zone(shown)), &|_| 0);
+            assert!(text.contains("RECURRENCE-ID;VALUE=DATE:20261111") && text.contains("SUMMARY:Moved"), "{written} {read} {shown}: {text}");
+            assert!(text.contains("EXDATE;VALUE=DATE:20261110") && text.matches("EXDATE").count() == 1, "{written} {read} {shown}: {text}");
+        }
+    }
+}
+
+/// A changed day whose organizer has a name and no address is its series' organizer's.
+#[test]
+fn a_changed_day_whose_organizer_has_no_address_takes_its_series() {
+    let file = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\nORGANIZER;CN=Ann:mailto:ann@example.org\r\nDTSTART:20261012T100000Z\r\n\
+        RRULE:FREQ=DAILY\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID:20261013T100000Z\r\nORGANIZER;CN=Ann:urn:x:1\r\n\
+        DTSTART:20261013T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let events = parse(file, &|_| 0).events;
+    assert_eq!(events[1].organizer.as_ref().map(|who| who.email.as_str()), Some("ann@example.org"));
+}
+
 /// Every changed day that names nobody is given its series' organizer, but not at a length that
-/// thousands of copies of would fill the memory: a name is cut, an address never is.
+/// thousands of copies of would fill the memory.
 #[test]
 fn a_huge_organizer_is_not_copied_to_every_changed_day() {
     let read = |name: &str, email: &str| {
@@ -588,7 +625,9 @@ fn a_huge_organizer_is_not_copied_to_every_changed_day() {
         assert!(events.len() == 501 && events.iter().all(|e| e.organizer.as_ref().is_some_and(|who| who.email == "bo@example.org")));
         assert!(held(&events) <= 500 * 2_048);
     }
-    assert_eq!(held(&read("Bo", &format!("{}@example.org", "x".repeat(500_000)))), 0);
+    // (Cut, not left out: without one the day would pass for the owner's own.)
+    let events = read("Bo", &format!("{}@example.org", "x".repeat(500_000)));
+    assert!(held(&events) <= 500 * 2_048 && events.iter().all(|e| e.organizer.as_ref().is_some_and(|who| who.email.starts_with("xxx"))));
 }
 
 /// A changed instance is written as one only when that is asked for, and one for a day: anything

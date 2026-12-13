@@ -275,21 +275,23 @@ impl Reader<'_> {
         for (changed, index, day) in days {
             // What its series says of it and it doesn't: who organizes it, and, when its
             // `RECURRENCE-ID` is a time without a zone, the instant that is (by the series' clock).
-            // (A name far longer than any is cut: a file may have thousands of such days. The address
-            // says who it is, so one that doesn't fit is not given at all.)
+            // (One far longer than any is cut, its name first: a file may have thousands of such days.)
             let inherited = |who: &Address| {
-                let room = MAX_INHERITED.checked_sub(who.email.len())?;
-                Some(Address { name: prefix(&who.name, room).to_owned(), email: who.email.clone() })
+                let email = prefix(&who.email, MAX_INHERITED);
+                Address { name: prefix(&who.name, MAX_INHERITED.saturating_sub(email.len())).to_owned(), email: email.to_owned() }
             };
             let said = self.file.events.get(index).map(|series| {
                 // (A whole day is named by its midnight in UTC, whatever zone the calendar is shown in.)
                 let instant =
                     if series.all_day { DateTime::at_midnight(day).to_timestamp(0) } else { series.occurrence_instant(day, self.offset_at) };
-                (series.organizer.as_ref().and_then(inherited), instant)
+                (series.organizer.as_ref().map(inherited), instant, series.all_day)
             });
-            if let (Some((organizer, instant)), Some(event)) = (said, self.file.events.get_mut(changed)) {
-                event.organizer = event.organizer.take().or(organizer);
-                event.origin.original = event.origin.original.or(Some(instant));
+            if let (Some((organizer, instant, whole_days)), Some(event)) = (said, self.file.events.get_mut(changed)) {
+                // (A name alone doesn't say who it is.)
+                if organizer.is_some() && event.organizer.as_ref().is_none_or(|who| who.email.trim().is_empty()) {
+                    event.organizer = organizer;
+                }
+                event.origin.original = event.origin.original.filter(|_| !whole_days).or(Some(instant));
             }
             if let Some(event) = self.file.events.get_mut(index)
                 && event.exceptions.len() < MAX_EXDATES
@@ -379,6 +381,8 @@ fn series_day(series: &Event, at: &Stamp, offset_at: OffsetAt) -> Date {
             let first = zone.wall(series.instants(offset_at).0);
             series.occurrence_day(zone.instant(DateTime { date: day, ..first }), offset_at)
         }
+        // A whole day named by a midnight is the day as written, wherever the calendar is shown.
+        _ if series.all_day && at.written.seconds_of_day() == 0 => at.written.date,
         _ => at.when.local(offset_at).date,
     }
 }
