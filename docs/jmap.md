@@ -57,6 +57,21 @@ to its server, and sends mail through it. The command line has no way to reach a
     (`-word`) finds it unless what is listed has the word, though its text may. Neither `hasattachment:yes` nor
     `-hasattachment:yes` finds it, the list's filter for attachments leaves it out, and Arrange By
     Attachments puts it with the messages that show none.
+  - **Its pictures on the web come through the server** (#1524), when the capability names where
+    (`imageProxyUrl`, an address template with `{url}`), so that a sender never sees your internet
+    address. You still ask for them as for any message's; then each is asked of that address with the
+    account's password or token in the `Authorization` field, never in the address, and checked like any
+    other picture (8 MB at the most, and a picture by its own bytes). The address must be an `https://` one
+    at the session's own server, port included. **Nothing is ever downloaded past the server**: when it is busy,
+    fails, sends the request on elsewhere or names an address that can't be used, while you aren't signed in
+    (after a restart too, until the password or token is typed), and when the session can't be read, the
+    picture stays a placeholder that says why, with Try again. Only when the session names no such address does the desktop app download the picture
+    itself, as for any account; the browser build can't. The account a message is in now decides: one you
+    move or copy to another account, or save and open from a file, has its pictures downloaded as that account's
+    are, and one you move into such an account has them come through its server. The pictures of a reply's
+    or a forward's original go the way the original's do, whichever account you write from. A picture kept on this
+    computer from before, for whatever account, is shown without asking anyone. In the browser build the
+    window decodes the bytes itself, so no `blob:` address is made.
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
   and mail gone from a mailbox small enough to be read whole in a run (no more messages than
   Messages to download per folder, nor than the server takes in one request).
