@@ -347,8 +347,9 @@ impl DavServer {
         let (was, stay) = (homes(self), homes(now));
         let here = place(href);
         let under = |(origin, path): &(String, String)| {
-            here.as_ref()
-                .is_some_and(|(o, p)| o == origin && (path.is_empty() || p.strip_prefix(path.as_str()).is_some_and(|rest| rest.starts_with('/'))))
+            here.as_ref().is_some_and(|(o, p)| {
+                o == origin && (path.is_empty() || p.strip_prefix(path.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+            })
         };
         !self.signs_in_as(now) || (!was.iter().all(|h| stay.contains(h)) && !stay.iter().any(under))
     }
