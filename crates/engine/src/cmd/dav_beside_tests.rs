@@ -351,3 +351,60 @@ fn a_calendar_an_undo_brings_back_is_looked_for_at_the_next_read() {
     apply(&mut s, id, Some(listing()), Vec::new());
     assert_eq!(second(&s).0, 0);
 }
+
+/// With as many collections as an account holds, what an undo brings back of a calendar the server
+/// dropped may have no room for where it was read up to: it still goes with the next whole listing,
+/// and only it does.
+#[test]
+fn a_calendar_an_undo_brings_back_over_the_cap_goes_with_the_next_listing() {
+    let (mut s, id) = session(AccountKind::Imap);
+    s.mailbox.account_mut(id).unwrap().oauth = None;
+    let home = "https://dav.example.org/card/ada/";
+    s.run("account.davSet", &json!({"id": id, "contactHomes": [home]})).unwrap();
+    second_comes(&mut s, id);
+    let books = |s: &mut Session, n: usize| {
+        let calendars = (0..n).map(|n| mailcraft_model::DavCalendar { href: format!("{home}{n}/"), ..Default::default() }).collect();
+        let a = s.mailbox.account(id).unwrap();
+        let download = mailcraft_model::DavDownload {
+            account: id,
+            email: ME.into(),
+            server: a.dav.as_ref().unwrap().identity(&a.email),
+            generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+            contacts: true,
+            listing: Some(mailcraft_model::DavListing { calendars, complete: true, capped: false }),
+            ..Default::default()
+        };
+        s.run("sync.applyDav", &json!({"result": download})).unwrap();
+    };
+    let most = mailcraft_model::DavServer::MAX_COLLECTIONS;
+    books(&mut s, most - 2);
+    // Others of the account: its own server's, and one on the web under an address of the homes.
+    let origin = |id_there: &str| mailcraft_model::Origin { account: id, id: id_there.into(), ..Default::default() };
+    s.mailbox.calendars.push(Calendar { id: 901, name: "Main".into(), origin: origin("cal-main"), ..Default::default() });
+    let web = format!("{SECOND}web/");
+    s.mailbox.calendars.push(Calendar {
+        id: 902,
+        name: "Web".into(),
+        origin: origin(&web),
+        subscription: Some(Default::default()),
+        ..Default::default()
+    });
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    apply(&mut s, id, Some(listing()), Vec::new());
+    books(&mut s, most - 1);
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != SECOND));
+    s.run("edit.undo", &json!({})).unwrap();
+    let back = s.mailbox.calendars.iter().find(|c| c.origin.id == SECOND).map(|c| c.id).unwrap();
+    assert_eq!(second(&s).2, None, "there is no room for where it was read up to");
+    // (One with an event of it that waits to be sent stays until that is settled.)
+    let event =
+        s.mailbox.add_event(Event { calendar: back, title: "Trip".into(), origin: origin(&format!("{SECOND}t.ics")), ..Default::default() }).unwrap();
+    s.mailbox.event_changes.push(mailcraft_model::remote::EventChange { account: id, event, ..Default::default() });
+    apply(&mut s, id, Some(listing()), Vec::new());
+    assert!(s.mailbox.calendar(back).is_some() && s.mailbox.event(event).is_some());
+    s.mailbox.event_changes.clear();
+    apply(&mut s, id, Some(listing()), Vec::new());
+    assert!(s.mailbox.calendar(back).is_none() && s.mailbox.event(event).is_none());
+    assert!([900, 901, 902].iter().all(|id| s.mailbox.calendar(*id).is_some()), "nothing else goes");
+    assert_eq!(of_dav(&s).0, 1);
+}

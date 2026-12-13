@@ -520,12 +520,17 @@ fn take_listing(
         // What the server no longer lists goes (first, so that a calendar that replaces one finds
         // its room), with its events and their documents.
         let keep: HashSet<&str> = listed.iter().map(|l| l.href.as_str()).collect();
-        let gone: Vec<String> = s
-            .mailbox
-            .account(account)
-            .and_then(|a| a.dav.as_ref())
-            .map(|d| d.collections.iter().filter(|c| !c.contacts && !keep.contains(c.href.as_str())).map(|c| c.href.clone()).collect())
-            .unwrap_or_default();
+        let states = s.mailbox.account(account).and_then(|a| a.dav.as_ref()).into_iter().flat_map(|d| &d.collections);
+        // (Also a calendar that an undo brought back without its state, for which there was no room.
+        // Only one at an address under the homes' servers: no other server names its calendars so.)
+        let here = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && !c.is_subscribed() && ok_collection(&c.origin.id));
+        let gone: HashSet<String> = states
+            .filter(|c| !c.contacts)
+            .map(|c| &c.href)
+            .chain(here.map(|c| &c.origin.id))
+            .filter(|href| !keep.contains(href.as_str()))
+            .cloned()
+            .collect();
         let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
         for href in gone {
             let ids: HashSet<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();
