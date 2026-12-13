@@ -72,6 +72,17 @@ to its server, and sends mail through it. The command line has no way to reach a
     or a forward's original go the way the original's do, whichever account you write from. A picture kept on this
     computer from before, for whatever account, is shown without asking anyone. In the browser build the
     window decodes the bytes itself, so no `blob:` address is made.
+    **MailCraft learns that a server does this from a Send/Receive that reaches it**, and goes by the last one:
+    until the first one that says so (an account just added, a server that begins to do it, a mailbox file from
+    before MailCraft knew of it), the pictures you ask for in that account are downloaded directly, as in
+    any JMAP account, and their senders' servers see your internet address. Asking every JMAP server before each
+    picture would leave an ordinary account without pictures whenever it isn't signed in. What was learnt stays through an
+    undo and a redo, and a server that can't be reached changes nothing.
+    A password or token the server turns down for a picture is turned down for the account, as in a
+    Send/Receive: it is forgotten, you are told, and no more pictures are asked for with it until you sign in again
+    with Send/Receive (the few already on their way finish). A server that says it is busy (429 or 503) is asked for no more
+    of them until the time it names has passed, an hour at the most, a minute when it names none; then Try
+    again loads them.
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
   and mail gone from a mailbox small enough to be read whole in a run (no more messages than
   Messages to download per folder, nor than the server takes in one request).

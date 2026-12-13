@@ -368,7 +368,7 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
 Gets the request for a picture the owner asked for.
 
 - `mailcraft_net::pictures::fetch` (`crates/net/src/pictures.rs`) is the only way a picture is
-  fetched. It sends the address and nothing else: no cookies, no referrer, no credentials.
+  fetched by MailCraft itself. It sends the address and nothing else: no cookies, no referrer, no credentials.
 - **No pivot into the owner's network:** public hosts only. Loopback, private, link-local,
   unique-local and similar addresses are refused, checked on every redirect and against the
   addresses actually connected to (DNS rebinding).
@@ -377,6 +377,11 @@ Gets the request for a picture the owner asked for.
   reader above.
 - The picture cache (`apps/mailcraft/src/picture_cache.rs`) names files by hashes and never writes
   the address; it is capped and read back through the same checks as a download.
+- In a JMAP account whose server stores every message encrypted and offers to fetch pictures, that
+  server is asked instead (`crates/jmap/src/pictures.rs`, #1524) and the picture host never sees the owner. The
+  credential goes to the session's own origin alone, no redirect is followed, and no failure falls back to a
+  direct download. One refusal of the credential stops them all, so a message with many pictures
+  can't lock the account.
 
 ### A reaction sent by one click
 
@@ -817,7 +822,7 @@ the file that holds it.
 **Trust boundaries.** Everything from outside is hostile and checked where it crosses in:
 messages and attachments (`crates/mime`, `crates/html`, `crates/ical`, `crates/vcard`,
 `crates/charset`); mail servers and Microsoft Graph (`crates/proto`, `crates/net`); the web, for
-pictures the owner asked for (`mailcraft_net::pictures::fetch`, the only way out); mailbox and
+pictures the owner asked for (`mailcraft_net::pictures::fetch`, the only way out but for the account's own server, `crates/jmap/src/pictures.rs`); mailbox and
 settings files (`crates/engine/src/store.rs`); commands from the control channel and MCP
 (`crates/engine`, the agent gate in `docs/mcp.md`).
 
