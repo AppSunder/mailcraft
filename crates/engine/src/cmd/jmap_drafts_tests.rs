@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use super::tests::{email, folder_here, here, marks, piece, run, session, window};
 use super::{apply_jmap_mail, jmap_mail_request};
 use crate::Session;
+use crate::cmd::graph_send::READABLE_COPY_HELD;
 
 /// An account whose server stores messages encrypted (or not), its mailboxes listed, and a draft saved.
 fn with_draft(encrypted: bool) -> (Session, Id, Id) {
@@ -38,7 +39,8 @@ fn deletions(s: &Session, account: Id) -> Vec<String> {
     changes
         .into_iter()
         .filter_map(|change| match change {
-            JmapChange::DestroyDraft { id, mailbox } if mailbox == "M3" => Some(id),
+            // (None named: the owner deleted the draft itself.)
+            JmapChange::DestroyDraft { id, mailbox } if mailbox == "M3" || mailbox.is_empty() => Some(id),
             JmapChange::Destroy { .. } | JmapChange::DestroyDraft { .. } => panic!("{change:?}"),
             _ => None,
         })
@@ -397,4 +399,131 @@ fn an_account_whose_server_stored_everything_encrypted_is_asked_as_one_and_told_
     // Once, and not of an account that never was one.
     let said = apply_jmap_mail(&mut s, JmapMailResult { encrypted_bodies: Some(false), ..piece(account) }).unwrap();
     assert!(lines(&said).is_empty());
+}
+
+/// A message written from `account` and sent, waiting in its Outbox.
+fn going(s: &mut Session, account: Id) -> Id {
+    s.run("mail.new", &json!({"account": account, "to": "bob@example.org", "subject": "Plans"})).unwrap();
+    s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap()
+}
+
+/// What the server says it stores, in a run that brings nothing else.
+fn says(s: &mut Session, account: Id, encrypted: bool) {
+    apply_jmap_mail(s, JmapMailResult { encrypted_bodies: Some(encrypted), ..piece(account) }).unwrap();
+}
+
+/// The messages the next run would send, once it has begun.
+fn sends(s: &mut Session, account: Id) -> Vec<Id> {
+    s.run("sync.jmapRequest", &json!({"account": account})).unwrap();
+    jmap_mail_request(s, account, true).unwrap().sends.iter().map(|send| send.message).collect()
+}
+
+fn held(s: &Session, id: Id) -> bool {
+    draft(s, id).held == READABLE_COPY_HELD
+}
+
+#[test]
+fn nothing_is_sent_after_a_server_stopped_encrypting_until_the_owner_agrees() {
+    let (mut s, account, _) = with_draft(true);
+    let later = going(&mut s, account);
+    let hour = s.now() + 3_600;
+    s.mailbox.message_mut(later).unwrap().send_at = Some(hour);
+    assert!(sends(&mut s, account).is_empty());
+    // It stops in a run that has nothing to send, and another such run follows.
+    says(&mut s, account, false);
+    says(&mut s, account, false);
+    let now = going(&mut s, account);
+    assert!(jmap_mail_request(&s, account, true).unwrap().sends.is_empty(), "nor before a run has held it");
+    assert!(sends(&mut s, account).is_empty() && held(&s, now) && !held(&s, later), "not due yet");
+    // What was scheduled before is held when it is due.
+    s.mailbox.message_mut(later).unwrap().send_at = Some(0);
+    assert!(sends(&mut s, account).is_empty() && held(&s, later));
+    // The mailbox file keeps it, and an undo doesn't take it away.
+    let a = serde_json::to_value(s.mailbox.account(account).unwrap()).unwrap();
+    assert!(serde_json::from_value::<mailcraft_model::Account>(a).unwrap().encrypted_ended);
+
+    // The owner's yes is for the account: this one goes, and what is sent after it. The other waits for its own.
+    s.run("mail.sendAgain", &json!({"id": now})).unwrap();
+    assert_eq!(sends(&mut s, account), [now]);
+    assert!(held(&s, later) && !s.mailbox.account(account).unwrap().encrypted_ended);
+    let next = going(&mut s, account);
+    assert_eq!(sends(&mut s, account), [now, next]);
+}
+
+#[test]
+fn a_server_that_encrypts_again_ends_the_hold_by_itself() {
+    let (mut s, account, _) = with_draft(true);
+    says(&mut s, account, false);
+    let id = going(&mut s, account);
+    assert!(sends(&mut s, account).is_empty() && held(&s, id));
+    says(&mut s, account, true);
+    assert_eq!(sends(&mut s, account), [id]);
+    assert!(jmap_mail_request(&s, account, true).unwrap().encrypted, "and only to one that still does");
+    // Gone again: asked again.
+    says(&mut s, account, false);
+    assert!(sends(&mut s, account).is_empty() && held(&s, id));
+}
+
+#[test]
+fn undo_and_redo_leave_what_the_server_said_of_itself() {
+    let (mut s, account, _) = with_draft(true);
+    s.run("compose.discard", &json!({})).unwrap();
+    says(&mut s, account, false);
+    for command in ["edit.undo", "edit.redo"] {
+        s.run(command, &json!({})).unwrap();
+        let a = s.mailbox.account(account).unwrap();
+        assert!(!a.encrypted_bodies && a.encrypted_ended, "{command}");
+    }
+}
+
+#[test]
+fn a_draft_another_program_sent_is_not_written_over_nor_deleted_by_the_window_it_is_open_in() {
+    let open = || {
+        let (mut s, account, id) = with_draft(true);
+        answer(&mut s, account, id, 1, "D1", "");
+        run(&mut s, account, vec![window("M3", vec![], true), window("M2", vec![there("D1", false)], true)], true);
+        assert!(!draft(&s, id).draft);
+        (s, account, id)
+    };
+    let sent_is_left = |s: &Session, account: Id, id: Id| {
+        let m = draft(s, id);
+        assert!(!m.draft && m.folder == folder_here(s, account, "M2") && m.server.as_ref().unwrap().id == "D1");
+        assert!(jmap_mail_request(s, account, true).unwrap().changes.is_empty());
+    };
+    // Saved again, it is a new draft, stored once and for good.
+    let (mut s, account, id) = open();
+    let new = save(&mut s);
+    assert_ne!(new, id);
+    sent_is_left(&s, account, id);
+    assert_eq!(up(&s, account).iter().map(|d| (d.message, d.saves)).collect::<Vec<_>>(), [(new, 1)]);
+    answer(&mut s, account, new, 1, "D2", "");
+    assert!(up(&s, account).is_empty() && deletions(&s, account).is_empty());
+    // Discarded, or sent from here too.
+    for command in ["compose.discard", "compose.send"] {
+        let (mut s, account, id) = open();
+        s.run(command, &json!({})).unwrap();
+        sent_is_left(&s, account, id);
+    }
+}
+
+#[test]
+fn the_answer_to_the_draft_as_it_is_now_is_never_late() {
+    let (mut s, account, id) = with_draft(true);
+    for n in 2..=5 {
+        save(&mut s);
+        answer(&mut s, account, id, n, &format!("D{n}"), "");
+    }
+    let before = deletions(&s, account);
+    // Its saves are counted afresh: its copy was deleted elsewhere, and Encrypt turned on and off again.
+    let m = s.mailbox.message_mut(id).unwrap();
+    (m.server, m.server_draft) = (None, None);
+    save(&mut s);
+    assert_eq!(up(&s, account)[0].saves, 1);
+    answer(&mut s, account, id, 1, "D9", "");
+    assert!(up(&s, account).is_empty() && draft(&s, id).server.as_ref().unwrap().id == "D9");
+    assert_eq!(deletions(&s, account), before);
+    // One of more saves than it has is from before that: its copy goes, and the draft's own stays.
+    answer(&mut s, account, id, 6, "D6", "");
+    assert_eq!(draft(&s, id).server.as_ref().unwrap().id, "D9");
+    assert_eq!(deletions(&s, account).last().unwrap(), "D6");
 }

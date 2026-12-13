@@ -161,14 +161,39 @@ fn own_smime(address: &str, signing: Option<&str>, now: i64) -> Option<Vec<u8>> 
 fn own_openpgp(address: &str, signing: Option<&str>, now: i64) -> Option<Vec<u8>> {
     let gpg = crate::signing::gpg().ok()?;
     let export = crate::signing::exported(&gpg, &crate::signing::own_keys(&gpg).ok()?).ok()?;
-    let found = mailcraft_openpgp::encryption_certificates(&export, u64::try_from(now).unwrap_or(0));
-    // (Not one it would be encrypted to with a subkey whose secret is elsewhere: it couldn't be read here.)
-    let absent = gpg.absent().ok()?;
+    for_address(mailcraft_openpgp::encryption_certificates(&export, u64::try_from(now).unwrap_or(0)), address, signing)
+}
+
+/// Of `found`, the certificate for `address`: the one for the key signed with, else the first.
+fn for_address(found: Vec<mailcraft_openpgp::Certificate>, address: &str, signing: Option<&str>) -> Option<Vec<u8>> {
     found
         .into_iter()
-        .filter(|c| c.addresses.iter().any(|a| a.eq_ignore_ascii_case(address)) && !absent.iter().any(|a| a.eq_ignore_ascii_case(&c.encrypts_to)))
+        .filter(|c| c.addresses.iter().any(|a| a.eq_ignore_ascii_case(address)))
         .min_by_key(|c| !signing.is_some_and(|s| s.eq_ignore_ascii_case(&c.fingerprint)))
         .map(|c| c.bytes)
+}
+
+const NO_COPY_KEY: &str = "no OpenPGP key of your own for this account's address, in use now, was found with GnuPG on this computer";
+const COPY_KEY_ELSEWHERE: &str = "the secret half of your OpenPGP encryption key for this account's address isn't on this computer, so a copy encrypted to it couldn't be read here";
+
+/// The owner's own OpenPGP key for the only copy a server keeps of a message (#1523): one that can be
+/// read here, so never with an encryption key whose secret half GnuPG says isn't here.
+pub(crate) fn copy_key(address: &str, signing: Option<&str>, now: i64) -> Result<Vec<u8>, String> {
+    let gpg = crate::signing::gpg().map_err(|_| NO_COPY_KEY)?;
+    let own = crate::signing::own_keys(&gpg).map_err(|_| NO_COPY_KEY)?;
+    let export = crate::signing::exported(&gpg, &own).map_err(|_| NO_COPY_KEY)?;
+    copy_key_in(&export, &gpg.absent().map_err(|_| NO_COPY_KEY)?, address, signing, now)
+}
+
+/// [`copy_key`] of the keys in `export`, the secret halves of `absent` not being here.
+pub(crate) fn copy_key_in(export: &[u8], absent: &[String], address: &str, signing: Option<&str>, now: i64) -> Result<Vec<u8>, String> {
+    let now = u64::try_from(now).unwrap_or(0);
+    let here = mailcraft_openpgp::encryption_certificates_without(export, now, absent);
+    for_address(here, address, signing).ok_or_else(|| {
+        let elsewhere = for_address(mailcraft_openpgp::encryption_certificates(export, now), address, signing).is_some();
+        let why = if elsewhere { COPY_KEY_ELSEWHERE } else { NO_COPY_KEY };
+        why.to_string()
+    })
 }
 
 /// Whether the owner's own key `key`, found a while ago, can still be encrypted to at `now`.

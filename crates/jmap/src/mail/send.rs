@@ -31,8 +31,7 @@
 //! again when the submission is turned away with nothing sent. One that can't be, or whose run ended or was
 //! stopped between the import and the submission, stays in Sent with its draft mark.)
 //! An account whose server said at the last run that it stores every message encrypted, and doesn't now, is sent
-//! nothing: each message is held with why, and the run says nothing of the change, which a run that sends
-//! nothing brings to the engine, and the engine to the owner.
+//! nothing, and the run says what the server says: the engine then holds what is to be sent until the owner agrees.
 //!
 //! **The message** is written by the program's own writer, without a `Bcc` field: who is named there is in
 //! the envelope only. Every recipient is checked before anything is asked (an address with a space, a line
@@ -127,7 +126,6 @@ pub(super) const NO_SUBMISSION: &str = "this server does not send mail for the a
 pub(super) const NO_IDENTITY: &str = "the server has no sending identity for this account's address";
 pub(super) const NO_MAILBOX: &str = "the server has no Sent or Drafts mailbox to file the message in";
 pub(super) const BAD_SENDER: &str = "this account's address isn't one mail can be sent from";
-pub(super) const NO_LONGER_ENCRYPTED: &str = "this server kept only encrypted mail until now and no longer says that it does, so nothing was sent: Send Again after the next Send/Receive sends it, and the server then keeps a copy it can read";
 pub(super) const NOTHING: &str = "the message has nothing to send";
 /// Why a message that was to be Digitally signed and wasn't goes nowhere (#30).
 pub(super) const NOT_SIGNED: &str = "it was to be Digitally signed and wasn't, so it wasn't sent";
@@ -519,6 +517,12 @@ impl<H: HttpExchange> Run<'_, H> {
         if sends.is_empty() {
             return Ok(());
         }
+        // What such a server kept encrypted it would keep readable from now on: the engine holds the messages
+        // until the owner agrees to that.
+        if self.request.encrypted && self.encrypted.is_none() {
+            log::info!("jmap mail: the server no longer says that it stores messages encrypted; nothing is sent");
+            return Ok(());
+        }
         let mut report = |message: mailcraft_model::Id, outcome: SendOutcome| {
             let done = SendDone { message, outcome, ..Default::default() };
             emit(self.piece(JmapMailResult { sent: vec![done], partial: true, ..Default::default() }));
@@ -528,12 +532,6 @@ impl<H: HttpExchange> Run<'_, H> {
         if !client.has_capability(CAPABILITY_SUBMISSION) || !client.account_has_capability(CAPABILITY_SUBMISSION) {
             log::info!("jmap mail: the server offers no submission; what waits in the Outbox is held");
             hold_all(NO_SUBMISSION);
-            return Ok(());
-        }
-        // What such a server kept encrypted it would keep readable from now on: never without the owner's knowing.
-        if self.request.encrypted && self.encrypted.is_none() {
-            log::info!("jmap mail: the server no longer says that it stores messages encrypted; what waits in the Outbox is held");
-            hold_all(NO_LONGER_ENCRYPTED);
             return Ok(());
         }
         if !is_address(&self.request.email) {

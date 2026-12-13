@@ -3240,6 +3240,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let emoji = crate::cmd::react::canonical(st("emoji")).unwrap_or("an emoji");
             format!("send {emoji} as a reaction to the sender of {}", messages_text(s, &taken(params)))
         }
+        // (It is the owner's yes for the account too, #1523: never asked as a plain Send Again.)
+        "mail.sendAgain"
+            if taken(params).iter().any(|id| s.mailbox.message(*id).is_some_and(|m| m.held == crate::cmd::graph_send::READABLE_COPY_HELD)) =>
+        {
+            format!(
+                "send {} again, and let the server of its account keep a copy that it can read of this and of everything sent from the account after it",
+                messages_text(s, &taken(params))
+            )
+        }
         "mail.setSendTime" => {
             let when = match params.get("at") {
                 Some(Value::Null) => "the next Send/Receive".to_string(),

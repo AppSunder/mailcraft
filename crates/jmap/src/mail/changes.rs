@@ -20,7 +20,8 @@
 //!   `Email/get` says that it still has `$draft` and lies in the mailbox it was in and in no other, and
 //!   the `Email/set` that destroys it names the state that was said in (`ifInState`), so that a server where
 //!   anything changed in between destroys nothing and is asked again at the next run. One that is
-//!   no such draft any more (another program sent it, or moved it) is left, and is done with.
+//!   no such draft any more (another program sent it, or moved it) is left, and is done with. (A draft the owner
+//!   deleted names no mailbox: that it is a draft still is enough.)
 //! - **Order within a run.** When a move gives an email a new id, the later changes of the run name it by
 //!   that one. After a change of an email was refused or went unanswered, the later changes of that email
 //!   wait for the next run, and after a call failed as a whole all the rest do.
@@ -61,7 +62,7 @@ fn plan(change: &JmapChange, renamed: &HashMap<String, String>) -> Plan {
     }
     match change {
         JmapChange::Move { from, to, .. } if Id::new(from).is_err() || Id::new(to).is_err() => return Plan::Refuse(NOT_A_MAILBOX),
-        JmapChange::DestroyDraft { mailbox, .. } if Id::new(mailbox).is_err() => return Plan::Refuse(NOT_A_MAILBOX),
+        JmapChange::DestroyDraft { mailbox, .. } if !mailbox.is_empty() && Id::new(mailbox).is_err() => return Plan::Refuse(NOT_A_MAILBOX),
         JmapChange::Keywords { read: None, flagged: None, answered: None, forwarded: None, .. } => return Plan::Nothing,
         _ => {}
     }
@@ -135,11 +136,12 @@ pub(super) fn outcome_of(answer: &Value, change: &JmapChange, id: &str, secrets:
     })
 }
 
-/// Whether the email `email` (its id, keywords and mailboxes) is a draft that lies in `mailbox` alone.
+/// Whether the email `email` (its id, keywords and mailboxes) is a draft that lies in `mailbox` alone, or
+/// anywhere when `mailbox` is empty.
 fn is_draft_in(email: &Value, mailbox: &str) -> bool {
     let set = |map: &str, key: &str| email.get(map).and_then(|map| map.get(key)) == Some(&Value::Bool(true));
     let elsewhere = email.get("mailboxIds").and_then(Value::as_object).is_none_or(|all| all.keys().any(|id| id != mailbox));
-    set("keywords", "$draft") && set("mailboxIds", mailbox) && !elsewhere
+    set("keywords", "$draft") && (mailbox.is_empty() || (set("mailboxIds", mailbox) && !elsewhere))
 }
 
 impl<H: HttpExchange> Run<'_, H> {

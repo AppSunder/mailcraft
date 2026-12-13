@@ -21902,8 +21902,8 @@ msgstr[1] "ანგარიშის {account} სერვერი მოწ
 #. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
-msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
-msgstr "{name}-ის სერვერი აღარ აცხადებს, რომ მხოლოდ დაშიფრულ ფოსტას ინახავს: ამიერიდან გაგზავნილის ასლს ისე შეინახავს, რომ მისი წაკითხვა შეეძლება"
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "{name}-ის სერვერი აღარ აცხადებს, რომ მხოლოდ დაშიფრულ ფოსტას ინახავს: ამ ანგარიშიდან გაგზავნილი წერილები გასაგზავნებში დაელოდება, სანამ არ დაეთანხმებით, რომ მან წასაკითხი ასლი შეინახოს"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

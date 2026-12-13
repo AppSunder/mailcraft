@@ -16,7 +16,7 @@ use serde_json::json;
 
 use super::changes_tests::{ID, ME, calls_of, is_upload, last, sent_of, status_reply};
 use super::sealed::{CANT_SEAL, CANT_TAKE};
-use super::send::{COPY_LOST, NO_LONGER_ENCRYPTED, NOT_SIGNED, TOO_LARGE, written};
+use super::send::{COPY_LOST, NOT_SIGNED, TOO_LARGE, written};
 use super::*;
 use crate::standin::{ENCRYPTED_PROPERTIES, SESSION, StandIn, TOKEN};
 use crate::{CAPABILITY_CORE, CAPABILITY_ENCRYPTED_BODIES, CAPABILITY_SUBMISSION, Credentials, HttpRequest, HttpResponse, Method, block_on};
@@ -442,19 +442,15 @@ fn a_message_to_be_signed_goes_as_the_signed_one_or_not_at_all() {
 }
 
 #[test]
-fn a_server_that_no_longer_says_it_stores_messages_encrypted_is_sent_nothing_until_that_is_known_here() {
+fn a_server_that_no_longer_says_it_stores_messages_encrypted_is_sent_nothing() {
     let stand_in = world(says());
     stand_in.with(|d| d.encrypted_bodies = None);
     let wire = Wire::over(&stand_in, |_| Way::Through);
     let asked = |sends| JmapMailRequest { encrypted: true, sends, ..Default::default() };
     let pieces = run_of(&wire, Some(&seal), asked(vec![outbox(41, message()), outbox(42, message())]));
-    let sent = sent_of(&pieces);
-    assert_eq!((sent.len(), why_of(&sent[..1]), why_of(&sent[1..])), (2, NO_LONGER_ENCRYPTED, NO_LONGER_ENCRYPTED));
-    assert!(wire.uploads().is_empty() && wire.args_of("Email/import").is_empty());
-    // That run says nothing of what the server stores, so that no later send is one nobody was told of; a
-    // run that sends nothing does.
-    assert!(pieces.iter().all(|piece| piece.encrypted_bodies.is_none()));
-    assert!(run_of(&wire, Some(&seal), asked(Vec::new())).iter().all(|piece| piece.encrypted_bodies == Some(false)));
+    assert!(sent_of(&pieces).is_empty() && wire.uploads().is_empty() && wire.args_of("Email/import").is_empty());
+    // It says what the server says, and the engine holds them until the owner agrees.
+    assert!(last(&pieces).whole && pieces.iter().all(|piece| piece.encrypted_bodies == Some(false)), "{:?}", last(&pieces).errors);
 }
 
 #[test]

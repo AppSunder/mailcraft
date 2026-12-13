@@ -21938,8 +21938,8 @@ msgstr[2] "Serverul contului {account} anunță cele {n} de persoane invitate, c
 #. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
-msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
-msgstr "Serverul contului {name} nu mai declară că păstrează doar e-mailuri criptate: din ce trimiteți de acum înainte păstrează o copie pe care o poate citi"
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "Serverul contului {name} nu mai declară că păstrează doar e-mailuri criptate: ce trimiteți din acest cont așteaptă în Mesaje de trimis până acceptați să păstreze o copie pe care o poate citi"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

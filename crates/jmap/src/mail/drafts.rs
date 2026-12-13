@@ -17,7 +17,7 @@ use serde_json::Value;
 use super::sealed::{Sealed, sealed};
 use super::send::{TOO_LARGE, UPLOAD_LOST, import_arguments, made_of, plain_refusal, written_as};
 use super::{Run, Stop, arguments, mail_request, said};
-use crate::{CAPABILITY_ENCRYPTED_BODIES, CallFailure, HttpExchange};
+use crate::{CAPABILITY_ENCRYPTED_BODIES, CallFailure, Error, Failure, HttpExchange};
 
 /// The most an answer to an import may be, in bytes.
 const IMPORT_BYTES: usize = 1 << 20;
@@ -91,7 +91,7 @@ impl<H: HttpExchange> Run<'_, H> {
     async fn import(&self, draft: &JmapDraftUp, octets: Vec<u8>, header: &Value) -> (Option<Result<String, NotSaved>>, Option<Stop>) {
         let blob = match self.upload(octets).await {
             Ok(blob) => blob,
-            Err(fate) => return Self::not_saved(*fate),
+            Err(fate) => return self.not_saved(*fate),
         };
         let built = mail_request(IMPORT_BYTES).and_then(|mut request| {
             request.using(CAPABILITY_ENCRYPTED_BODIES)?;
@@ -105,7 +105,7 @@ impl<H: HttpExchange> Run<'_, H> {
         };
         let imported = match self.connection.call(&request, &self.secrets).await {
             Ok(mut answers) => answers.take_named(&call, "Email/import"),
-            Err(error) => return Self::not_saved(self.after_asking(error)),
+            Err(error) => return self.not_saved(self.after_asking(error)),
         };
         if let Some(id) = made_of(&imported) {
             return (Some(Ok(id)), None);
@@ -123,12 +123,19 @@ impl<H: HttpExchange> Run<'_, H> {
         (Some(Err(why.into())), None)
     }
 
-    /// What a request for a draft that failed as a whole means, read as it is for a message being sent.
-    fn not_saved((outcome, stop): super::send::Fate) -> (Option<Result<String, NotSaved>>, Option<Stop>) {
+    /// What a request for a draft that failed as a whole means, read as it is for a message being sent. One the
+    /// server failed at (an HTTP status of 500 and up that isn't a busy server's) is this draft's trouble: it is
+    /// said, and the drafts after it go up.
+    fn not_saved(&self, (outcome, stop): super::send::Fate) -> (Option<Result<String, NotSaved>>, Option<Stop>) {
         let why = outcome.map(|outcome| match outcome {
             SendOutcome::Held { lost: false, why } => why,
             _ => DRAFT_LOST.to_string(),
         });
-        (why.map(|why| Err(why.into())), stop)
+        match stop {
+            Some(Stop::Down(Failure::Request(error @ Error::Http { status: 500..=599, .. }))) => {
+                (Some(Err(why.unwrap_or_else(|| self.said(&error)).into())), None)
+            }
+            stop => (why.map(|why| Err(why.into())), stop),
+        }
     }
 }

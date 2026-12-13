@@ -64,8 +64,6 @@ impl std::error::Error for EncryptError {}
 pub struct Certificate {
     /// The primary key's fingerprint, in hex.
     pub fingerprint: String,
-    /// The fingerprint of the key in it that is encrypted to (the primary key or a subkey), in hex.
-    pub encrypts_to: String,
     /// The addresses of its User IDs.
     pub addresses: Vec<String>,
     /// The certificate as binary OpenPGP packets, as [`encrypt`] takes it.
@@ -137,6 +135,13 @@ pub fn can_encrypt_to(bytes: &[u8], now: u64) -> Result<(), &'static str> {
 /// The certificates in `bytes` (binary or armoured, as `gpg --export` writes them) that mail may
 /// be encrypted to at `now`, at most 64. Nothing is trusted here: it is the owner's own keyring.
 pub fn encryption_certificates(bytes: &[u8], now: u64) -> Vec<Certificate> {
+    encryption_certificates_without(bytes, now, &[])
+}
+
+/// [`encryption_certificates`], each without its subkeys whose fingerprints (hex) are in `absent`, as
+/// their secret halves aren't here: what is encrypted to one that is left can be read here.
+pub fn encryption_certificates_without(bytes: &[u8], now: u64, absent: &[String]) -> Vec<Certificate> {
+    let is_absent = |fingerprint: &str| absent.iter().any(|a| a.eq_ignore_ascii_case(fingerprint));
     const MAX_FOUND: usize = 64;
     let mut out = Vec::new();
     if bytes.len() > crate::sign::MAX_INPUT {
@@ -147,20 +152,16 @@ pub fn encryption_certificates(bytes: &[u8], now: u64) -> Vec<Certificate> {
     let mut budget = Budget::new(16_384);
     for block in &blocks {
         for piece in crate::sign::split_certificates(block, 1_024) {
-            let Some(Ok(key)) = crate::guard(|| pgp::composed::Deserializable::from_bytes(piece)) else { continue };
+            let Some(Ok(mut key)) = crate::guard(|| <pgp::composed::SignedPublicKey as pgp::composed::Deserializable>::from_bytes(piece)) else {
+                continue;
+            };
+            key.public_subkeys.retain(|sub| !is_absent(&format!("{:X}", sub.key.fingerprint())));
             let Some(Some(key)) = crate::guard(|| PublicKey::checked(key, &mut budget)) else { continue };
             if out.len() >= MAX_FOUND {
                 return out;
             }
-            if let Ok(to) = usable(&key, now) {
-                let subkey = to.subkey.and_then(|i| key.inner().public_subkeys.get(i));
-                let encrypts_to = subkey.map_or_else(|| key.fingerprint().to_hex(), |sub| format!("{:X}", sub.key.fingerprint()));
-                out.push(Certificate {
-                    fingerprint: key.fingerprint().to_hex(),
-                    encrypts_to,
-                    addresses: key.addresses().to_vec(),
-                    bytes: key.to_bytes(),
-                });
+            if usable(&key, now).is_ok_and(|to| to.subkey.is_some() || !is_absent(&key.fingerprint().to_hex())) {
+                out.push(Certificate { fingerprint: key.fingerprint().to_hex(), addresses: key.addresses().to_vec(), bytes: key.to_bytes() });
             }
         }
     }

@@ -565,6 +565,13 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         }
     }
     out.gone_with_folders = parked;
+    // What a JMAP server last said of what it stores, and whether the owner agreed to what that means
+    // for what is sent (#1523), are no change to undo.
+    for a in &mut out.accounts {
+        if let Some(is) = now.account(a.id) {
+            (a.encrypted_bodies, a.encrypted_ended) = (is.encrypted_bodies, is.encrypted_ended);
+        }
+    }
     returned(&mut out, now);
     dav_stay(&mut out, touched, now);
     events_stay(&mut out, touched, now);

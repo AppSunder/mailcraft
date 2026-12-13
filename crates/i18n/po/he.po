@@ -21904,8 +21904,8 @@ msgstr[1] "השרת של {account} מודיע ל־{n} האנשים המוזמנ�
 #. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
-msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
-msgstr "השרת של {name} כבר אינו מציין שהוא שומר רק דואר מוצפן: מעתה הוא שומר עותק שהוא יכול לקרוא של מה שתשלחו"
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "השרת של {name} כבר אינו מציין שהוא שומר רק דואר מוצפן: מה שתשלחו מחשבון זה ממתין בתיבת הדואר היוצא עד שתסכימו שישמור עותק שהוא יכול לקרוא"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

@@ -210,6 +210,12 @@ pub fn draft_gone(s: &Session, c: &Compose) -> bool {
     c.draft.is_some_and(|d| s.mailbox.message(d).is_none())
 }
 
+/// The draft the message being written was last saved as, while that is a draft: one another program
+/// sent meanwhile is a message sent, never written over nor deleted from here (#1523).
+fn draft_still(s: &Session, c: &Compose) -> Option<Id> {
+    c.draft.filter(|d| s.mailbox.message(*d).is_some_and(|m| m.draft))
+}
+
 /// Whether the owner is asked before `c` is closed: changed since it was saved, its draft gone
 /// (#494), or in Drafts only by the background saves, which Don't Save takes out again (#286).
 pub fn unsaved(s: &Session, c: &Compose) -> bool {
@@ -2508,7 +2514,7 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     if !queued {
         s.mailbox.mark_answered(id);
     }
-    if let Some(d) = c.draft {
+    if let Some(d) = draft_still(s, &c) {
         // The draft became this message: one the server has goes from there by being sent, not
         // by being deleted.
         let _ = if as_draft { s.mailbox.forget_message(d) } else { s.mailbox.remove_message(d) };
@@ -2552,7 +2558,8 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     };
     // Whole, so that what the server had of it is worked out from its real content (R6.1); as it
     // is when that can't be read.
-    let old = c.draft.and_then(|d| s.loaded_message(d).ok().map(|m| Message::clone(&m)).or_else(|| s.mailbox.message(d).cloned()));
+    // (Not what is a draft no more: another program sent it, and what is written here is a new one, #1523.)
+    let old = draft_still(s, &c).and_then(|d| s.loaded_message(d).ok().map(|m| Message::clone(&m)).or_else(|| s.mailbox.message(d).cloned()));
     let mut m = build_as(s, &c, false, old.as_ref().map(|o| o.message_id.as_str()).filter(|id| !id.is_empty()))?;
     m.draft = true;
     // A draft is editable state, not the outgoing plain-text representation. Keep its pictures
@@ -2713,8 +2720,7 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
     // But what only the background saves put in Drafts goes with Don't Save (#286), as Discard
     // takes a draft away (a Microsoft account's from its server too).
     if p::bool(v, "discard") == Some(true)
-        && let Some(d) = closed.filter(|c| c.autosaved).and_then(|c| c.draft)
-        && s.mailbox.message(d).is_some()
+        && let Some(d) = closed.filter(|c| c.autosaved).and_then(|c| draft_still(s, &c))
     {
         match s.mailbox.remove_message(d) {
             // (Closing is no step to undo, but the mailbox changed and is saved.)
@@ -2733,9 +2739,13 @@ fn pop_out(s: &mut Session, _: &Value) -> CmdResult {
 }
 
 fn discard(s: &mut Session, _: &Value) -> CmdResult {
-    let draft = s.compose.take().and_then(|c| c.draft);
+    let written = s.compose.take();
     // Already gone is fine. (One a JMAP account's server has goes there too, with the next run.)
-    let deleted = draft.is_some_and(|d| s.mailbox.remove_message(d).is_ok() || s.mailbox.message(d).is_none());
+    let still = written.as_ref().and_then(|c| draft_still(s, c));
+    let deleted = match still {
+        Some(d) => s.mailbox.remove_message(d).is_ok() || s.mailbox.message(d).is_none(),
+        None => written.is_some_and(|c| draft_gone(s, &c)),
+    };
     Ok(json!({"draftDeleted": deleted}))
 }
 

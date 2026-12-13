@@ -665,6 +665,10 @@ pub struct Account {
     /// so, and in a file from before there was one.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub encrypted_bodies: bool,
+    /// That server stopped saying so (#1523), and the owner hasn't agreed yet that it keeps what is
+    /// sent as it can read it: until they do, or it says so again, nothing is sent from the account.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub encrypted_ended: bool,
     /// For an [`AccountKind::Exchange`] account: where its Exchange Web Services are, the user
     /// name it signs in with and the certificate it trusts ([`EwsServer`]). Plain settings: the
     /// password is never kept here. `None` for every other account, and in a file from before
@@ -1321,7 +1325,8 @@ pub enum Queued {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DraftCopy {
-    /// The mailbox it lay in.
+    /// The mailbox it lay in: a copy a newer one took the place of goes only from there. Empty when
+    /// the owner deleted the draft, which goes wherever it lies, as long as it is a draft.
     pub mailbox: String,
     /// The draft here that takes its place, in another account: until that is stored there (it
     /// waits to go up no longer, or is gone), this one stays.

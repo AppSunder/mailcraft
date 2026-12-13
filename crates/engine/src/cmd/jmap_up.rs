@@ -88,7 +88,7 @@ pub fn changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<JmapChange>, usi
             // isn't known can't be told to be a draft still: it stays.)
             Some(copy) => {
                 let waits = |m: &Message| m.draft && m.server_draft.as_ref().is_some_and(|sd| sd.pending);
-                if is_id(&copy.mailbox) && !copy.after.and_then(|after| mb.message(after)).is_some_and(waits) {
+                if (copy.mailbox.is_empty() || is_id(&copy.mailbox)) && !copy.after.and_then(|after| mb.message(after)).is_some_and(waits) {
                     note(&|| JmapChange::DestroyDraft { id: id.clone(), mailbox: copy.mailbox.clone() });
                 }
             }
@@ -108,7 +108,7 @@ pub fn unpushed(mb: &Mailbox, account: Id) -> usize {
 fn bounded_change(done: &mut JmapChangeDone) -> bool {
     let named = match &done.change {
         JmapChange::Keywords { id, .. } | JmapChange::Destroy { id } => is_id(id),
-        JmapChange::DestroyDraft { id, mailbox } => is_id(id) && is_id(mailbox),
+        JmapChange::DestroyDraft { id, mailbox } => is_id(id) && (mailbox.is_empty() || is_id(mailbox)),
         JmapChange::Move { id, from, to, .. } => is_id(id) && is_id(from) && is_id(to),
     };
     match &mut done.outcome {
@@ -223,7 +223,7 @@ fn moved_while_deleted(mb: &mut Mailbox, account: Id, id: &str, to: &str, outcom
             continue;
         }
         changed = true;
-        if let Some(copy) = draft {
+        if let Some(copy) = draft.as_mut().filter(|copy| !copy.mailbox.is_empty()) {
             copy.mailbox = to.to_string();
         }
         if let Some(server) = kept.as_mut().and_then(|kept| kept.server.as_mut()) {

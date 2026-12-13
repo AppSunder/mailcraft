@@ -217,9 +217,8 @@ pub(crate) fn run_mail_with(request: &JmapMailRequest, secret: &str, stop: &Stop
 
 /// The owner's own OpenPGP key for `address`: one GnuPG has the secret half of here, whose User ID names the
 /// address and which can be encrypted to now. Never a key that only came in with a message.
-fn openpgp_key(format: SignatureFormat, address: &str, signing: Option<&str>, now: i64) -> Result<Vec<u8>, String> {
-    crate::encrypting::own_key(format, address, signing, now)
-        .map_err(|_| "no OpenPGP key of your own for this account's address, in use now, was found with GnuPG on this computer".into())
+fn openpgp_key(_: SignatureFormat, address: &str, signing: Option<&str>, now: i64) -> Result<Vec<u8>, String> {
+    crate::encrypting::copy_key(address, signing, now)
 }
 
 /// [`run_mail_with`], with what encrypts to the owner's own key for a server that keeps only encrypted mail.

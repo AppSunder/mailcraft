@@ -535,10 +535,7 @@ impl<'a, H: HttpExchange> Run<'a, H> {
             account: self.request.account,
             email: self.request.email.clone(),
             session: self.request.session.clone(),
-            // (That a server stopped saying so is not for a run that held mail for it to pass on: the next one
-            // would send, and nobody was told, #1523.)
-            encrypted_bodies: (self.encrypted.is_some() || !self.request.encrypted || self.request.sends.is_empty())
-                .then_some(self.encrypted.is_some()),
+            encrypted_bodies: Some(self.encrypted.is_some()),
             ..piece
         }
     }

@@ -16,7 +16,7 @@ use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
 
 use crate::fixtures::*;
-use crate::{EncryptError, MAX_RECIPIENTS, can_encrypt_to, encrypt, encryption_certificates};
+use crate::{EncryptError, MAX_RECIPIENTS, can_encrypt_to, encrypt, encryption_certificates, encryption_certificates_without};
 
 const CONTENT: &[u8] = b"Content-Type: text/plain; charset=utf-8\r\n\r\nThe minutes are attached.\r\n";
 const ALICE: &str = "Alice <alice@example.org>";
@@ -202,6 +202,35 @@ fn a_source_that_fails_for_an_rsa_key_ends_and_makes_nothing() {
     }
 }
 
+/// #1523: a subkey whose secret half is elsewhere is passed over for an older one that is here.
+#[test]
+fn a_subkey_whose_secret_is_elsewhere_is_left_out_of_the_certificate() {
+    use pgp::types::KeyDetails;
+    let mut params = SecretKeyParamsBuilder::default();
+    params.key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(ALICE.into());
+    let sub = || {
+        let mut s = SubkeyParamsBuilder::default();
+        s.key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy)).can_sign(false).can_encrypt(EncryptionCaps::All);
+        s.build().unwrap()
+    };
+    params.subkeys(vec![sub(), sub()]);
+    let two = params.build().unwrap().generate(StdRng::seed_from_u64(71)).unwrap();
+    let bytes = public_bytes(&two);
+    let subkeys: Vec<String> = two.secret_subkeys.iter().map(|s| format!("{:X}", s.key.fingerprint())).collect();
+    // Whichever is left out, the other is encrypted to, and reads it.
+    for gone in 0..2 {
+        let found = encryption_certificates_without(&bytes, NOW, &[subkeys[gone].to_lowercase()]);
+        assert_eq!((found.len(), &found[0].addresses[..]), (1, &["alice@example.org".to_string()][..]));
+        let armoured = encrypt(CONTENT, &[found[0].bytes.clone()], NOW, &mut seeded(1)).unwrap();
+        let mut left = two.clone();
+        left.secret_subkeys.remove(gone);
+        assert_eq!(read(&armoured, &left).as_deref(), Some(CONTENT), "{gone}");
+    }
+    assert!(encryption_certificates_without(&bytes, NOW, &subkeys).is_empty());
+    // A primary key kept elsewhere is no reason: nothing is encrypted to it.
+    assert_eq!(encryption_certificates_without(&bytes, NOW, &[public(&two).fingerprint().to_hex()]).len(), 1);
+}
+
 #[test]
 fn the_owners_own_keys_are_found_in_an_export() {
     let export = [armoured(&X25519), armoured(&secret(ALICE, Make { seed: 56, ..Make::default() })), armoured(&KIT)].concat().into_bytes();
@@ -210,8 +239,6 @@ fn the_owners_own_keys_are_found_in_an_export() {
     assert_eq!(found.len(), 2, "{found:?}");
     assert_eq!(found[0].addresses, ["alice@example.org".to_string()]);
     assert_eq!(found[0].fingerprint, public(&X25519).fingerprint().to_hex());
-    // What it is encrypted to is its subkey, by a fingerprint of its own.
-    assert!(found[0].encrypts_to.len() == found[0].fingerprint.len() && found[0].encrypts_to != found[0].fingerprint);
     let armoured = encrypt(CONTENT, &[found[0].bytes.clone()], NOW, &mut seeded(1)).unwrap();
     assert_eq!(read(&armoured, &X25519).as_deref(), Some(CONTENT));
     assert!(encryption_certificates(b"", NOW).is_empty());

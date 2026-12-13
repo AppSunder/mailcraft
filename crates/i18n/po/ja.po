@@ -21866,8 +21866,8 @@ msgstr[0] "{account}のサーバーが、招待された {n} 人にキャンセ�
 #. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
-msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
-msgstr "{name} のサーバーは、暗号化されたメールだけを保存するとは示さなくなりました。今後送信するメールは、サーバーが読めるコピーとして保存されます"
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "{name} のサーバーは、暗号化されたメールだけを保存するとは示さなくなりました。このアカウントから送信するメールは、サーバーが読めるコピーを保存することに同意するまで送信トレイで待機します"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

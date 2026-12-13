@@ -208,6 +208,7 @@ fn contacts_request(s: &Session, account: Id) -> Result<JmapContactsRequest, Cmd
 fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = named_account(s, v)?;
     super::graph_send::hold_kept_encrypted(s, account);
+    super::graph_send::hold_until_agreed(s, account);
     // What goes up for a message is the same at every run (`graph_send::date_undated`).
     let now = s.now();
     super::graph_send::date_undated(&mut s.mailbox, account, now);
@@ -325,7 +326,9 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     if let Some(encrypted) = result.encrypted_bodies
         && let Some(a) = s.mailbox.account_mut(account).ok().filter(|a| a.encrypted_bodies != encrypted)
     {
-        a.encrypted_bodies = encrypted;
+        // (Once it said so, what is sent waits for the owner's yes when it no longer does, #1523.)
+        (a.encrypted_bodies, a.encrypted_ended) = (encrypted, !encrypted);
+        super::graph_send::hold_until_agreed(s, account);
         s.mailbox_changed();
     }
     let mut taken = Taken::default();
@@ -352,11 +355,11 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         }
     }
     let mut refused = told.lines();
-    // Never changed in silence (#1523): what is sent from now on is kept there as it can be read.
+    // Never changed in silence (#1523).
     if encrypted_before && result.encrypted_bodies == Some(false) {
         refused.push(mailcraft_i18n::fmt(
             s.interface_language
-                .t("The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"),
+                .t("The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"),
             &[("name", &name)],
         ));
     }

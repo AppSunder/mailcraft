@@ -184,6 +184,7 @@ impl Session {
         // like any other: autosave keeps them, #2222.)
         let was = std::mem::take(&mut self.dirty);
         let kept = graph_send::hold_kept_encrypted(self, account);
+        let unagreed = graph_send::hold_until_agreed(self, account);
         if self.dirty {
             self.mailbox_changed();
         }
@@ -195,7 +196,7 @@ impl Session {
             return said.into_iter().next();
         }
         // (One newly held because it is kept Encrypted says so too, CodeRabbit on #1116.)
-        kept.then(|| graph_send::KEPT_ENCRYPTED_HELD.to_string())
+        unagreed.then_some(graph_send::READABLE_COPY_HELD).or(kept.then_some(graph_send::KEPT_ENCRYPTED_HELD)).map(str::to_string)
     }
 
     /// Whether the Outbox of the shared mailbox `account` waits for the owner's permission to send

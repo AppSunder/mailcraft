@@ -20788,8 +20788,8 @@ msgstr[1] "Der Server von {account} benachrichtigt die {n} eingeladenen Personen
 #. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
-msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
-msgstr "Der Server von {name} gibt nicht mehr an, nur verschlüsselte E-Mails aufzubewahren: Von allem, was Sie ab jetzt senden, behält er eine Kopie, die er lesen kann"
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "Der Server von {name} gibt nicht mehr an, nur verschlüsselte E-Mails aufzubewahren: Was Sie von diesem Konto senden, wartet im Postausgang, bis Sie zustimmen, dass er eine Kopie behält, die er lesen kann"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

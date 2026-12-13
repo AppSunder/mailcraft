@@ -21903,8 +21903,8 @@ msgstr[1] "O servidor de {account} avisa as {n} pessoas convidadas, para saberem
 #. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
-msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
-msgstr "O servidor de {name} não informa mais que guarda apenas e-mails criptografados: do que você enviar a partir de agora, ele guarda uma cópia que pode ler"
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "O servidor de {name} não informa mais que guarda apenas e-mails criptografados: o que você enviar desta conta espera na Caixa de saída até você concordar que ele guarde uma cópia que pode ler"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

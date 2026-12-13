@@ -82,7 +82,7 @@ pub struct JmapMailRequest {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub drafts: Vec<JmapDraftUp>,
     /// The server said at the last run that it stores every message encrypted (#1523): should it not
-    /// say so now, nothing is sent through it, since what it would keep then is readable.
+    /// say so now, nothing is sent through it until the owner agrees.
     #[serde(skip_serializing_if = "is_false")]
     pub encrypted: bool,
     /// Nobody is waiting for this run: it gets the share of requests background work has.
@@ -271,8 +271,8 @@ pub enum JmapChange {
     /// The message was deleted for good here: the server destroys it.
     Destroy { id: String },
     /// A copy of a draft is to go (#1523): the server destroys it, as long as it is a draft still
-    /// and lies in `mailbox` alone. One sent or moved since is left, and said to be
-    /// [`JmapOutcome::Gone`].
+    /// and lies in `mailbox` alone (anywhere, when that is empty: the owner deleted it). One sent or
+    /// moved since is left, and said to be [`JmapOutcome::Gone`].
     DestroyDraft { id: String, mailbox: String },
 }
 

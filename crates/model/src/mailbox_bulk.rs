@@ -217,7 +217,7 @@ impl Mailbox {
         if let Some(server) = m.server.as_ref().filter(|s| own && !s.gone && self.queues_deletions(m.account)) {
             // (A draft another program may have sent meanwhile is looked at first, #1523.)
             let encrypted = m.draft && self.account(m.account).is_some_and(|a| a.encrypted_bodies);
-            let draft = encrypted.then(|| DraftCopy { mailbox: server.folder.clone(), after: None });
+            let draft = encrypted.then(DraftCopy::default);
             deletes.push((m.account, server.id.clone(), draft));
         }
         if let Some(out) = &m.moving_out {

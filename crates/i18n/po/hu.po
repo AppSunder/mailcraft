@@ -21870,8 +21870,8 @@ msgstr[1] "A(z) {account} kiszolgálója értesíti a(z) {n} meghívott személy
 #. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
-msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
-msgstr "A(z) {name} kiszolgálója már nem jelzi, hogy csak titkosított leveleket tárol: mostantól az elküldött levelekről olyan másolatot tart meg, amelyet el tud olvasni"
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "A(z) {name} kiszolgálója már nem jelzi, hogy csak titkosított leveleket tárol: amit ebből a fiókból küld, a Postázandó üzenetek mappában vár, amíg bele nem egyezik, hogy olyan másolatot tartson meg, amelyet el tud olvasni"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

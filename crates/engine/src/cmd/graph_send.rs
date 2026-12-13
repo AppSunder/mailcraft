@@ -52,6 +52,10 @@ pub fn from_server(m: &mailcraft_model::Message) -> bool {
 pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
     let mb = &s.mailbox;
     let Some(outbox) = mb.folder_of_kind(account, FolderKind::Outbox) else { return Vec::new() };
+    // (What is due is held at the run's start, `hold_until_agreed`: nothing goes past it.)
+    if unagreed(mb, account) {
+        return Vec::new();
+    }
     let kind = mb.account(account).map(|a| a.kind);
     let exchange = kind == Some(mailcraft_model::AccountKind::Exchange);
     // A JMAP account's message always goes whole: its server keeps no draft of this program's.
@@ -150,6 +154,33 @@ pub fn date_undated(mb: &mut Mailbox, account: Id, now: i64) -> bool {
         }
     }
     !undated.is_empty()
+}
+
+/// What a message is held with whose JMAP server stored every message encrypted and no longer says
+/// so (#1523). Send Again is the owner's yes, for the account.
+pub const READABLE_COPY_HELD: &str = "Not sent: the server of this account no longer says that it keeps only encrypted mail, and would keep a copy of this message that it can read. With Send Again you agree to that for this account from now on, and the message is sent";
+
+/// Whether the owner is still to agree that the server of `account` keeps what is sent readable.
+fn unagreed(mb: &Mailbox, account: Id) -> bool {
+    mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap && a.encrypted_ended)
+}
+
+/// Hold what is due in `account`'s Outbox until the owner agrees that its server keeps a readable
+/// copy ([`READABLE_COPY_HELD`]): whether one was held. Should the server say again that it stores
+/// everything encrypted, what was held so waits to go again.
+pub fn hold_until_agreed(s: &mut Session, account: Id) -> bool {
+    let (hold, now) = (unagreed(&s.mailbox, account), s.now());
+    let release = !hold && s.mailbox.account(account).is_some_and(|a| a.encrypted_bodies);
+    let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox).filter(|_| hold || release) else { return false };
+    let due = |m: &mailcraft_model::Message| m.held.is_empty() && !m.sending && !m.waits_until(now) && !from_server(m);
+    let those: Vec<Id> = s.mailbox.messages_in(outbox).filter(|m| if hold { due(m) } else { m.held == READABLE_COPY_HELD }).map(|m| m.id).collect();
+    for id in &those {
+        if let Ok(m) = s.mailbox.message_mut(*id) {
+            m.held = if hold { READABLE_COPY_HELD.to_string() } else { String::new() };
+            s.dirty = true;
+        }
+    }
+    hold && !those.is_empty()
 }
 
 /// What a message kept as Encrypted bytes that was put in an Outbox is held with (#30 part 7).
@@ -736,10 +767,15 @@ fn send_again(s: &mut Session, v: &Value) -> CmdResult {
             .unwrap_or_else(super::signing::no_usable_key)
     });
     let m = s.mailbox.message_mut(id)?;
+    // (Held for the owner's yes to a copy its server can read: this is that yes, #1523.)
+    let agreed = (m.held == READABLE_COPY_HELD).then_some(m.account);
     m.held.clear();
     m.sending = false;
     if key.is_some() {
         m.sign_with = key;
+    }
+    if let Some(a) = agreed.and_then(|account| s.mailbox.account_mut(account).ok()) {
+        a.encrypted_ended = false;
     }
     s.mailbox_changed();
     Ok(json!({"id": id, "held": false}))

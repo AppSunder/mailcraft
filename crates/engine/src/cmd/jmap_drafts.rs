@@ -81,11 +81,14 @@ pub(super) fn done(s: &mut Session, account: Id, done: &JmapDraftDone, said: &mu
         return m.draft && !done.id.is_empty() && delete_there(&mut s.mailbox, account, done.id.clone(), copy);
     }
     let tries = s.jmap_draft_tries.entry(done.message).or_default();
-    // A later save is stored already: this answer is an older run's.
-    let late = done.saves < tries.stored;
+    let saved = m.server_draft.as_ref().map(|sd| (sd.saves, sd.pending));
+    let as_it_is = saved.is_some_and(|(saves, _)| saves == done.saves);
+    // A later save is stored already: this answer is an older run's. (Never that of the draft as it is now,
+    // whose saves may have been counted afresh since.)
+    let late = done.saves < tries.stored && !as_it_is;
     if done.id.is_empty() {
         let why = done.why.trim_end_matches('.');
-        if done.saves > tries.stored {
+        if done.saves > tries.stored || saved == Some((done.saves, true)) {
             tries.failed = Some((done.saves, done.unsealed));
             if tries.why != why {
                 tries.why = why.to_string();
@@ -98,12 +101,14 @@ pub(super) fn done(s: &mut Session, account: Id, done: &JmapDraftDone, said: &mu
     let copy = |mailbox: &str| DraftCopy { mailbox: mailbox.to_string(), after: None };
     let has = m.server.as_ref().filter(|has| !has.gone && has.id != done.id).map(|has| (has.id.clone(), copy(&has.folder)));
     let same = m.server.as_ref().is_some_and(|has| has.id == done.id);
+    // (More saves than it has: it was in another account meanwhile, and they are counted afresh.)
+    let other = saved.is_none_or(|(saves, _)| done.saves > saves);
     // It is kept here in another way now (Encrypt was turned on), or what was stored is older than what the
     // server was given since: what was just stored goes again.
-    if !m.draft || m.local_only || (late && !same) {
+    if !m.draft || m.local_only || ((late || other) && !same) {
         return delete_there(&mut s.mailbox, account, done.id.clone(), copy(&done.mailbox));
     }
-    if late || m.server_draft.as_ref().is_none_or(|sd| done.saves > sd.saves) {
+    if late || other {
         return false;
     }
     *tries = DraftTries { stored: done.saves, ..Default::default() };
@@ -150,7 +155,7 @@ pub(super) fn delete_there(mb: &mut Mailbox, account: Id, id: String, copy: Draf
 /// - An older copy that waits to be deleted, and is no draft any more or lies elsewhere, isn't deleted.
 pub(super) fn before_window(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, mailbox: &str, window: &mut [GraphMessage]) {
     if mb.queued.iter().any(|q| matches!(q, Queued::DeleteMessage { account: a, draft: Some(_), .. } if *a == account)) {
-        let other = |there: &GraphMessage, copy: &DraftCopy| there.draft == Some(false) || copy.mailbox != mailbox;
+        let other = |there: &GraphMessage, copy: &DraftCopy| there.draft == Some(false) || (!copy.mailbox.is_empty() && copy.mailbox != mailbox);
         mb.queued.retain(|q| match q {
             Queued::DeleteMessage { account: a, id, draft: Some(copy), .. } if *a == account => {
                 !window.iter().any(|there| there.server.id == *id && other(there, copy))

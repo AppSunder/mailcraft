@@ -21940,8 +21940,8 @@ msgstr[2] "Server účtu {account} informuje {n} pozvaných osob, aby věděly, 
 #. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
-msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
-msgstr "Server účtu {name} už neuvádí, že uchovává jen šifrovanou poštu: u všeho, co odteď odešlete, si ponechá kopii, kterou může číst"
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "Server účtu {name} už neuvádí, že uchovává jen šifrovanou poštu: co z tohoto účtu odešlete, čeká ve složce Pošta k odeslání, dokud nebudete souhlasit, že si ponechá kopii, kterou může číst"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

@@ -469,3 +469,17 @@ fn a_draft_save_doesnt_look_again_for_an_own_key_not_found() {
     }
     assert_eq!(LOOKS.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+/// #1523: the only copy a server keeps is encrypted to a key that can be read here, or not at all, and
+/// what is wrong is said.
+#[test]
+fn the_copy_a_server_keeps_is_never_encrypted_to_a_key_whose_secret_is_elsewhere() {
+    use pgp::types::KeyDetails;
+    let ada = secret("Ada <ada@mail.example>", 7);
+    let export = public(&ada);
+    let subkey = format!("{:X}", ada.secret_subkeys[0].key.fingerprint());
+    let key = |absent: &[String], address: &str| crate::encrypting::copy_key_in(&export, absent, address, None, NOW);
+    assert!(key(&[], "ada@mail.example").is_ok());
+    assert!(key(&[subkey], "ada@mail.example").unwrap_err().contains("isn't on this computer"));
+    assert!(key(&[], "kit@mail.example").unwrap_err().starts_with("no OpenPGP key of your own"));
+}

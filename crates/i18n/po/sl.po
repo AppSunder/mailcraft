@@ -21983,8 +21983,8 @@ msgstr[3] "Strežnik računa {account} obvesti {n} povabljenih oseb, da vedo, da
 #. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
-msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
-msgstr "Strežnik računa {name} ne navaja več, da hrani samo šifrirano pošto: od vsega, kar pošljete odslej, obdrži kopijo, ki jo lahko bere"
+msgid "The server of {name} no longer says that it keeps only encrypted mail: what you send from this account waits in the Outbox until you agree that it keeps a copy it can read"
+msgstr "Strežnik računa {name} ne navaja več, da hrani samo šifrirano pošto: kar pošljete iz tega računa, čaka v mapi Odpošlji, dokler ne soglašate, da obdrži kopijo, ki jo lahko bere"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs

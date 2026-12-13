@@ -173,3 +173,36 @@ fn an_older_copy_is_destroyed_only_while_it_is_a_draft_that_lies_in_drafts_alone
     // The next run looks again, and finds it sent.
     assert_eq!(deleted(&through(&stand_in), &id).1[0].outcome, JmapOutcome::Gone);
 }
+
+#[test]
+fn a_draft_the_owner_deleted_goes_wherever_it_lies_as_long_as_it_is_one() {
+    for (undrafted, left) in [(false, 0), (true, 1)] {
+        let stand_in = world(says());
+        let id = saved(&through(&stand_in), Some(&seal)).1[0].id.clone();
+        stand_in.with(|d| {
+            let inbox = d.mailbox_named("Inbox").unwrap().to_string();
+            assert!(d.add_to_mailbox(&id, &inbox));
+            if undrafted {
+                d.emails[0].keywords.remove("$draft");
+            }
+        });
+        let changes = vec![JmapChange::DestroyDraft { id, mailbox: String::new() }];
+        let pieces = run_of(&through(&stand_in), Some(&seal), JmapMailRequest { changes, ..Default::default() });
+        let done: Vec<_> = pieces.iter().flat_map(|piece| piece.changes.clone()).collect();
+        assert_eq!((done.len(), done[0].outcome == JmapOutcome::Gone, stand_in.with(|d| d.emails.len())), (1, undrafted, left));
+    }
+}
+
+#[test]
+fn a_draft_the_server_fails_at_is_named_and_the_next_goes_up() {
+    // (0 the first one's upload, 1 its import when that went through.)
+    for step in [0, 1] {
+        let stand_in = world(says());
+        let wire = Wire::over(&stand_in, move |n| if n == step { Way::Busy(500, None) } else { Way::Through });
+        let one = |id| JmapDraftUp { message: id, saves: 1, mailbox: wire_drafts(&wire), mime: Box::new(message()) };
+        let pieces = run_of(&wire, Some(&seal), JmapMailRequest { drafts: vec![one(41), one(42)], ..Default::default() });
+        let done: Vec<_> = pieces.iter().flat_map(|piece| piece.drafts.clone()).collect();
+        assert_eq!(done.iter().map(|d| (d.message, d.id.is_empty(), d.why.is_empty())).collect::<Vec<_>>(), [(41, true, false), (42, false, true)]);
+        assert_eq!(stand_in.with(|d| d.emails.len()), 1);
+    }
+}
