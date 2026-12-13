@@ -79,8 +79,11 @@ pub struct DavAsk {
     pub username: String,
     /// The SHA-256 fingerprint of the one certificate the owner chose to trust, or empty.
     pub trusted: String,
-    /// The calendar homes of the settings.
+    /// The homes of the settings to ask: the calendar ones, or with `contacts` the contacts ones.
     pub homes: Vec<String>,
+    /// The homes hold address books (CardDAV), not calendars.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contacts: bool,
     /// List the homes' collections before reading them (first run, or when it is time to look for
     /// calendars that came or went).
     pub list_homes: bool,
@@ -107,7 +110,7 @@ impl std::fmt::Debug for DavAsk {
     }
 }
 
-/// A calendar the server lists.
+/// A calendar (or an address book, [`DavDownload::contacts`]) the server lists.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DavCalendar {
@@ -118,7 +121,8 @@ pub struct DavCalendar {
     /// The owner may not change what is in it (`current-user-privilege-set`); a server that says
     /// nothing is taken as read-only.
     pub read_only: bool,
-    /// What it holds (`VEVENT`), when it said.
+    /// What it holds (`VEVENT`), when it said; of an address book, the vCard versions it takes
+    /// (`3.0`, `4.0`).
     pub components: Vec<String>,
 }
 
@@ -234,6 +238,9 @@ pub struct DavDownload {
     pub server: String,
     /// As the request said ([`DavAsk::generation`]).
     pub generation: u64,
+    /// As the request said ([`DavAsk::contacts`]): address books and vCards, not calendars.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contacts: bool,
     /// The homes' collections, when they were listed.
     pub listing: Option<DavListing>,
     pub collections: Vec<DavRead>,

@@ -60,16 +60,27 @@ struct World {
 }
 
 fn world(calendars: &[&str], limits: Limits) -> World {
+    world_with(calendars, &[], limits)
+}
+
+fn world_with(calendars: &[&str], books: &[&str], limits: Limits) -> World {
     let server = StandIn::new(ORIGIN, USER, "pw").unwrap();
     for name in calendars {
         server.add_calendar(name, name, false);
+    }
+    for name in books {
+        server.add_address_book(name, name, false);
     }
     let (server, left, runs) = (Arc::new(server), Arc::new(AtomicUsize::new(usize::MAX)), Arc::new(Mutex::new(Vec::new())));
     let mut app = MailApp::new(Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0), Services::default());
     app.autosave = false;
     app.session.dav_enabled = true;
     let account = app.execute("account.add", json!({"email": USER, "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
-    app.execute("account.davSet", json!({"id": account, "calendarHomes": [format!("{ORIGIN}/dav/cal/owner/")]})).unwrap();
+    let mut homes = json!({"id": account, "calendarHomes": [format!("{ORIGIN}/dav/cal/owner/")]});
+    if !books.is_empty() {
+        homes["contactHomes"] = json!([format!("{ORIGIN}/dav/card/owner/")]);
+    }
+    app.execute("account.davSet", homes).unwrap();
     app.passwords.insert(account, "pw".into());
     let (line, seen) = (Line { server: server.clone(), left: left.clone() }, runs.clone());
     app.services.dav = Some(Box::new(move |job: DavJob| {
@@ -99,6 +110,12 @@ impl World {
     fn here(&self, calendar: &str) -> BTreeSet<String> {
         let events = self.app.session.mailbox.events.values();
         events.filter(|e| e.origin.account == self.account && e.title.starts_with(&format!("{calendar}-"))).map(|e| e.title.clone()).collect()
+    }
+
+    /// The contacts of `book` that are here, by name.
+    fn people(&self, book: &str) -> BTreeSet<String> {
+        let contacts = self.app.session.mailbox.contacts.values().filter(|c| c.origin.account == self.account);
+        contacts.map(|c| c.name()).filter(|name| name.starts_with(&format!("{book}-"))).collect()
     }
 
     /// Runs until one is done, `most` at most: how many it took. Nothing that came goes meanwhile,
@@ -263,4 +280,130 @@ fn runs_that_never_end_fall_back_to_their_turn() {
         soon += usize::from(w.run().1 < 10_000.0);
     }
     assert!((50..150).contains(&soon), "{soon}");
+}
+
+fn put_cards(server: &StandIn, book: &str, names: impl IntoIterator<Item = usize>, more: &str) {
+    for n in names {
+        let card = format!(
+            "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{book}-{n}\r\nFN:{book}-{n}\r\nN:{n};{book};;;\r\nEMAIL;TYPE=HOME:{book}{n}@example.org\r\nTEL;TYPE=CELL:+44 20 7946 0000\r\n{more}END:VCARD\r\n"
+        );
+        server.put_directly(book, &format!("{n}.vcf"), &card).unwrap();
+    }
+}
+
+/// What a run brought: changes, and bytes of them.
+fn size(download: &DavDownload) -> (usize, usize) {
+    let changes = download.collections.iter().flat_map(|c| &c.changes);
+    changes.fold((0, 0), |(n, size), c| (n + 1, size + c.raw.as_ref().map_or(0, String::len)))
+}
+
+/// An address book comes in bounded runs as a calendar does, the two by turns and soon after each
+/// other, and neither run takes anything of the other's away.
+#[test]
+fn a_large_address_book_arrives_whole_beside_a_large_calendar() {
+    for no_sync_collection in [false, true] {
+        let mut w = world_with(&["big"], &["first", "people", "tiny"], Limits::default());
+        w.server.set_quirks(Quirks { no_sync_collection, ..Quirks::default() });
+        let big = 2 * MAX_RUN_CHANGES + 300;
+        put(&w.server, "big", 0..big, "");
+        // (One that fills a run to the last change leaves the others for the next, soon too.)
+        put_cards(&w.server, "first", 0..MAX_RUN_CHANGES, "");
+        put_cards(&w.server, "people", 0..big, "");
+        put_cards(&w.server, "tiny", 0..3, "");
+        let here = |w: &World| [w.here("big"), w.people("first"), w.people("people"), w.people("tiny")];
+        let mut before = here(&w);
+        let (mut took, mut kinds) = (0, Vec::new());
+        while before.each_ref().map(BTreeSet::len) != [big, MAX_RUN_CHANGES, big, 3] {
+            took += 1;
+            assert!(took <= 12, "{:?}", before.map(|b| b.len()));
+            let (brought, next) = w.run();
+            kinds.push(brought.contacts);
+            let (count, raw) = size(&brought);
+            assert!(count <= MAX_RUN_CHANGES && raw <= MAX_RUN_RAW, "{count} changes, {raw} bytes");
+            let now = here(&w);
+            assert!(before.iter().zip(&now).all(|(was, is)| was.is_subset(is)), "run {took}: something went");
+            before = now;
+            assert!(brought.problem == DavProblem::None || next < 10_000.0, "run {took}: there is more, and it waits {next} ms");
+        }
+        assert!(kinds.windows(2).take(4).all(|two| two[0] != two[1]), "by turns: {kinds:?}");
+        // And then nothing comes again, and nothing is taken away.
+        for _ in 0..4 {
+            assert_eq!(size(&w.run().0), (0, 0));
+        }
+        assert!(w.run().1 > 30_000.0, "the next in its turn");
+        assert_eq!(here(&w), before);
+    }
+}
+
+/// One that fills every run starves no other address book.
+#[test]
+fn an_address_book_that_uses_up_every_run_starves_no_other() {
+    let names = ["a", "busy", "c"];
+    let mut w = world_with(&["work"], &names, small(10));
+    put_cards(&w.server, "busy", 0..30, "");
+    for name in ["a", "c"] {
+        put_cards(&w.server, name, 0..4, "");
+    }
+    for round in 0..2 {
+        for n in 0..14 {
+            w.run();
+            put_cards(&w.server, "busy", 0..30, &format!("NOTE:{round}{n}\r\n"));
+        }
+        assert_eq!(["a", "c"].map(|name| w.people(name).len()), [4 + 2 * round; 2], "{round}");
+        for name in ["a", "c"] {
+            put_cards(&w.server, name, 4..6, "");
+        }
+    }
+}
+
+/// A contacts server with something new for a whole run every time falls back to its turn too.
+#[test]
+fn contacts_runs_that_never_end_fall_back_to_their_turn() {
+    let mut w = world_with(&["work"], &["busy"], small(2));
+    let mut soon = 0;
+    for n in 0..300 {
+        put_cards(&w.server, "busy", 0..5, &format!("NOTE:{n}\r\n"));
+        soon += usize::from(w.run().1 < 10_000.0);
+    }
+    assert!((90..250).contains(&soon), "{soon}");
+}
+
+/// An address book's changes past one run's worth, deletions first: the contacts that were deleted
+/// go, no other does, and the read by changes gets to its end.
+#[test]
+fn an_address_books_changes_past_one_runs_worth_take_only_the_deleted() {
+    for (page_size, gone) in [(None, 7), (None, 25), (Some(4), 25), (Some(40), 10), (Some(40), 11)] {
+        let mut w = world_with(&[], &["people"], small(10));
+        put_cards(&w.server, "people", 0..40, "");
+        let until_whole = |w: &mut World, stays: std::ops::Range<usize>| {
+            for _ in 0..28 {
+                let (brought, next) = w.run();
+                // (The calendars have their turn too. There are none.)
+                if !brought.contacts {
+                    continue;
+                }
+                assert!(size(&brought).0 <= 10);
+                let here = w.people("people");
+                assert!(stays.clone().all(|n| here.contains(&format!("people-{n}"))), "nothing that is there went: {here:?}");
+                if brought.problem == DavProblem::None {
+                    return;
+                }
+                assert!(brought.problem == DavProblem::Limits && next < 10_000.0);
+            }
+            panic!("not done: {page_size:?} {gone}");
+        };
+        until_whole(&mut w, 0..0);
+        assert_eq!(w.people("people").len(), 40);
+        w.server.set_quirks(Quirks { page_size, ..Quirks::default() });
+        for n in 0..gone {
+            w.server.remove_directly("people", &format!("{n}.vcf"));
+        }
+        put_cards(&w.server, "people", 100..123, "");
+        put_cards(&w.server, "people", 30..32, "NOTE:Elsewhere\r\n");
+        w.app.session.dav_contacts.ask_again(w.account);
+        until_whole(&mut w, gone..40);
+        let want: BTreeSet<String> = (gone..40).chain(100..123).map(|n| format!("people-{n}")).collect();
+        assert_eq!(w.people("people"), want, "{page_size:?} {gone}");
+        assert_eq!(w.app.session.mailbox.contacts.values().filter(|c| c.notes == "Elsewhere").count(), 2);
+    }
 }

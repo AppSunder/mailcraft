@@ -81,7 +81,7 @@ use mailcraft_model::remote::{
     CalendarsDownload, CategoriesDownload, ContactsDownload, EventChange, EventChangeKind, EventCheck, EventFields, EventOp, EventOutcome,
     EventReminder, EventRepeat, EventResult, EventTime, EventWall, EventsDownload, EventsUpload, EventsUploaded, FavoritesDownload, FavoritesOutcome,
     MAX_CHECK_AGE, MAX_CHECK_TRIES, MAX_EVENT_CHANGES, MAX_EVENT_CHECKS, MAX_EVENT_OPS, MAX_EVENTS, MAX_FAVORITE_DEPTH, MAX_KEY, RemoteContact,
-    RemoteEvent, RemoteEventKind, RemoteFavorite, clean_key, id_tag,
+    RemoteEvent, RemoteEventKind, RemoteFavorite, at_address, clean_key, id_tag,
 };
 use mailcraft_model::zoned;
 use mailcraft_model::{
@@ -872,10 +872,18 @@ pub fn acts_itself(mailbox: &Mailbox, event: &Event) -> bool {
 /// Whether a calendar comes from its account's calendar server (#209), not from the server the
 /// account's mail and other calendars are on: an account can have both (a Microsoft sign-in, an
 /// Exchange server, JMAP), and what that server lists, is asked for or answers is not about this one.
+/// Its address says so ([`at_address`]), whatever the account's settings have of it: after an undo
+/// they may not have it, and it is still no other server's.
 pub fn from_dav(mailbox: &Mailbox, calendar: &Calendar) -> bool {
-    keeper(mailbox, &calendar.origin)
-        .and_then(|a| a.dav.as_ref())
-        .is_some_and(|d| d.collections.iter().any(|s| !s.contacts && s.href == calendar.origin.id))
+    keeper(mailbox, &calendar.origin).is_some() && at_address(&calendar.origin.id)
+}
+
+/// Whether a noted change is about something on a calendar server (#209), whose address no other
+/// server is told: its event or series is at one, or the calendar it is (or was) in.
+fn about_dav(mailbox: &Mailbox, change: &EventChange) -> bool {
+    at_address(&change.remote)
+        || at_address(&change.series)
+        || change_calendar(mailbox, change).and_then(|id| mailbox.calendar(id)).is_some_and(|c| from_dav(mailbox, c))
 }
 
 /// Refuse to change what is in a calendar that an account's server keeps and the account may
@@ -1383,6 +1391,7 @@ pub fn events_waiting(s: &Session, account: Id) -> EventsWaiting {
         .event_changes
         .iter()
         .filter(|change| change.account == account && holds(&s.mailbox, change, &here) && !lacks_rights(&s.mailbox, change))
+        .filter(|change| !about_dav(&s.mailbox, change))
     {
         waiting.total += 1;
         // (The end of a move waits for the copy to be seen on the server, for a while.)
@@ -1411,6 +1420,7 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
         .event_changes
         .iter()
         .filter(|change| change.account == account && change.retry_at <= now && holds(mailbox, change, &here) && !lacks_rights(mailbox, change))
+        .filter(|change| !about_dav(mailbox, change))
     {
         if ops.len() >= MAX_EVENT_OPS {
             break;
@@ -4100,7 +4110,10 @@ fn forget_command(s: &mut Session, v: &Value) -> CmdResult {
     // Its calendar server's calendars went too (#209): they are read from the start again, not from
     // where the last read stopped, which would bring only what changed since.
     if let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) {
+        let had = !server.collections.is_empty();
         server.collections.clear();
+        // (Also when nothing of them was here: what is kept to read on from is in the file.)
+        s.dirty |= had;
         super::dav_sync::forget_server(s, account);
     }
     Ok(gone)

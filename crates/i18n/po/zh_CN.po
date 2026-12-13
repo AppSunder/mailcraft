@@ -3243,6 +3243,12 @@ msgstr "日历和联系人"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts from another server: not set up"
+msgstr "其他服务器上的日历和联系人：未设置"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "日历和联系人：未设置"
 
@@ -3251,12 +3257,6 @@ msgstr "日历和联系人：未设置"
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "日历和联系人：{server}"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
-msgstr "无法以这种方式读取 Google 日历。请输入另一台保存您日历的服务器的地址。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4514,6 +4514,12 @@ msgstr "待发送的联系人更改"
 #, fuzzy
 msgid "Contacts"
 msgstr "联系人"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "对于此类账户，不会读取此地址中的联系人。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -6999,8 +7005,8 @@ msgstr "查找下一个拼写错误"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Find signs in to one server at a time: leave one of the two addresses empty."
-msgstr "查找一次只登录一台服务器：请将两个地址之一留空。"
+msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+msgstr "查找一次只登录一台服务器：请将两个地址之一留空，或先保存，再在“文件 › 信息”中为每台服务器输入其密码。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -7375,8 +7381,8 @@ msgstr "清除已保存的图片；您再次请求时会重新下载。"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
-msgstr "忘记这些地址以及从中读取的内容。服务器上的日历和联系人保持原样。"
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+msgstr "忘记这些地址以及从中读取的内容。服务器上的日历和联系人保持原样。此操作无法撤消，之前所做的任何操作也无法撤消。"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -7778,6 +7784,12 @@ msgstr "输入此帐户的日历和联系人的密码。在服务器要求之前
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "为报告指定标题，一行，最多 200 个字符。"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "更换帐户的服务器无法撤消，之前所做的任何操作也无法撤消。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8047,6 +8059,12 @@ msgstr "Google 登录需要 Google 的 IMAP 服务器"
 #, fuzzy
 msgid "Google sign-in was declined"
 msgstr "Google 登录被拒绝"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
+msgstr "无法以这种方式读取 Google 日历和联系人。请输入另一台保存您日历和联系人的服务器的地址。"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -10559,6 +10577,12 @@ msgid "MailCraft holds as much from the calendar server of {account} as it can: 
 msgstr "MailCraft 已尽可能保存 {account} 的日历服务器中的内容：部分日历或事件未被保存。"
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "MailCraft 已尽可能保存 {account} 的联系人服务器中的内容：部分联系人未被保存。"
+
+#. interface
 #: crates/ui-egui/src/software.rs
 #, fuzzy
 msgid "MailCraft is drawing without the graphics card, which uses a lot of processor time. Installing or updating the graphics driver usually fixes this."
@@ -12570,6 +12594,18 @@ msgstr "还没有完成的任务。"
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "该账户还没有联系人"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "在为 {account} 保存的地址未找到联系人。请在“文件 › 信息”中查看处理方法。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "在联系人地址未找到联系人：它可能不是通讯簿所在的文件夹。请在“更改…”中检查。"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -15087,8 +15123,8 @@ msgstr "邮件列表中的预览行数"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
-msgstr "预览版：日历目前为只读，联系人尚不读取。"
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "预览版：日历和联系人目前为只读。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -16966,14 +17002,8 @@ msgstr "正在切换前保存邮箱副本…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
-msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取日历。"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
-msgstr "保存不会发送任何内容。目前尚不读取联系人：该地址会保留，供日后读取时使用。"
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -20678,8 +20708,8 @@ msgstr "联系人的表单已关闭：再次打开以添加密钥"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "The contacts are on another server. Its password isn't needed yet."
-msgstr "联系人在另一台服务器上。目前还不需要它的密码。"
+msgid "The contacts are on another server: File › Info asks for its password."
+msgstr "联系人在另一台服务器上：“文件 › 信息”会要求输入其密码。"
 
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/lib.rs
@@ -20710,6 +20740,24 @@ msgstr "联系人文件夹“{name}”只读：无法向其中移动任何内容
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
 msgstr "联系人文件夹“{name}”为只读：无法在此更改或删除此联系人。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "{account} 的联系人服务器返回了错误，因此部分联系人可能不是最新的。MailCraft 稍后会重试。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "{account} 的联系人服务器的证书不受信任，因此未向其发送任何内容。"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "{account} 的联系人服务器未接受登录。MailCraft 稍后会重试，或在密码更改后重试。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -27281,6 +27329,12 @@ msgid "no account has a calendar server"
 msgstr "没有任何账户有日历服务器"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "没有任何账户有联系人服务器"
+
+#. what a command says
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "no account has a folder of that kind"
@@ -29823,6 +29877,12 @@ msgid "this account has no calendar server"
 msgstr "此账户没有日历服务器"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "此账户没有联系人服务器"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this account has no signature; add one in File › Options"
@@ -31240,9 +31300,9 @@ msgstr[0] "已选择 {n} 个日历项目"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "{n} calendar read"
-msgid_plural "{n} calendars read"
-msgstr[0] "已读取 {n} 个日历"
+msgid "{n} calendar or address book read"
+msgid_plural "{n} calendars and address books read"
+msgstr[0] "已读取 {n} 个日历或通讯录"
 
 #. what a command says
 #: crates/engine/src/undo.rs
@@ -32507,21 +32567,41 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
-#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-#~ msgstr "查找一次只登录一台服务器：请将两个地址之一留空，或先保存，再在“文件 › 信息”中为每台服务器输入其密码。"
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。更换帐户的服务器无法撤消，之前所做的任何操作也无法撤消。"
 
 #, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
+#~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+#~ msgstr "无法以这种方式读取 Google 日历。请输入另一台保存您日历的服务器的地址。"
 
 #, fuzzy
-#~ msgid "The contacts are on another server: File › Info asks for its password."
-#~ msgstr "联系人在另一台服务器上：“文件 › 信息”会要求输入其密码。"
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "忘记这些地址以及从中读取的内容。服务器上的日历和联系人保持原样。"
 
 #, fuzzy
-#~ msgid "{n} calendar or address book read"
-#~ msgid_plural "{n} calendars and address books read"
-#~ msgstr[0] "已读取 {n} 个日历或通讯录"
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "保存不会发送任何内容。目前尚不读取联系人：该地址会保留，供日后读取时使用。"
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "查找一次只登录一台服务器：请将两个地址之一留空。"
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "预览版：日历目前为只读，联系人尚不读取。"
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取日历。"
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "联系人在另一台服务器上。目前还不需要它的密码。"
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "已读取 {n} 个日历"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

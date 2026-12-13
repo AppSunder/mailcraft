@@ -351,3 +351,231 @@ fn a_calendar_an_undo_brings_back_is_looked_for_at_the_next_read() {
     apply(&mut s, id, Some(listing()), Vec::new());
     assert_eq!(second(&s).0, 0);
 }
+
+const BOOKS: &str = "https://dav.example.org/card/ada/";
+
+/// The contacts server lists `n` address books.
+fn books(s: &mut Session, id: Id, n: usize) {
+    let calendars = (0..n).map(|n| mailcraft_model::DavCalendar { href: format!("{BOOKS}{n}/"), ..Default::default() }).collect();
+    let a = s.mailbox.account(id).unwrap();
+    let download = mailcraft_model::DavDownload {
+        account: id,
+        email: ME.into(),
+        server: a.dav.as_ref().unwrap().identity(&a.email),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        contacts: true,
+        listing: Some(mailcraft_model::DavListing { calendars, complete: true, capped: false }),
+        ..Default::default()
+    };
+    s.run("sync.applyDav", &json!({"result": download})).unwrap();
+}
+
+/// With as many collections as an account holds, what an undo brings back of a calendar the server
+/// dropped may have no room for where it was read up to: it still goes with the next whole listing,
+/// and only it does.
+#[test]
+fn a_calendar_an_undo_brings_back_over_the_cap_goes_with_the_next_listing() {
+    let (mut s, id) = session(AccountKind::Imap);
+    s.mailbox.account_mut(id).unwrap().oauth = None;
+    s.run("account.davSet", &json!({"id": id, "contactHomes": [BOOKS]})).unwrap();
+    second_comes(&mut s, id);
+    let most = mailcraft_model::DavServer::MAX_COLLECTIONS;
+    books(&mut s, id, most - 2);
+    // Others of the account: its own server's, and one on the web under an address of the homes.
+    let origin = |id_there: &str| mailcraft_model::Origin { account: id, id: id_there.into(), ..Default::default() };
+    s.mailbox.calendars.push(Calendar { id: 901, name: "Main".into(), origin: origin("cal-main"), ..Default::default() });
+    let web = format!("{SECOND}web/");
+    s.mailbox.calendars.push(Calendar {
+        id: 902,
+        name: "Web".into(),
+        origin: origin(&web),
+        subscription: Some(Default::default()),
+        ..Default::default()
+    });
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    apply(&mut s, id, Some(listing()), Vec::new());
+    books(&mut s, id, most - 1);
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != SECOND));
+    s.run("edit.undo", &json!({})).unwrap();
+    let back = s.mailbox.calendars.iter().find(|c| c.origin.id == SECOND).map(|c| c.id).unwrap();
+    assert_eq!(second(&s).2, None, "there is no room for where it was read up to");
+    // (One with an event of it that waits to be sent stays until that is settled.)
+    let event =
+        s.mailbox.add_event(Event { calendar: back, title: "Trip".into(), origin: origin(&format!("{SECOND}t.ics")), ..Default::default() }).unwrap();
+    s.mailbox.event_changes.push(mailcraft_model::remote::EventChange { account: id, event, ..Default::default() });
+    apply(&mut s, id, Some(listing()), Vec::new());
+    assert!(s.mailbox.calendar(back).is_some() && s.mailbox.event(event).is_some());
+    s.mailbox.event_changes.clear();
+    apply(&mut s, id, Some(listing()), Vec::new());
+    assert!(s.mailbox.calendar(back).is_none() && s.mailbox.event(event).is_none());
+    assert!([900, 901, 902].iter().all(|id| s.mailbox.calendar(*id).is_some()), "nothing else goes");
+    assert_eq!(of_dav(&s).0, 1);
+}
+
+/// A calendar that came since a step stays through its undo also when the step had as many collections
+/// as an account holds: a book gone since, or a calendar the server no longer lists, makes room for it.
+#[test]
+fn a_calendar_that_came_since_stays_through_an_undo_to_a_full_list() {
+    for work_goes in [false, true] {
+        let (mut s, id) = session(AccountKind::Imap);
+        s.mailbox.account_mut(id).unwrap().oauth = None;
+        s.run("account.davSet", &json!({"id": id, "contactHomes": [BOOKS]})).unwrap();
+        let most = mailcraft_model::DavServer::MAX_COLLECTIONS;
+        books(&mut s, id, most - 1);
+        let listed = |s: &Session| s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections.len();
+        assert_eq!(listed(&s), most);
+        s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+        books(&mut s, id, most - 2);
+        second_comes(&mut s, id);
+        if work_goes {
+            let mut trips = listing();
+            trips.calendars[0].href = SECOND.into();
+            apply(&mut s, id, Some(trips), Vec::new());
+            books(&mut s, id, most - 1);
+        }
+        let before = second(&s);
+        s.run("edit.undo", &json!({})).unwrap();
+        assert_eq!((second(&s), listed(&s)), (before, most), "{work_goes}");
+    }
+}
+
+/// The account signs in to its own mail servers with a password.
+fn on_imap(s: &mut Session, id: Id) {
+    let server = |host: &str| Some(mailcraft_model::Server { host: host.into(), port: 993, ..Default::default() });
+    let a = s.mailbox.account_mut(id).unwrap();
+    (a.oauth, a.incoming, a.outgoing) = (None, server("imap.example.org"), server("smtp.example.org"));
+}
+
+/// The calendar an undo brought back over the cap, without its place in the settings, is still the
+/// calendar server's when Microsoft keeps the account's others from then on: its address isn't asked
+/// for there, and it doesn't outlive the settings.
+#[test]
+fn a_calendar_back_over_the_cap_is_never_asked_of_microsoft() {
+    let (mut s, id) = session(AccountKind::Imap);
+    on_imap(&mut s, id);
+    s.run("account.davSet", &json!({"id": id, "contactHomes": [BOOKS]})).unwrap();
+    second_comes(&mut s, id);
+    let most = mailcraft_model::DavServer::MAX_COLLECTIONS;
+    books(&mut s, id, most - 2);
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    apply(&mut s, id, Some(listing()), Vec::new());
+    books(&mut s, id, most - 1);
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!((second(&s).0, second(&s).2), (1, None));
+
+    s.run("account.edit", &json!({"id": id, "auth": "oauth2", "provider": "microsoft"})).unwrap();
+    let asked = |s: &Session| s.calendar_asks(id, true, None).into_iter().map(|a| a.calendar).collect::<Vec<_>>();
+    assert_eq!(asked(&s), Vec::<String>::new(), "before Microsoft has listed any");
+    remote::apply_calendars(&mut s, &whole_list(id, vec![main_calendar()])).unwrap();
+    assert_eq!((second(&s).0, asked(&s)), (1, vec![String::new()]));
+    super::graph_switch::switch(&mut s, id).unwrap();
+    assert!(s.mailbox.account(id).unwrap().dav.is_none());
+    assert_eq!((second(&s).0, asked(&s)), (0, vec![String::new()]), "it is the mailbox's own now");
+    assert!(s.mailbox.calendars.iter().any(|c| c.name == "Trips" && c.origin.is_local()));
+}
+
+/// It goes with the calendar server also when that is put away or changed.
+#[test]
+fn a_calendar_the_settings_no_longer_list_goes_with_them() {
+    for (command, params) in [
+        ("account.davOff", json!({})),
+        ("account.davSet", json!({"username": "grace"})),
+        ("account.davSet", json!({"calendarHomes": ["https://dav.example.org/other/"]})),
+        ("account.edit", json!({"kind": "local"})),
+    ] {
+        let (mut s, id) = session(AccountKind::Imap);
+        s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.clear();
+        let mut with = params.clone();
+        with["id"] = json!(id);
+        s.run(command, &with).unwrap();
+        assert_eq!(of_dav(&s), (0, 0), "{command} {params}");
+    }
+}
+
+/// Whatever the settings (or a file) say of it, and whatever may be done with it: a calendar at an
+/// address is a calendar server's, and neither it nor what is in it is named to another server.
+#[test]
+fn a_calendar_of_no_known_server_is_offered_to_none() {
+    for kind in [AccountKind::Imap, AccountKind::Exchange, AccountKind::Jmap] {
+        for settings in [true, false] {
+            let (mut s, id) = session(kind);
+            remote::apply_calendars(&mut s, &whole_list(id, vec![main_calendar()])).unwrap();
+            let a = s.mailbox.account_mut(id).unwrap();
+            if settings {
+                a.dav.as_mut().unwrap().collections.clear()
+            } else {
+                a.dav = None
+            }
+            let calendar = s.mailbox.calendars.iter_mut().find(|c| c.origin.id == COLLECTION).unwrap();
+            calendar.rights = Rights::Edit;
+            let calendar = calendar.id;
+            let case = format!("{kind:?} {settings}");
+
+            // Reads: what Microsoft and an Exchange server are asked about, by calendar and by series.
+            let asks = s.calendar_asks(id, true, None);
+            assert!(asks.iter().all(|a| a.calendar.is_empty() && a.series.is_empty()), "{case} {asks:?}");
+            if kind == AccountKind::Exchange {
+                let request = ews_directory_request(&s, id, Some(NOW), Some(NOW + 30 * 86_400), Part::Whole, false).unwrap();
+                assert!(request.series.is_empty(), "{case} {:?}", request.series);
+            }
+            if kind == AccountKind::Jmap {
+                let request = super::jmap_mail::jmap_mail_request(&s, id, false).unwrap();
+                assert!(!serde_json::to_string(&request).unwrap().contains("dav.example.org"), "{case}");
+            }
+            // A category renamed on the server, in the account's calendars there.
+            let named = |name: &str| mailcraft_model::Category { name: name.into(), ..s.mailbox.categories.first().cloned().unwrap_or_default() };
+            let list = vec![named("New")];
+            s.mailbox.account_categories.insert(id, list.clone());
+            s.mailbox.synced_categories.insert(id, list);
+            s.mailbox.category_writes.insert(id);
+            s.mailbox.note_category_sweep(id, "Old", "New");
+            let rename = s.mailbox.events_rename(id).unwrap();
+            assert!(!rename.calendars.iter().any(|c| c.contains("://")), "{case} {:?}", rename.calendars);
+
+            // Writes: a change, an answer, a deletion, and one whose calendar went meanwhile.
+            let swim = s.mailbox.events.values().find(|e| e.origin.id.starts_with(COLLECTION)).map(|e| (**e).clone()).unwrap();
+            let waiting = |s: &Session| {
+                let ops = remote::event_upload(s, id).unwrap().ops;
+                (ops.len(), remote::events_waiting(s, id).total)
+            };
+            let _ = s.run("calendar.edit", &json!({"id": swim.id, "title": "Run", "allOccurrences": true}));
+            assert_eq!(waiting(&s), (0, 0), "{case}: a change");
+            let _ = s.run("calendar.new", &json!({"title": "Dive", "start": "2026-10-20T12:00", "calendar": calendar}));
+            assert_eq!(waiting(&s), (0, 0), "{case}: a new one");
+            remote::note_responded(&mut s.mailbox, &swim, mailcraft_model::Response::Accepted, true, "").unwrap();
+            assert_eq!(waiting(&s), (0, 0), "{case}: an answer");
+            s.mailbox.remove_event(swim.id).unwrap();
+            remote::note_deleted(&mut s.mailbox, &swim).unwrap();
+            assert_eq!(waiting(&s), (0, 0), "{case}: a deletion");
+            s.mailbox.calendars.retain(|c| c.id != calendar);
+            // (What was made here alone has no address to tell.)
+            let left = serde_json::to_string(&remote::event_upload(&s, id).unwrap()).unwrap();
+            assert!(!left.contains("dav.example.org"), "{case}: its calendar is gone: {left}");
+        }
+    }
+}
+
+/// The same of address books: when Microsoft keeps the account's contacts next (no other server can,
+/// but by adding the account again), it is told of none, read in before or after a step that is undone.
+#[test]
+fn no_other_server_is_told_of_a_contacts_servers_address_books() {
+    let (mut s, id) = session(AccountKind::Imap);
+    on_imap(&mut s, id);
+    s.run("account.davSet", &json!({"id": id, "contactHomes": [BOOKS]})).unwrap();
+    s.run("people.new", &json!({"displayName": "Mine"})).unwrap();
+    books(&mut s, id, 2);
+    s.run("edit.undo", &json!({})).unwrap();
+    // (With what was read of them forgotten by the settings.)
+    s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.retain(|c| !c.contacts);
+    assert_eq!(s.mailbox.contact_folders.len(), 2);
+    for other in [
+        json!({"id": id, "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}),
+        json!({"id": id, "kind": "jmap", "jmap": {"session": "https://jmap.example/.well-known/jmap"}}),
+    ] {
+        assert!(s.run("account.edit", &other).is_err(), "{other}");
+    }
+    s.run("account.edit", &json!({"id": id, "auth": "oauth2", "provider": "microsoft"})).unwrap();
+    assert!(!s.can_undo() && !s.can_redo());
+    assert!(s.mailbox.contact_folders.iter().all(|f| !f.remote.contains("://")));
+    assert!(super::contacts_remote::contact_upload(&s, id).unwrap().ops.is_empty());
+}

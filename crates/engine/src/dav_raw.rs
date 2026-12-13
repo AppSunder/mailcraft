@@ -112,6 +112,13 @@ fn folder(mailbox_file: &Path, account: Id) -> PathBuf {
     crate::store::dav_dir(mailbox_file).join(account.to_string())
 }
 
+/// Where the cards of the account's address books are kept ([`crate::dav_cards`]): a folder of
+/// their own in the account's, with a cap of their own, so that the calendars' documents and these
+/// never make room for each other.
+pub(crate) fn cards_folder(mailbox_file: &Path, account: Id) -> PathBuf {
+    folder(mailbox_file, account).join("cards")
+}
+
 // How many times a folder was listed (for tests, which count work instead of timing it).
 #[cfg(test)]
 thread_local! {
@@ -140,13 +147,17 @@ impl Store {
     /// Lists the account's folder (once), as it is when what was queued is done. A folder that
     /// isn't there is empty.
     pub fn open(mailbox_file: &Path, account: Id) -> Store {
+        Store::open_in(folder(mailbox_file, account))
+    }
+
+    /// [`Store::open`], of the folder `dir`.
+    pub(crate) fn open_in(dir: PathBuf) -> Store {
         // lean: waits on the writer on the caller's thread (the window's, for `sync.applyDav`):
         // queued writes are capped per account, so the wait is short; listing and keeping on the
         // writer itself if it shows.
         settle();
         #[cfg(test)]
         LISTINGS.with(|n| n.set(n.get() + 1));
-        let dir = folder(mailbox_file, account);
         let mut held: HashMap<String, u64> = HashMap::new();
         let mut total: u64 = 0;
         if let Ok(entries) = std::fs::read_dir(&dir) {
@@ -164,6 +175,11 @@ impl Store {
     /// The bytes the account's documents take, as far as this store knows.
     pub fn bytes(&self) -> u64 {
         self.total
+    }
+
+    /// Whether a document is kept for `href`.
+    pub(crate) fn has_one(&self, href: &str) -> bool {
+        self.held.contains_key(&name_of(href))
     }
 
     /// Removes the file `name` (on the documents' thread) and lets go of it here.
@@ -278,8 +294,13 @@ fn write_cached(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
 
 /// The document kept for `href`, if one is. None is an answer to expect (module's note).
 pub fn read(mailbox_file: &Path, account: Id, href: &str) -> Option<String> {
+    read_in(&folder(mailbox_file, account), href)
+}
+
+/// [`read`], in the folder `dir`.
+pub(crate) fn read_in(dir: &Path, href: &str) -> Option<String> {
     settle();
-    let bytes = std::fs::read(folder(mailbox_file, account).join(name_of(href))).ok()?;
+    let bytes = std::fs::read(dir.join(name_of(href))).ok()?;
     if bytes.len() > MAX_RAW {
         return None;
     }
@@ -303,7 +324,11 @@ pub fn drop_one(mailbox_file: &Path, account: Id, href: &str) {
 /// Lets go of every document of the account that `hrefs` doesn't name (and of any half-written
 /// one a run left behind).
 pub fn sweep(mailbox_file: &Path, account: Id, hrefs: &HashSet<String>) {
-    let dir = folder(mailbox_file, account);
+    sweep_in(folder(mailbox_file, account), hrefs);
+}
+
+/// [`sweep`], of the folder `dir` (a folder in it is left alone).
+pub(crate) fn sweep_in(dir: PathBuf, hrefs: &HashSet<String>) {
     let keep: HashSet<String> = hrefs.iter().map(|h| name_of(h)).collect();
     writer::run(Box::new(move || {
         let Ok(entries) = std::fs::read_dir(&dir) else { return };

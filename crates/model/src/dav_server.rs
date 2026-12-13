@@ -40,7 +40,8 @@ pub struct DavCollectionState {
     /// The owner may not change what is in it (`current-user-privilege-set`, or not known yet).
     pub read_only: bool,
     /// The kinds of component it holds (`VEVENT`, `VTODO`), as `supported-calendar-component-set`
-    /// said; empty when it didn't say.
+    /// said; empty when it didn't say. Of an address book: the vCard versions it takes
+    /// (`supported-address-data`).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub components: Vec<String>,
     /// Where the collection's changes go on from (RFC 6578), opaque; empty before the first read.
@@ -218,13 +219,6 @@ impl DavServer {
         origins
     }
 
-    /// The origins of the calendar homes alone, each once: the only ones signed in to, as contacts
-    /// aren't read yet. A contacts server's own password is neither asked for nor looked up.
-    pub fn calendar_origins(&self) -> Vec<String> {
-        let calendars: Vec<String> = self.calendar_homes.iter().filter_map(|home| origin_of(home)).collect();
-        self.home_origins().into_iter().filter(|origin| calendars.contains(origin)).collect()
-    }
-
     /// Whether the account's own (mail) password may be sent to `origin` ([`origin_of`] form), as
     /// far as the settings say: the owner didn't give these servers a password of their own, and
     /// `origin` is one a home of the settings is on. (Settings that came in a file were put right
@@ -297,7 +291,7 @@ impl DavServer {
     /// memory only, and never logged.
     pub fn identity(&self, email: &str) -> String {
         let email = email.trim().to_lowercase();
-        let user = if self.username.trim().is_empty() { email.clone() } else { self.username.trim().to_string() };
+        let user = self.user(&email);
         let mut out = format!("{email}\n{user}\n{}", self.trusted.trim().to_lowercase());
         for home in &self.calendar_homes {
             out.push('\n');
@@ -309,6 +303,8 @@ impl DavServer {
     /// Whether `other` is another server than this: other homes, another user name or another
     /// pinned certificate. What was kept for the old one (the collections' tokens, the secrets
     /// held for it) is not given to the new.
+    ///
+    /// [`DavServer::left_by`] says what of it goes.
     pub fn is_another_server(&self, other: &DavServer) -> bool {
         let homes = |s: &DavServer| {
             let mut all: Vec<(bool, String)> = s
@@ -320,10 +316,93 @@ impl DavServer {
             all.sort();
             all
         };
-        homes(self) != homes(other)
-            || self.username.trim() != other.username.trim()
-            || self.trusted.trim().to_lowercase() != other.trusted.trim().to_lowercase()
+        homes(self) != homes(other) || !self.signs_in_as(other)
     }
+
+    /// The name that signs in to this server, for the account at `email`.
+    fn user(&self, email: &str) -> String {
+        if self.username.trim().is_empty() { email.trim().to_lowercase() } else { self.username.trim().to_string() }
+    }
+
+    /// Whether `other` is another server than this ([`DavServer::is_another_server`]), or the account,
+    /// at `email` then and at `other_email` in `other`, signs in to it under another name: without a
+    /// user name of its own that is its address.
+    pub fn is_another_place(&self, email: &str, other: &DavServer, other_email: &str) -> bool {
+        self.is_another_server(other) || self.user(email) != other.user(other_email)
+    }
+
+    /// Whether `other` has the same user name and the same pinned certificate.
+    fn signs_in_as(&self, other: &DavServer) -> bool {
+        self.username.trim() == other.username.trim() && self.trusted.trim().to_lowercase() == other.trusted.trim().to_lowercase()
+    }
+
+    /// The collections (their addresses) that go when these settings become `now`. All of them
+    /// under another user name or certificate; else only those of a kind (calendars, contacts)
+    /// that lost a home, and of that only those under none of the homes it has now.
+    pub fn left_by(&self, now: &DavServer) -> Vec<String> {
+        self.collections.iter().filter(|c| self.leaves(now, &c.href, c.contacts)).map(|c| c.href.clone()).collect()
+    }
+
+    /// Whether the collection at `href`, of that kind, goes when these settings become `now`.
+    pub fn leaves(&self, now: &DavServer, href: &str, contacts: bool) -> bool {
+        // (One server may be written in several ways, [`origin_of`], and so may a path, [`plain_path`],
+        // and a query, [`plain_text`].)
+        let place = |address: &str| {
+            let address = address.trim();
+            let (_, rest) = address.split_once("://")?;
+            // (Only the path is a path: dot segments in a query are none.)
+            let (path, query) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
+            let path = path.split_once('/').map_or("", |(_, path)| path);
+            let query = plain_text(query, b"/?#").unwrap_or_else(|| query.to_string());
+            Some((origin_of(address)?, plain_path(path) + &query))
+        };
+        let homes = |s: &DavServer| -> Vec<(String, String)> {
+            let homes = if contacts { &s.contact_homes } else { &s.calendar_homes };
+            homes.iter().filter_map(|h| place(h)).collect()
+        };
+        let (was, stay) = (homes(self), homes(now));
+        let here = place(href);
+        let under = |(origin, path): &(String, String)| {
+            here.as_ref().is_some_and(|(o, p)| {
+                o == origin && (path.is_empty() || p.strip_prefix(path.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+            })
+        };
+        !self.signs_in_as(now) || (!was.iter().all(|h| stay.contains(h)) && !stay.iter().any(under))
+    }
+}
+
+/// `path` (after the first `/`) as the reader of a server's answers writes one, without a `/` at its
+/// end: escapes that aren't needed undone and the others in capitals, what needs one escaped, and
+/// dot segments gone. One that can't be written so (an escape cut short, `..` past the root) is as
+/// it was: it is no other than itself.
+fn plain_path(path: &str) -> String {
+    let plain = || {
+        let mut out: Vec<String> = Vec::new();
+        for raw in path.split('/') {
+            let segment = plain_text(raw, b"")?;
+            match segment.as_str() {
+                "." => {}
+                ".." => drop(out.pop()?),
+                _ => out.push(segment),
+            }
+        }
+        Some(out.join("/"))
+    };
+    plain().unwrap_or_else(|| path.to_string()).trim_end_matches('/').to_string()
+}
+
+/// `text` (a path's segment, or a query with what stands `bare` in one) with the escapes that aren't
+/// needed undone and the others in capitals, and what needs one escaped. `None` when an escape is cut
+/// short. An escape of a character with a meaning of its own (`&`, `/`) stays: it means another thing.
+fn plain_text(text: &str, bare: &[u8]) -> Option<String> {
+    let (mut out, mut bytes) = (String::new(), text.bytes());
+    while let Some(b) = bytes.next() {
+        let mut digit = || bytes.next().and_then(|b| char::from(b).to_digit(16)).and_then(|d| u8::try_from(d).ok());
+        let (b, escaped) = if b == b'%' { (digit()?.checked_mul(16)?.checked_add(digit()?)?, true) } else { (b, false) };
+        let needs_none = b.is_ascii_alphanumeric() || b"-._~".contains(&b) || (!escaped && (b"!$&'()*+,;=:@".contains(&b) || bare.contains(&b)));
+        if needs_none { out.push(char::from(b)) } else { out.push_str(&format!("%{b:02X}")) }
+    }
+    Some(out)
 }
 
 /// The origin of `address` (`https://dav.example.org`, `https://dav.example.org:8443`): the scheme
@@ -362,6 +441,29 @@ impl crate::Account {
         !self.is_shared()
             && !self.is_archive()
             && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Jmap | crate::AccountKind::Exchange)
+    }
+
+    /// Whether the account's contacts are kept on a contacts server (CardDAV) its settings name.
+    /// Not those of an account whose own server keeps them (Exchange server, JMAP): each contacts
+    /// folder belongs to one server, and what waits to be sent for the account goes to that one.
+    pub fn contacts_in_dav(&self) -> bool {
+        self.may_have_contacts_in_dav() && self.dav.as_ref().is_some_and(|d| !d.contact_homes.is_empty())
+    }
+
+    /// The origins of its servers that are signed in to, each once: the calendar homes', and the
+    /// contact homes' when its contacts are read there. The password of any other is neither asked
+    /// for nor looked up.
+    pub fn dav_read_origins(&self) -> Vec<String> {
+        let Some(server) = self.dav.as_ref() else { return Vec::new() };
+        let contacts = server.contact_homes.iter().filter(|_| self.contacts_in_dav());
+        let read: Vec<String> = server.calendar_homes.iter().chain(contacts).filter_map(|home| origin_of(home)).collect();
+        server.home_origins().into_iter().filter(|origin| read.contains(origin)).collect()
+    }
+
+    /// Whether a contacts server named in the account's settings is read: no other server keeps
+    /// its contacts (an Exchange server, a JMAP server, Microsoft for one that signs in there).
+    pub fn may_have_contacts_in_dav(&self) -> bool {
+        self.may_have_dav() && self.kind == crate::AccountKind::Imap && !self.keeps_contacts()
     }
 
     /// Whether the account's mail secret never goes to a calendar or contacts server, whatever a

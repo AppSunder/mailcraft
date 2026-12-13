@@ -303,6 +303,18 @@ fn a_remembered_password_the_server_refused_is_asked_for_again() {
     assert_eq!(a.dav_password(id, HOME).as_deref(), Some("new"));
 }
 
+/// Start the store's read that is wanted, and wait until its answer is taken in.
+fn until_read(a: &mut MailApp) {
+    assert!(a.dav_secrets_first(), "a read starts");
+    for _ in 0..2_000 {
+        if !a.dav_secrets_first() && !a.dav.secrets.is_reading() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("the read never answered");
+}
+
 /// Poll the threads forgetting passwords until none is pending for `k`.
 fn until_forgotten(a: &mut MailApp, k: &str) {
     for _ in 0..2_000 {
@@ -462,13 +474,15 @@ fn no_name_is_read_for_an_account_that_may_have_no_calendar_server() {
     assert_eq!(store.asked.load(Ordering::SeqCst), 0);
 }
 
-/// Contacts aren't read yet: the store isn't asked for the password of a server that has only them,
-/// as the owner isn't (`dav_origins_wanting_password`).
+/// The store isn't asked for the password of a contacts server that isn't read (the account's own
+/// server keeps its contacts), as the owner isn't (`dav_origins_wanting_password`); of one that is
+/// read, it is.
 #[test]
-fn a_contacts_servers_password_is_not_looked_up() {
+fn a_contacts_servers_password_is_looked_up_only_when_it_is_read() {
     let store = Arc::new(Store::default());
     let (mut a, id, _) = app(&store, true);
     let book = "https://cards.example.org/ada/";
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Exchange;
     a.execute("account.davSet", json!({"id": id, "calendarHomes": [], "contactHomes": [book], "separatePassword": true})).unwrap();
     assert!(!a.dav_secrets_first(), "no read starts");
     a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "contactHomes": [book], "separatePassword": true}))
@@ -478,13 +492,74 @@ fn a_contacts_servers_password_is_not_looked_up() {
     let k = key(&a, id);
     until_forgotten(&mut a, &k);
     let before = store.asked.load(Ordering::SeqCst);
-    assert!(a.dav_secrets_first(), "a read starts");
-    for _ in 0..2_000 {
-        if !a.dav_secrets_first() && !a.dav.secrets.is_reading() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    assert!(!a.dav.secrets.is_reading(), "the read has answered");
+    until_read(&mut a);
     assert_eq!(store.asked.load(Ordering::SeqCst) - before, 1, "the calendar server's alone");
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Imap;
+    until_read(&mut a);
+    assert_eq!(store.asked.load(Ordering::SeqCst) - before, 2, "and the contacts server's, once it is read");
+}
+
+/// A contacts server of its own that refuses its password: that one alone is forgotten, held and in
+/// the store, and the calendars go on with theirs. The mail password, which is the owner's to
+/// change elsewhere, stays, and isn't sent to the contacts server again.
+#[test]
+fn a_contacts_server_that_refuses_its_password_leaves_the_calendars_theirs() {
+    const CARDS: &str = "https://cards.example.org";
+    for separate in [true, false] {
+        let store = Arc::new(Store::default());
+        let (mut a, id, _) = app(&store, separate);
+        let homes =
+            json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "contactHomes": [format!("{CARDS}/ada/")], "separatePassword": separate});
+        a.execute("account.davSet", homes).unwrap();
+        let account = a.session.mailbox.account(id).cloned().unwrap();
+        let (home, cards) = (MailApp::dav_secret_key(&account, HOME).unwrap(), MailApp::dav_secret_key(&account, CARDS).unwrap());
+        if separate {
+            store.set(&home, "good").unwrap();
+            store.set(&cards, "bad").unwrap();
+        } else {
+            a.passwords.insert(id, "mail".into());
+        }
+        let jobs: Arc<Mutex<Vec<(bool, Option<String>)>>> = Arc::default();
+        let seen = jobs.clone();
+        a.services.dav = Some(Box::new(move |job: DavJob| {
+            let origin = if job.ask.contacts { CARDS } else { HOME };
+            seen.lock().unwrap().push((job.ask.contacts, job.passwords.get(origin).cloned()));
+            let (send, receive) = std::sync::mpsc::channel();
+            let download = DavDownload {
+                account: job.ask.account,
+                email: job.ask.email.clone(),
+                server: job.ask.server.clone(),
+                generation: job.ask.generation,
+                contacts: job.ask.contacts,
+                signed_in: if job.ask.contacts { vec![] } else { vec![HOME.to_string()] },
+                refused: if job.ask.contacts { vec![CARDS.to_string()] } else { vec![] },
+                problem: if job.ask.contacts { DavProblem::WrongPassword } else { DavProblem::None },
+                ..Default::default()
+            };
+            send.send(DavDone { download }).unwrap();
+            receive
+        }));
+        for _ in 0..2_000 {
+            a.dav.next = 0.0;
+            a.dav.contacts.trouble.clear();
+            a.dav_tick();
+            if jobs.lock().unwrap().iter().filter(|(contacts, _)| !contacts).count() >= 2 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        a.dav_tick();
+        let jobs = jobs.lock().unwrap().clone();
+        let password = if separate { ["good", "bad"] } else { ["mail", "mail"] }.map(|p| Some(p.to_string()));
+        assert!(jobs.iter().filter(|j| !j.0).all(|j| j.1 == password[0]), "{jobs:?}");
+        assert_eq!(jobs.iter().filter(|j| j.0 && j.1 == password[1]).count(), 1, "refused once, and not sent again: {jobs:?}");
+        if separate {
+            until_forgotten(&mut a, &cards);
+            assert_eq!((a.dav_password(id, HOME).as_deref(), a.dav_password(id, CARDS)), (Some("good"), None));
+            let held = store.held.lock().unwrap().clone();
+            assert_eq!((held.get(&home).map(String::as_str), held.get(&cards)), (Some("good"), None));
+        } else {
+            assert_eq!(a.passwords.get(&id).map(String::as_str), Some("mail"));
+        }
+    }
 }

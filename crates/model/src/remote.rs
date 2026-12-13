@@ -1176,6 +1176,13 @@ pub fn opened_address(id: &str) -> Option<String> {
     crate::mailbox_address(id.strip_prefix(OPENED_PREFIX)?)
 }
 
+/// Whether `id` is a web address, as a calendar server (#209) names its calendars and what is in them.
+/// No other server's id is one: what has such an id is never named to Microsoft, an Exchange server or
+/// a JMAP server, whatever else is known of it.
+pub fn at_address(id: &str) -> bool {
+    id.contains("://")
+}
+
 /// The id a Microsoft 365 group (a unified group) has in Microsoft Graph, when `id` is one: a GUID
 /// written as Graph writes it (`4f2a9c1e-7b3d-4e8a-9c5f-2d6b8e1a3c7f`, lower or upper case), so
 /// that it can stand as one segment of a path, `/groups/{id}/…` (#2353). `None` for anything else.

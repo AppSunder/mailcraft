@@ -37,16 +37,14 @@ impl MailApp {
     /// The origins of the account's calendar servers that want a password of their own the owner
     /// hasn't given in this session, nor the store. Empty while the feature is off, or when they
     /// take the mail password, or the account may have no calendar servers (its settings are
-    /// never used, #2419). Not a contacts server's of its own: contacts aren't read yet.
+    /// never used, #2419). Not a contacts server's of its own for an account whose contacts aren't
+    /// read there (its own server keeps them).
     pub(crate) fn dav_origins_wanting_password(&self, account: Id) -> Vec<String> {
         if !self.session.dav_enabled {
             return Vec::new();
         }
-        let Some(server) = self.session.mailbox.account(account).filter(|a| a.may_have_dav() && a.dav_own_password()).and_then(|a| a.dav.as_ref())
-        else {
-            return Vec::new();
-        };
-        server.calendar_origins().into_iter().filter(|origin| self.dav_password(account, origin).is_none()).collect()
+        let Some(a) = self.session.mailbox.account(account).filter(|a| a.may_have_dav() && a.dav_own_password()) else { return Vec::new() };
+        a.dav_read_origins().into_iter().filter(|origin| self.dav_password(account, origin).is_none()).collect()
     }
 }
 
@@ -83,6 +81,7 @@ impl DavPasswordAsk {
         }
         if given {
             app.dav.trouble.remove(&self.account);
+            app.dav_contacts_afresh(self.account);
             app.dav.next = 0.0;
         }
         self.waiting = !all;

@@ -687,6 +687,11 @@ fn a_jmap_accounts_meeting_is_sent_on_as_mail_not_noted_for_its_server() {
     let jmap = |w: &mut World| {
         let account = w.account;
         w.s.mailbox.account_mut(account).unwrap().dav = None;
+        // (A JMAP server names its calendars and events by ids, not addresses.)
+        w.s.mailbox.calendars.iter_mut().find(|c| c.id == w.calendar).unwrap().origin.id = "C1".into();
+        for id in [w.meeting, w.own, w.series] {
+            w.s.mailbox.event_mut(id).unwrap().origin.id = format!("E{id}");
+        }
         assert!(!from_dav(&w.s.mailbox, w.s.mailbox.calendar(w.calendar).unwrap()));
     };
     let forward = |event: fn(&World) -> Id, more: Value| {
