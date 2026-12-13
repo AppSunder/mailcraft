@@ -52,6 +52,10 @@ A host that edits a listed file (`_headers`, `.htaccess`, `index.html`) or adds 
 manifest again before it signs: from a checkout of the tag, `cargo xtask web-manifest <folder>
 --version <version>` rewrites `manifest.json` and prints its SHA-256, and `--check` verifies it.
 
+`--check` refuses every file the manifest doesn't list, a `manifest.json.minisig` too: check first
+and sign last, or keep the signature outside the folder while checking. Move an old signature out
+before making the manifest again, or it is listed as one of the files.
+
 ## Any path works
 
 All URLs in `index.html` are relative (`public_url = "./"` in `apps/mailcraft-web/Trunk.toml`),

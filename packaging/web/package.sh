@@ -35,12 +35,12 @@ cp -R "$SITE/." "$WORK/$NAME/"
 cp "$HERE/_headers" "$HERE/.htaccess" "$WORK/$NAME/"
 cp "$HERE/README.md" "$WORK/$NAME/HOSTING.md"
 copy_docs "$WORK/$NAME"
-# One mode for every file, whatever the builder's umask.
-find "$WORK/$NAME" -type d -exec chmod 755 {} +
-find "$WORK/$NAME" -type f -exec chmod 644 {} +
 # manifest.json lists every file but itself; the packed archive is unpacked and checked, so a file
 # that got into the archive without the manifest (or the other way round) stops the build.
 (cd "$ROOT" && cargo run --locked --quiet -p xtask -- web-manifest "$WORK/$NAME" --version "$VERSION")
+# One mode for every file, the manifest too, whatever the builder's umask.
+find "$WORK/$NAME" -type d -exec chmod 755 {} +
+find "$WORK/$NAME" -type f -exec chmod 644 {} +
 rm -f "$DIST/$NAME.tar.gz"
 (cd "$WORK" && tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --format=gnu -cf - "$NAME" \
   | gzip -9n >"$DIST/$NAME.tar.gz")

@@ -20,11 +20,14 @@ pinned() { # <program> <version text it prints>
 pinned trunk 0.21.14
 pinned wasm-bindgen 0.2.129
 pinned wasm-opt version_123
-flags="--remap-path-prefix=$ROOT=/mailcraft --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/rustup"
+# Handed to cargo one by one (CARGO_ENCODED_RUSTFLAGS, 0x1f between them): a folder may have a space.
+read -ra flags <<<"${RUSTFLAGS:-}"
+flags+=("--remap-path-prefix=$ROOT=/mailcraft" "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" "--remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/rustup")
 # A target folder outside the checkout (CARGO_TARGET_DIR) is written into build-script paths too.
-if [ -n "${CARGO_TARGET_DIR:-}" ]; then flags="$flags --remap-path-prefix=$CARGO_TARGET_DIR=/target"; fi
+if [ -n "${CARGO_TARGET_DIR:-}" ]; then flags+=("--remap-path-prefix=$CARGO_TARGET_DIR=/target"); fi
+encoded="$(IFS=$'\x1f'; printf '%s' "${flags[*]}")"
 rm -rf "$ROOT/dist/web"
-(cd "$ROOT/apps/mailcraft-web" && RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }$flags" trunk build --release --locked)
+(cd "$ROOT/apps/mailcraft-web" && CARGO_ENCODED_RUSTFLAGS="$encoded" trunk build --release --locked)
 # trunk leaves an empty lock file behind; it is no part of the site.
 rm -f "$ROOT/dist/web/.trunk-lock"
 # The page starts the app from a script of its own, and has no inline style (the site's CSP).

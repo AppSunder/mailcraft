@@ -593,8 +593,10 @@ check out its tag, run `bash packaging/web/package.sh` on Linux with the tools a
 version of `.github/workflows/reproducible.yml`), and compare the SHA-256 of the new
 `dist/release/mailcraft-web-<version>.tar.gz` with `SHA256SUMS.txt`, or only the manifest's
 (`sha256sum mailcraft-web-<version>/manifest.json`) with the notes. A host that serves the files
-makes `manifest.json` again if it changed or added a file (`cargo xtask web-manifest`), signs it with its own key (for example `minisign -S -m manifest.json`, giving
-`manifest.json.minisig`) and checks the files against it before it publishes them.
+makes `manifest.json` again if it changed or added a file (`cargo xtask web-manifest`), checks the
+folder against it (`--check`), and signs it last with its own key (for example
+`minisign -S -m manifest.json`, giving `manifest.json.minisig`). The signature is no listed file:
+it is kept out of the folder whenever the manifest is made or checked.
 
 ## What has been checked, and what has not
 
