@@ -53,6 +53,10 @@ struct Clicks {
     moved: bool,
     /// What the first button's press in that pass selects.
     pressed: Option<Unit>,
+    /// The first button is down from a press that was the first in a row, without Shift.
+    single: bool,
+    /// Where it came up in that pass, after such a press, without having moved from there.
+    put: Option<Pos2>,
 }
 
 impl Clicks {
@@ -83,7 +87,7 @@ pub(crate) fn pressed(ctx: &Context) -> Option<Unit> {
             (i.max_double_click_delay, i.max_click_dist, i.max_click_duration)
         });
         ctx.input(|i| {
-            clicks.pressed = None;
+            (clicks.pressed, clicks.put) = (None, None);
             // egui's clock moves once a frame: every event of it happens at its time.
             let time = i.time;
             for event in &i.events {
@@ -93,19 +97,26 @@ pub(crate) fn pressed(ctx: &Context) -> Option<Unit> {
                             clicks.moved |= from.distance(*pos) > reach;
                         }
                     }
-                    Event::PointerButton { pos, button, pressed: true, .. } => {
-                        (clicks.down, clicks.moved) = (Some((time, *pos)), false);
+                    Event::PointerButton { pos, button, pressed: true, modifiers } => {
+                        // (Another button that goes down while the first is down ends what could be a click of it.)
+                        (clicks.down, clicks.moved, clicks.single) = (Some((time, *pos)), false, false);
                         if *button == PointerButton::Primary {
                             clicks.pressed = Some(match clicks.count(time, *pos, delay, reach) {
                                 1 => Unit::Char,
                                 2 => Unit::Word,
                                 _ => Unit::Paragraph,
                             });
+                            clicks.single = clicks.pressed == Some(Unit::Char) && !modifiers.shift;
                         }
                     }
                     // A button that comes up near where it went down, soon enough, is a click
                     // (each by itself: a drag can end in the frame of a click); and egui saw one.
-                    Event::PointerButton { pos, pressed: false, .. } => {
+                    Event::PointerButton { pos, button, pressed: false, modifiers } => {
+                        if *button == PointerButton::Primary {
+                            let single = std::mem::take(&mut clicks.single);
+                            let near = clicks.down.is_some_and(|(_, from)| from.distance(*pos) <= reach);
+                            clicks.put = (single && near && !clicks.moved && !modifiers.shift).then_some(*pos);
+                        }
                         let quick = clicks.down.is_none_or(|(since, _)| time - since <= longest);
                         if !clicks.moved && quick && i.pointer.any_click() {
                             clicks.before = clicks.last.map(|(time, _)| time);
@@ -121,4 +132,13 @@ pub(crate) fn pressed(ctx: &Context) -> Option<Unit> {
         ctx.data_mut(|d| d.insert_temp(id, clicks));
     }
     clicks.pressed
+}
+
+/// Where the first button came up in this pass after one press that stayed where it was, without
+/// Shift at either end, however long it was down: what follows a link. egui calls a press of over `max_click_duration` a drag,
+/// and a window busy for that long makes one of an ordinary click (#2050). The place is the
+/// button's own: by the end of a slow frame the pointer can be somewhere else.
+pub(crate) fn came_up(ctx: &Context) -> Option<Pos2> {
+    pressed(ctx);
+    ctx.data(|d| d.get_temp::<Clicks>(Id::unique("mailcraft-clicks").with(ctx.viewport_id()))).and_then(|clicks| clicks.put)
 }
