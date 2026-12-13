@@ -38,9 +38,13 @@ use crate::{MailApp, now_ms};
 /// How long between two jobs when all is well, and the longest wait after trouble (milliseconds).
 const EVERY: f64 = 60_000.0;
 const LONGEST: f64 = 900_000.0;
-/// How long a contact changed here waits before it goes up (milliseconds): the next edit of the
-/// same one often follows at once.
+/// How long until the next job while an account has more than one run brings (milliseconds), and
+/// for how many such runs in a row: what an account's calendars hold here at most comes in fewer,
+/// and a server that has something new every time is then read in its turn.
+/// And how long a contact changed here waits before it goes up: the next edit of the same one often
+/// follows at once.
 const SOON: f64 = 5_000.0;
+const MOST_SOON: u32 = 100;
 /// How long a server that refused the passwords it was given is left alone (milliseconds), unless
 /// the account has others by then.
 const REFUSED_FOR: f64 = 4.0 * 3_600_000.0;
@@ -80,6 +84,9 @@ pub(crate) struct DavSync {
     job: Option<(Id, Receiver<DavDone>)>,
     /// When the next job may start (milliseconds), whichever account it is for.
     pub(crate) next: f64,
+    /// While an account has more to come (of its calendars, or of its contacts), jobs for that come
+    /// before the next that any account may have: when that one is due. (`next` at 0, for what the owner just set, is for any.)
+    pub(crate) turn: f64,
     /// For each account: jobs in a row that came to trouble, and when it may be asked again
     /// (milliseconds). One account's trouble holds up that account alone.
     pub(crate) trouble: HashMap<Id, (u32, f64)>,
@@ -91,6 +98,13 @@ pub(crate) struct DavSync {
     /// (nothing is sent again, so no lockout) until it has other passwords or settings, or for
     /// [`REFUSED_FOR`].
     pub(crate) refused: HashMap<Id, (u64, f64)>,
+    /// For each account whose last job (of its contacts, when `true`) needed a password it wasn't
+    /// given: such a hash of what it was given. Its back-off ends as soon as the account has other
+    /// passwords.
+    needed: HashMap<(Id, bool), u64>,
+    /// For each account whose last job (of its contacts, when `true`) brought something and stopped
+    /// at its limits: how many in a row did.
+    more: HashMap<(Id, bool), u32>,
     /// The key of those hashes: this window's own, never written anywhere.
     key: RandomState,
     /// The settings the job in flight was asked under ([`mailcraft_model::DavServer::identity`]).
@@ -149,6 +163,11 @@ impl MailApp {
 }
 
 impl DavSync {
+    /// Whether more of the account's calendars (or its `contacts`) is to come soon.
+    pub(crate) fn arriving(&self, account: Id, contacts: bool) -> bool {
+        self.more.get(&(account, contacts)).is_some_and(|runs| *runs <= MOST_SOON)
+    }
+
     /// A keyed hash of the passwords a job was given (by origin) and the settings it was asked
     /// under: what is kept of a refusal, instead of the passwords.
     pub(crate) fn mark(&self, identity: &str, passwords: &HashMap<String, (String, bool)>) -> u64 {
@@ -286,8 +305,10 @@ impl MailApp {
         if self.dav_secrets_first() {
             return;
         }
-        self.dav.next = now + EVERY;
-        // Accounts to pass over: one in its back-off, or whose server refused what it would be
+        let between = self.dav.next > 0.0 && now < self.dav.turn;
+        self.dav.next = if between { self.dav.turn } else { now + EVERY };
+        // Accounts to pass over: one that has nothing more to come when it isn't the others' turn,
+        // one in its back-off, or whose server refused what it would be
         // given now (left alone for hours, and until it has other passwords).
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
         let (mut skip, mut refused): (Vec<Id>, Vec<Id>) = (Vec::new(), Vec::new());
@@ -299,11 +320,11 @@ impl MailApp {
                     self.dav.refused.remove(&id);
                 }
             }
-            if refused.contains(&id) || self.dav.trouble.get(&id).is_some_and(|(_, next)| now < *next) {
+            if refused.contains(&id) || self.dav_waits(id, false, now) || (between && !self.dav.arriving(id, false)) {
                 skip.push(id);
             }
         }
-        let Some(ask) = self.next_dav_ask(&skip, &refused, now) else { return };
+        let Some(ask) = self.next_dav_ask(&skip, &refused, now, between) else { return };
         let account = ask.account;
         let sent = self.dav_passwords_of(account);
         let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
@@ -314,6 +335,14 @@ impl MailApp {
         self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let receive = start(DavJob { ask, passwords });
         self.dav.job = Some((account, receive));
+    }
+
+    /// Whether the account's calendars (or its `contacts`) wait out a back-off, and no password has
+    /// come since for one they needed.
+    pub(crate) fn dav_waits(&self, account: Id, contacts: bool, now: f64) -> bool {
+        let trouble = if contacts { &self.dav.contacts.trouble } else { &self.dav.trouble };
+        let given = |needed: &u64| self.dav.mark(&self.dav_identity(account), &self.dav_passwords_of(account)) != *needed;
+        trouble.get(&account).is_some_and(|(_, next)| now < *next) && !self.dav.needed.get(&(account, contacts)).is_some_and(given)
     }
 
     /// Whether what a server of the account `refused` (a mark of it, and when) is what it would be
@@ -345,6 +374,8 @@ impl MailApp {
         let download = done.download;
         let (account, mut problem, mut signed_in) = (download.account, download.problem, download.signed_in.clone());
         let contacts = download.contacts;
+        let wrote = !download.written.is_empty();
+        let brought = download.collections.iter().any(|c| !c.changes.is_empty());
         let sent = std::mem::take(&mut self.dav.sent);
         let sent_under = std::mem::take(&mut self.dav.sent_under);
         // A job asked under settings that have changed since (another user name, server or
@@ -391,6 +422,11 @@ impl MailApp {
             }
         }
         let now = now_ms();
+        self.dav.needed.remove(&(account, contacts));
+        if problem == DavProblem::NeedsPassword {
+            let mark = self.dav.mark(&sent_under, &sent);
+            self.dav.needed.insert((account, contacts), mark);
+        }
         if problem == DavProblem::WrongPassword {
             // Not held, not sent again (at every back-off: a lockout) until the owner gives
             // another, or for hours (a password changed on the server, a mistaken refusal). Only
@@ -429,6 +465,26 @@ impl MailApp {
         }
         let wait = applied.get("wait").and_then(Value::as_f64).unwrap_or(0.0) * 1000.0;
         self.say_dav_messages(&applied);
+        // What is left comes soon (but for trouble, which holds the account up).
+        // A job that sent changes read nothing: what was to come still is.
+        let was = self.dav.more.remove(&(account, contacts));
+        if problem == DavProblem::Limits && brought {
+            self.dav.more.insert((account, contacts), was.unwrap_or(0).saturating_add(1));
+        } else if let Some(runs) = was.filter(|_| wrote && matches!(problem, DavProblem::None | DavProblem::Limits)) {
+            self.dav.more.insert((account, contacts), runs);
+        } else if !matches!(problem, DavProblem::None | DavProblem::Limits | DavProblem::Full | DavProblem::ServerErrors) {
+            self.dav.more.remove(&(account, !contacts));
+        }
+        let mailbox = &self.session.mailbox;
+        self.dav.more.retain(|(id, contacts), _| {
+            mailbox
+                .account(*id)
+                .is_some_and(|a| if *contacts { a.contacts_in_dav() } else { a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty()) })
+        });
+        if self.dav.more.values().any(|runs| *runs <= MOST_SOON) {
+            self.dav.turn = self.dav.next;
+            self.dav.next = self.dav.turn.min(now + SOON);
+        }
         if contacts {
             self.note_dav_contacts(account, problem, wait, now);
             return;

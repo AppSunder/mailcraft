@@ -39,7 +39,9 @@ use std::sync::Arc;
 use mailcraft_model::contact_sync::ContactField;
 use mailcraft_model::sync::RemoteFlags;
 use mailcraft_model::sync::{DraftState, MovingOut, ServerMessage, same_category};
-use mailcraft_model::{AccountKind, Calendar, Event, Folder, FolderKind, Id, Mailbox, Message, Pending, Queued, RETURNED_LISTINGS, category_key};
+use mailcraft_model::{
+    AccountKind, Calendar, DavServer, Event, Folder, FolderKind, Id, Mailbox, Message, Pending, Queued, RETURNED_LISTINGS, category_key,
+};
 
 /// What a change did to the mail of the Microsoft accounts: the messages and folders it changed,
 /// as they were right after it (`None`: it took them away). Nothing for a mailbox without one.
@@ -83,6 +85,8 @@ pub(crate) struct Touched {
     /// The events it made, changed or took away, and those whose changes waiting to go to their
     /// servers it added, changed or took away (#1674): an undo puts back only those.
     changed_events: BTreeSet<Id>,
+    /// The calendars it made, took away, or gave to or took from a server (#209).
+    changed_calendars: BTreeSet<Id>,
 }
 
 /// What a change did to one account's own list of categories (#661): each category it made,
@@ -337,6 +341,10 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
         t.waiting.extend(changed(&after.pending, &t.pending_added));
         t.waiting.extend(changed(&before.pending, &t.pending_removed));
     }
+    let calendars =
+        |mb: &Mailbox| -> BTreeMap<Id, (Id, String)> { mb.calendars.iter().map(|c| (c.id, (c.origin.account, c.origin.id.clone()))).collect() };
+    let (was, is) = (calendars(before), calendars(after));
+    t.changed_calendars = was.keys().chain(is.keys()).filter(|id| was.get(id) != is.get(id)).copied().collect();
     t.categories = touched_categories(before, after);
     t.keys = after.public_keys.differences(&before.public_keys);
     t
@@ -558,6 +566,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     }
     out.gone_with_folders = parked;
     returned(&mut out, now);
+    dav_stay(&mut out, touched, now);
+    dav_books_stay(&mut out, now);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
@@ -793,7 +803,7 @@ fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
 /// brought for the others since the change (one changed on its server, one new there, one deleted
 /// there) is not the change's to undo: it stays, and their servers are told nothing of it. An
 /// event in a calendar that `out` has not (of an account that the undo takes away again, or one a
-/// download listed since) is as `out` has it, and so are the changes and checks of an account
+/// download listed since, but for a calendar server's: [`dav_stay`]) is as `out` has it, and so are the changes and checks of an account
 /// that `out` has not. When the times have been moved to another clock since the change
 /// ([`Mailbox::rebase`]), the events and theirs are as `out` has them, all by its clock, and are
 /// moved to this one again after the undo (`Session::settle_zone`): times by two clocks in one
@@ -866,6 +876,62 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     out.event_checks = by_events(then, &now.event_checks, |c| c.event, mine, |c| accounts.contains(&c.account));
 }
 
+/// The calendars from a calendar server (#209) that a listing brought since the change: the undo (or
+/// redo) to `out` keeps them, with their events ([`events_stay`]), as it keeps what a download
+/// brought into the others. Not one the change itself made or took away, nor one of an account that
+/// `out` has not or has under other settings, nor one `out` has no room for.
+fn dav_staying<'a>(out: &Mailbox, touched: &Touched, now: &'a Mailbox) -> Vec<&'a Calendar> {
+    let server = |mb: &Mailbox, id: Id| mb.account(id).and_then(|a| a.dav.as_ref().map(|d| d.identity(&a.email)));
+    let of = |c: &Calendar| (c.origin.account, c.origin.id.clone());
+    let have: HashSet<(Id, String)> = out.calendars.iter().map(of).collect();
+    let since = |c: &&Calendar| {
+        crate::cmd::remote::from_dav(now, c)
+            && !touched.changed_calendars.contains(&c.id)
+            && out.calendar(c.id).is_none()
+            && !have.contains(&of(c))
+            && server(out, c.origin.account) == server(now, c.origin.account)
+    };
+    let room = crate::cmd::dav_sync::MAX_CALENDARS.saturating_sub(out.calendars.len());
+    now.calendars.iter().filter(since).take(room).collect()
+}
+
+/// Puts [`dav_staying`] into `out`, each with what its server's changes go on from; by another
+/// clock than the events' ([`events_stay`]) it comes without them, to be read from the start.
+fn dav_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
+    for calendar in dav_staying(out, touched, now) {
+        let state = now.account(calendar.origin.account).and_then(|a| a.dav.as_ref());
+        let Some(mut state) = state.and_then(|d| d.collections.iter().find(|c| !c.contacts && c.href == calendar.origin.id)).cloned() else {
+            continue;
+        };
+        if out.zone != now.zone {
+            state.sync_token.clear();
+            state.ctag.clear();
+        }
+        let Some(server) = out.account_mut(calendar.origin.account).ok().and_then(|a| a.dav.as_mut()) else { continue };
+        let room = server.collections.len() < DavServer::MAX_COLLECTIONS;
+        match server.collections.iter_mut().find(|c| c.href == state.href) {
+            Some(have) => *have = state,
+            None if room => server.collections.push(state),
+            None => continue,
+        }
+        out.calendars.push(calendar.clone());
+    }
+}
+
+/// The address books of a contacts server (#209) stay as they are through an undo (or redo), as
+/// their contacts folders do ([`crate::cmd::contacts_remote::after_undo`]): one listed since is
+/// read on, and what was read isn't read again. Not those of an account under other settings.
+fn dav_books_stay(out: &mut Mailbox, now: &Mailbox) {
+    for account in &now.accounts {
+        let Some(dav) = account.dav.as_ref() else { continue };
+        let Ok(back) = out.account_mut(account.id) else { continue };
+        let Some(was) = back.dav.as_mut().filter(|was| !was.is_another_server(dav)) else { continue };
+        was.collections.retain(|c| !c.contacts);
+        let room = DavServer::MAX_COLLECTIONS.saturating_sub(was.collections.len());
+        was.collections.extend(dav.collections.iter().filter(|c| c.contacts).take(room).cloned());
+    }
+}
+
 /// The calendars from a calendar server (#209) that an undo (or redo) from `now` to `out` has again, by
 /// account and address: they weren't here, or were the mailbox's own by then under the same id.
 pub(crate) fn dav_back<'a>(out: &'a Mailbox, now: &'a Mailbox) -> impl Iterator<Item = (Id, &'a str)> {
@@ -889,7 +955,9 @@ pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id
     if subscribed(now) == Some(true) {
         return false;
     }
-    then.zone != now.zone || touched.changed_events.contains(&id) || subscribed(then).is_none_or(|was| was)
+    // (One a calendar server listed since stays with its events.)
+    let stays = || dav_staying(then, touched, now).iter().any(|c| c.id == e.calendar);
+    then.zone != now.zone || touched.changed_events.contains(&id) || subscribed(then).unwrap_or_else(|| !stays())
 }
 
 /// `list` by the event each is about, in its order.

@@ -360,6 +360,18 @@ fn series_day(series: &Event, at: &Stamp, offset_at: OffsetAt) -> Date {
     }
 }
 
+/// The day of `series` that `event`, a changed instance of it, stands in for: one the series leaves
+/// out. Its `RECURRENCE-ID`, as it was written, is the tail of the uid this reader gives it.
+pub(crate) fn changed_day(series: &Event, event: &Event, offset_at: OffsetAt) -> Option<Date> {
+    let named = event.uid.strip_prefix(series.uid.as_str())?.strip_prefix('#')?;
+    let when = match (When::parse(named)?, event.origin.original) {
+        (When::Local(_), Some(instant)) => When::Utc(DateTime::from_timestamp(instant, 0)),
+        (when, _) => when,
+    };
+    let day = series_day(series, &Stamp::plain(when), offset_at);
+    series.exceptions.contains(&day).then_some(day)
+}
+
 /// The day of `series` whose occurrence the rule names `written` by the clock of the series'
 /// own `zone`, when that occurrence is at `instant`. The rule names its occurrences by that
 /// clock (RFC 5545 §3.8.5.3), also on a day the clocks skip the series' time: Pacific/Apia

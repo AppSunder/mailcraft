@@ -21,6 +21,9 @@ use crate::MailApp;
 pub(crate) struct ContactsTurn {
     /// The last job (the one in flight, while one is) was the contacts'.
     pub(crate) last: bool,
+    /// The last job that any account might have was the contacts' (not one in between, for an
+    /// account with more to come).
+    last_turn: bool,
     pub(crate) trouble: HashMap<Id, (u32, f64)>,
     pub(crate) refused: HashMap<Id, (u64, f64)>,
     pub(crate) shown: HashMap<Id, DavProblem>,
@@ -37,11 +40,12 @@ impl ContactsTurn {
 impl MailApp {
     /// What the next job asks: the calendars and the contacts by turns, each while something of
     /// its is due. `skip` are the accounts whose calendars are passed over for now, `refused`
-    /// those that refused what both would be given.
-    pub(crate) fn next_dav_ask(&mut self, skip: &[Id], refused: &[Id], now: f64) -> Option<DavAsk> {
+    /// those that refused what both would be given; `between` the turns, only what has more to come
+    /// is asked, and what was changed here is sent.
+    pub(crate) fn next_dav_ask(&mut self, skip: &[Id], refused: &[Id], now: f64, between: bool) -> Option<DavAsk> {
         // (What the calendars' server refused says nothing of another one for the contacts.)
         let mut held: Vec<Id> = refused.iter().copied().filter(|id| !self.dav_contacts_apart(*id)).collect();
-        held.extend(self.dav.contacts.trouble.iter().filter(|(_, (_, next))| now < *next).map(|(id, _)| *id));
+        held.extend(self.dav.contacts.trouble.keys().copied().filter(|id| self.dav_waits(*id, true, now)));
         for id in self.dav.contacts.refused.keys().copied().collect::<Vec<Id>>() {
             if self.dav_still_refused(id, self.dav.contacts.refused.get(&id).copied(), now) {
                 held.push(id);
@@ -49,14 +53,24 @@ impl MailApp {
                 self.dav.contacts.refused.remove(&id);
             }
         }
-        // (What the owner changed doesn't wait for the calendars.)
-        let first = !self.dav.contacts.last || self.dav_contacts_due(&held);
+        // (What has more to come, and what the owner changed: that waits for no other account.)
+        if between {
+            let changed: Vec<Id> = mailcraft_engine::cmd::dav_contacts_up::waiting(&self.session).collect();
+            let accounts = self.session.mailbox.accounts.iter().map(|a| a.id);
+            held.extend(accounts.filter(|id| !self.dav.arriving(*id, true) && !changed.contains(id)));
+        }
+        let last = if between { self.dav.contacts.last } else { self.dav.contacts.last_turn };
+        // (Nor for the calendars.)
+        let first = !last || self.dav_contacts_due(&held);
         for contacts in [first, !first] {
             let skip = if contacts { held.as_slice() } else { skip };
             let Ok(asked) = self.session.run("sync.davRequest", &json!({"skip": skip, "contacts": contacts})) else { continue };
             self.say_dav_messages(&asked);
             if let Some(ask) = asked.get("ask").and_then(|ask| serde_json::from_value::<DavAsk>(ask.clone()).ok()) {
                 self.dav.contacts.last = contacts;
+                if !between {
+                    self.dav.contacts.last_turn = contacts;
+                }
                 return Some(ask);
             }
         }

@@ -256,6 +256,34 @@ fn a_password_the_server_refused_is_not_sent_again_until_the_owner_gives_another
     assert_eq!(jobs.lock().unwrap()[2].get(HOME).map(String::as_str), Some("new"));
 }
 
+/// A read that needed a password waits its back-off only while there is none: given one, the mail
+/// password too, the account is read at the next job. One the server refuses then is not sent again.
+#[test]
+fn a_password_typed_after_one_was_needed_ends_the_back_off() {
+    let (mut a, id) = app(false);
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::NeedsPassword);
+    let ticks = |a: &mut MailApp| {
+        for _ in 0..3 {
+            a.dav.next = 0.0;
+            a.dav_tick();
+            a.dav_tick();
+        }
+    };
+    ticks(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1, "it waits while there is no password");
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::WrongPassword);
+    a.passwords.insert(id, "mail".into());
+    ticks(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1, "read at once, and not again");
+    assert_eq!(jobs.lock().unwrap()[0].get(HOME).map(String::as_str), Some("mail"));
+    // Nor does the same password end it when the server says again that it needs one.
+    let (mut a, id) = app(false);
+    a.passwords.insert(id, "mail".into());
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::NeedsPassword);
+    ticks(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1);
+}
+
 #[test]
 fn a_password_of_their_own_given_or_taken_back_forgets_what_was_held() {
     let (mut a, id) = app(false);
@@ -658,4 +686,59 @@ fn the_wait_for_a_password_ends_when_the_servers_take_the_mail_password() {
     let given = jobs.lock().unwrap().iter().map(|passwords| passwords.get(HOME).cloned()).collect::<Vec<_>>();
     assert_eq!(given, [Some("mail".to_string())]);
     assert!(a.dav_trouble(id).is_none());
+}
+
+/// While one account's calendars still arrive, the turns in between are that account's: another
+/// is asked no more often than without it, all being well, full or failing.
+#[test]
+fn an_account_that_still_arrives_does_not_hurry_another() {
+    use mailcraft_model::DavProblem;
+    for other in [DavProblem::None, DavProblem::Full, DavProblem::ServerErrors, DavProblem::Limits] {
+        let (mut a, first) = app(false);
+        let second =
+            a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+        a.execute("account.davSet", json!({"id": second, "calendarHomes": [format!("{HOME}/cal/bo/")]})).unwrap();
+        let asked: Arc<Mutex<Vec<Id>>> = Arc::default();
+        let seen = asked.clone();
+        a.services.dav = Some(Box::new(move |job: DavJob| {
+            seen.lock().unwrap().push(job.ask.account);
+            let (send, receive) = std::sync::mpsc::channel();
+            let mut download = DavDownload {
+                account: job.ask.account,
+                email: job.ask.email.clone(),
+                server: job.ask.server.clone(),
+                generation: job.ask.generation,
+                problem: other,
+                ..Default::default()
+            };
+            if job.ask.account == first {
+                let collection = format!("{HOME}/cal/ada/work/");
+                let change = DavChange { href: format!("{collection}a.ics"), gone: true, ..Default::default() };
+                download.problem = DavProblem::Limits;
+                download.collections = vec![DavRead { href: collection, state: DavReadState::Read, changes: vec![change], ..Default::default() }];
+            }
+            send.send(DavDone { download }).unwrap();
+            receive
+        }));
+        // (The first two turns are the two accounts' in their turn.)
+        for _ in 0..2 {
+            a.dav.next = 0.0;
+            a.dav_tick();
+            a.dav_tick();
+        }
+        let turns = |a: &mut MailApp, asked: &Mutex<Vec<Id>>| {
+            asked.lock().unwrap().clear();
+            for _ in 0..6 {
+                assert!(a.dav.next < crate::now_ms() + 10_000.0, "{other:?}: there is more");
+                a.dav.next = crate::now_ms() - 1.0;
+                a.dav_tick();
+                a.dav_tick();
+            }
+            asked.lock().unwrap().clone()
+        };
+        assert_eq!(turns(&mut a, &asked), [first; 6], "{other:?}");
+        // Its own turn comes all the same.
+        a.dav.turn = crate::now_ms() - 1.0;
+        assert_eq!(turns(&mut a, &asked), [second, first, first, first, first, first], "{other:?}");
+    }
 }

@@ -263,3 +263,47 @@ fn the_card_is_kept_as_it_came_with_its_etag_and_read_again_when_it_is_missing()
     assert!(!cards.exists());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// What was read of the contacts server since a step stays through its undo and redo: an address
+/// book listed since is read on from where it was, and nothing is read a second time.
+#[test]
+fn an_undo_leaves_the_address_books_and_where_their_reads_were() {
+    let (mut s, id) = session();
+    first(&mut s, id);
+    s.run("people.new", &json!({"displayName": "Cleo"})).unwrap();
+    let second = format!("{HOME}work/");
+    let mut of_second = read(vec![], true, true, "tok-w");
+    of_second.href = second.clone();
+    apply(&mut s, id, Some(listing_of(&[BOOK, &second], true)), vec![read(vec![gone("b.vcf")], false, true, "tok-2"), of_second]);
+    for step in ["edit.undo", "edit.redo"] {
+        s.run(step, &json!({})).unwrap();
+        let asked = ask(&mut s, json!({"account": id}));
+        let mut tokens: Vec<String> =
+            asked["collections"].as_array().unwrap().iter().map(|c| c["syncToken"].as_str().unwrap_or_default().to_string()).collect();
+        tokens.sort();
+        assert_eq!((asked["listHomes"].clone(), tokens), (json!(false), vec!["tok-2".to_string(), "tok-w".to_string()]), "{step}");
+        assert!(!names(&s).contains(&"Bea".to_string()), "{step}");
+    }
+}
+
+/// A run that brought all it may goes on at the next turn, though what it read was whole: the
+/// address books after it weren't looked at. Each is the first in its turn.
+#[test]
+fn a_run_that_stopped_at_its_limits_goes_on_at_the_next_turn() {
+    let (mut s, id) = session();
+    let second = format!("{HOME}work/");
+    ask(&mut s, json!({}));
+    let mut brought =
+        download(&s, id, Some(listing_of(&[BOOK, &second], true)), vec![read(vec![change("a.vcf", "\"1\"", &card("a", "Ada"))], true, true, "t")]);
+    brought.problem = mailcraft_model::DavProblem::Limits;
+    s.run("sync.applyDav", &json!({"result": brought})).unwrap();
+    let firsts: Vec<Value> = (0..2)
+        .map(|_| {
+            let asked = ask(&mut s, json!({}));
+            assert!(asked.is_object(), "due at once");
+            s.dav_contacts.ask_again(id);
+            asked["collections"][0]["href"].clone()
+        })
+        .collect();
+    assert_ne!(firsts[0], firsts[1]);
+}

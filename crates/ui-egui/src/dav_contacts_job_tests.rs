@@ -278,3 +278,134 @@ fn one_accounts_dying_jobs_leave_the_others_contacts_their_turn() {
     assert_eq!((count((first, true)), count((second, true))), (1, 1), "{:?}", asked.lock().unwrap());
     assert!(a.session.mailbox.contacts.values().any(|c| c.origin.account == second));
 }
+
+/// Each of the two that needed a password waits only while there is none, whatever the other came to.
+#[test]
+fn a_password_typed_after_the_contacts_needed_one_ends_their_back_off() {
+    let (mut a, id, jobs) = app(CONTACTS, DavProblem::NeedsPassword);
+    for _ in 0..3 {
+        turn(&mut a);
+    }
+    assert_eq!(*jobs.lock().unwrap(), [true, false, false]);
+    a.passwords.insert(id, "another".into());
+    turn(&mut a);
+    assert_eq!(jobs.lock().unwrap().last(), Some(&true));
+}
+
+/// While one account's address books still arrive, the jobs in between are for them alone, and
+/// the turns any account may have still come to the other's contacts and to the calendars.
+#[test]
+fn an_address_book_that_still_arrives_hurries_nothing_else_and_starves_nobody() {
+    let (mut a, first, _) = app(CONTACTS, DavProblem::None);
+    let second =
+        a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("account.davSet", json!({"id": second, "calendarHomes": [format!("{CALENDARS}/bo/")], "contactHomes": [format!("{CONTACTS}/bo/")]}))
+        .unwrap();
+    a.passwords.insert(second, "mail".into());
+    let asked: Arc<Mutex<Vec<(Id, bool)>>> = Arc::default();
+    let seen = asked.clone();
+    a.services.dav = Some(Box::new(move |job: DavJob| {
+        seen.lock().unwrap().push((job.ask.account, job.ask.contacts));
+        let (send, receive) = std::sync::mpsc::channel();
+        let mut download = DavDownload {
+            account: job.ask.account,
+            email: job.ask.email.clone(),
+            server: job.ask.server.clone(),
+            generation: job.ask.generation,
+            contacts: job.ask.contacts,
+            ..Default::default()
+        };
+        if job.ask.account == first && job.ask.contacts {
+            let book = format!("{}people/", job.ask.homes[0]);
+            let change = DavChange { href: format!("{book}a.vcf"), gone: true, ..Default::default() };
+            download.problem = DavProblem::Limits;
+            download.collections = vec![DavRead { href: book, state: DavReadState::Read, changes: vec![change], ..Default::default() }];
+        }
+        send.send(DavDone { download }).unwrap();
+        receive
+    }));
+    turn(&mut a);
+    assert_eq!(*asked.lock().unwrap(), [(first, true)]);
+    asked.lock().unwrap().clear();
+    let mut turns = Vec::new();
+    for _ in 0..6 {
+        for _ in 0..3 {
+            assert!(a.dav.next < crate::now_ms() + 10_000.0, "there is more");
+            a.dav.next = crate::now_ms() - 1.0;
+            a.dav_tick();
+            a.dav_tick();
+        }
+        assert_eq!(std::mem::take(&mut *asked.lock().unwrap()), [(first, true); 3], "in between");
+        (a.dav.next, a.dav.turn) = (crate::now_ms() - 1.0, crate::now_ms() - 1.0);
+        a.dav_tick();
+        a.dav_tick();
+        turns.extend(std::mem::take(&mut *asked.lock().unwrap()));
+    }
+    for (account, contacts) in [(first, false), (second, false), (second, true)] {
+        assert!(turns.contains(&(account, contacts)), "{account} {contacts}: {turns:?}");
+    }
+}
+
+/// A contact changed here waits for no other account's address book that still arrives, nor does
+/// sending it end what was still to come of its own account's.
+#[test]
+fn a_changed_contact_goes_up_between_what_still_arrives() {
+    let (mut a, first, _) = app(CONTACTS, DavProblem::None);
+    a.session.switch_dav(Some("1"));
+    let second =
+        a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("account.davSet", json!({"id": second, "contactHomes": [format!("{CONTACTS}/bo/")]})).unwrap();
+    a.passwords.insert(second, "mail".into());
+    let asked: Arc<Mutex<Vec<(Id, bool)>>> = Arc::default();
+    let seen = asked.clone();
+    a.services.dav = Some(Box::new(move |job: DavJob| {
+        seen.lock().unwrap().push((job.ask.account, !job.ask.writes.is_empty()));
+        let (send, receive) = std::sync::mpsc::channel();
+        let mut download = DavDownload {
+            account: job.ask.account,
+            email: job.ask.email.clone(),
+            server: job.ask.server.clone(),
+            generation: job.ask.generation,
+            contacts: job.ask.contacts,
+            ..Default::default()
+        };
+        for w in &job.ask.writes {
+            download.written.push(mailcraft_model::DavWritten {
+                contact: w.contact,
+                kind: w.kind,
+                href: w.href.clone(),
+                result: mailcraft_model::DavWriteResult::NotSent,
+                ..Default::default()
+            });
+        }
+        if job.ask.contacts && job.ask.writes.is_empty() {
+            let book = format!("{}people/", job.ask.homes[0]);
+            let calendars = vec![DavCalendar { href: book.clone(), name: "People".into(), ..Default::default() }];
+            download.listing = Some(DavListing { calendars, complete: true, capped: false });
+            if job.ask.account == first {
+                let change = DavChange { href: format!("{book}a.vcf"), gone: true, ..Default::default() };
+                download.problem = DavProblem::Limits;
+                download.collections = vec![DavRead { href: book, state: DavReadState::Read, changes: vec![change], ..Default::default() }];
+            }
+        }
+        send.send(DavDone { download }).unwrap();
+        receive
+    }));
+    for _ in 0..6 {
+        turn(&mut a);
+    }
+    for account in [second, first] {
+        let folder = a.session.mailbox.contact_folders.iter().find(|f| f.account == account).unwrap().id;
+        a.execute("people.new", json!({"displayName": "Ada Example", "folder": folder})).unwrap();
+        asked.lock().unwrap().clear();
+        for _ in 0..4 {
+            a.dav.next = crate::now_ms() - 1.0;
+            assert!(a.dav.turn > crate::now_ms() + 20_000.0, "in between");
+            a.dav_tick();
+            a.dav_tick();
+        }
+        let asked = asked.lock().unwrap().clone();
+        assert!(asked[..2].contains(&(account, true)), "{asked:?}");
+        assert_eq!(asked.iter().filter(|a| **a == (first, false)).count(), 3, "{asked:?}");
+    }
+}

@@ -29,8 +29,8 @@ use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHA
 use mailcraft_model::remote::{ContactsDownload, MAX_KEY, RemoteContact};
 use mailcraft_model::sync::JmapContactPlace;
 use mailcraft_model::{
-    Account, Contact, DavAsk, DavAskCollection, DavChange, DavCollectionState, DavDownload, DavKnown, DavListing, DavRead, DavReadState, DavServer,
-    Id, Mailbox, origin_of,
+    Account, Contact, DavAsk, DavAskCollection, DavChange, DavCollectionState, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState,
+    DavServer, Id, Mailbox, origin_of,
 };
 use mailcraft_vcard::ServerCard;
 use serde_json::{Value, json};
@@ -58,6 +58,10 @@ pub struct Memory {
     listed: HashMap<Id, i64>,
     /// When it was last asked; none when its last read left something to go on with.
     asked: HashMap<Id, i64>,
+    /// Its place in the order the accounts were asked in (the one asked longest ago is next, also
+    /// when another has something left to go on with every time), and how many times it was, so
+    /// that each address book has its turn at being read first.
+    turns: HashMap<Id, (u64, usize)>,
     /// Cards read in that no contact here tells the state of: `bare` (it gave no contact: not read
     /// again until it changes), without an ETag, or not kept as it came (both read again after a
     /// day).
@@ -72,6 +76,7 @@ impl Memory {
     pub(super) fn forget(&mut self, account: Id) {
         self.listed.remove(&account);
         self.asked.remove(&account);
+        self.turns.remove(&account);
         self.seen.remove(&account);
     }
 
@@ -196,7 +201,7 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
         .accounts
         .iter()
         .filter(|a| a.contacts_in_dav() && !skip.contains(&a.id) && wanted.map_or_else(|| due(a.id), |id| id == a.id))
-        .min_by_key(|a| (last(a.id).unwrap_or(i64::MIN), a.id));
+        .min_by_key(|a| (s.dav_contacts.turns.get(&a.id).map_or(0, |(place, _)| *place), a.id));
     let Some(id) = account.map(|a| a.id) else { return Ok(json!({"ask": null})) };
     // (What the owner changed goes first, and alone: the next turn reads.)
     let writes = super::dav_contacts_up::writes(s, id);
@@ -219,6 +224,11 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
         .iter()
         .map(|c| DavAskCollection { href: c.href.clone(), sync_token: c.sync_token.clone(), ctag: c.ctag.clone(), known: Vec::new() })
         .collect();
+    // (Each in its turn is the first: one that uses up what a run brings, every time, keeps none
+    // of the others waiting for good.)
+    let times = s.dav_contacts.turns.get(&id).map_or(0, |(_, times)| *times);
+    let first = times.checked_rem(collections.len()).unwrap_or(0);
+    collections.rotate_left(first);
     let by_folder: HashMap<Id, usize> =
         collections.iter().enumerate().filter_map(|(at, c)| here.get(c.href.as_str()).map(|folder| (*folder, at))).collect();
     let cards = s.path.as_deref().map(|file| Cards::open(file, id));
@@ -261,6 +271,8 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
     let no_room = s.mailbox.contact_folders.iter().filter(|f| f.account == id).count() >= MAX_CONTACT_FOLDERS;
     let ask = DavAsk { list_homes, collections, no_room, ..ask_of(s, account, server) };
     s.dav_contacts.asked.insert(id, now);
+    let place = s.dav_contacts.turns.values().map(|(place, _)| *place).max().unwrap_or(0).saturating_add(1);
+    s.dav_contacts.turns.insert(id, (place, times.wrapping_add(1)));
     Ok(json!({"ask": ask, "messages": messages}))
 }
 
@@ -318,7 +330,8 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
         room.put(c.origin.id.clone(), text_size(c));
     }
     let mut done: HashSet<&str> = HashSet::new();
-    let mut more = false;
+    // (A run that brought all it may stopped before the address books after it.)
+    let mut more = download.problem == DavProblem::Limits && download.collections.iter().any(|c| !c.changes.is_empty());
     for read in download.collections.iter().take(DavServer::MAX_COLLECTIONS) {
         if read.state != DavReadState::Read {
             continue;
@@ -353,7 +366,7 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
             }
         }
     }
-    if more {
+    if more && !took.full {
         // It goes on at the next turn, not in a quarter of an hour.
         s.dav_contacts.asked.remove(&account);
     }
@@ -365,7 +378,7 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
         s.dirty = true;
         s.mailbox_changed();
     }
-    if download.problem != mailcraft_model::DavProblem::None {
+    if download.problem != DavProblem::None {
         // (Nothing that names the account or the server.)
         log::info!("a contacts server's read ended early: {:?}", download.problem);
     }
