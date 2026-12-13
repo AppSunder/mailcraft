@@ -26438,7 +26438,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "het is beschadigd, of groter dan kan worden weergegeven"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "het is te groot om weer te geven"
@@ -27729,17 +27729,47 @@ msgstr "het account heeft geen gebruikersnaam of e-mailadres om mee aan te melde
 msgid "the account is gone"
 msgstr "het account is verdwenen"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "het account is niet aangemeld: druk op Verzenden/ontvangen en probeer het opnieuw"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "het account {name} waarvan dit het onlinearchief is, bestaat niet meer"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "de server van het account was niet bereikbaar"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "de server van het account kon deze niet downloaden"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "de server van het account downloadt geen afbeeldingen, en deze versie kan dat niet"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "de server van het account heeft geen bruikbare naam"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again in a minute"
+msgstr "de server van het account krijgt op dit moment te veel aanvragen: probeer het over een minuut opnieuw"
 
 #. what a command says
 #: crates/mobile/src/error.rs

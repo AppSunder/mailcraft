@@ -27095,7 +27095,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "დაზიანებულია ან საჩვენებლად ზედმეტად დიდია"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "საჩვენებლად ზედმეტად დიდია"
@@ -28388,17 +28388,47 @@ msgstr "ანგარიშს შესასვლელად მომხ�
 msgid "the account is gone"
 msgstr "ანგარიში აღარ არსებობს"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "ანგარიშში შესვლა არ არის შესრულებული: დააჭირეთ „გაგზავნა/მიღებას“ და შემდეგ სცადეთ ხელახლა"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "ანგარიში {name}, რომლის ონლაინ არქივიც ესაა, აღარ არსებობს"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "ანგარიშის სერვერთან დაკავშირება ვერ მოხერხდა"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "ანგარიშის სერვერმა მისი ჩამოტვირთვა ვერ შეძლო"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "ანგარიშის სერვერი სურათებს არ ჩამოტვირთავს და ამ ვერსიასაც არ შეუძლია"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "ანგარიშის სერვერს გამოსადეგი სახელი არ აქვს"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again in a minute"
+msgstr "ანგარიშის სერვერი ახლა ძალიან ბევრ მოთხოვნას იღებს: სცადეთ ხელახლა ერთ წუთში"
 
 #. what a command says
 #: crates/mobile/src/error.rs

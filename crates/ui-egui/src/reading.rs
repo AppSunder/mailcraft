@@ -248,7 +248,7 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
     let m = opened.as_ref().unwrap_or(m);
     remote::tick(app, &ctx);
     select::begin(app, ui, m, place, true);
-    let doc = view::doc_shown(&ctx, m, place, remote::available(app), view::env_of(app, ui, place));
+    let doc = view::doc_shown(&ctx, m, place, remote::available(app, m), view::env_of(app, ui, place));
     let access = if doc.remote.is_empty() { Access::Blocked } else { remote::access(app, m) };
     // Asked for: what has not come yet is sent for, while the message is on screen.
     let progress = if access == Access::Allowed { remote::want(app, &ctx, m, &doc) } else { remote::Progress::default() };
@@ -419,7 +419,7 @@ pub(crate) fn show_quote(app: &mut MailApp, ui: &mut Ui) {
     let Some(m) = quote_message(app, &ctx) else { return };
     remote::tick(app, &ctx);
     select::begin(app, ui, &m, Place::Quote, true);
-    let doc = view::doc_shown(&ctx, &m, Place::Quote, remote::available(app), view::env_of(app, ui, Place::Quote));
+    let doc = view::doc_shown(&ctx, &m, Place::Quote, remote::available(app, &m), view::env_of(app, ui, Place::Quote));
     // A quote whose original isn't known (a reopened draft, an original since deleted) has no
     // folder or sender to judge by: it never fetches anything.
     let known = app.session.compose.as_ref().and_then(|c| c.source).is_some_and(|id| app.session.mailbox.messages.contains_key(&id));

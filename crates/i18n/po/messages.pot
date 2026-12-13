@@ -22471,7 +22471,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 msgid "it is too large to show"
 msgstr ""
 
@@ -23549,14 +23549,39 @@ msgstr ""
 msgid "the account is gone"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 msgid "the account {name} is the online archive of is gone"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+msgid "the account's server couldn't be reached"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+msgid "the account's server couldn't download it"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 msgid "the account's server has no usable name"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+msgid "the account's server is being asked too often just now: try again in a minute"
 msgstr ""
 
 #. what a command says

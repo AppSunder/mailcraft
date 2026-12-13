@@ -27095,7 +27095,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "פגום או גדול מדי להצגה"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "גדול מדי להצגה"
@@ -28388,17 +28388,47 @@ msgstr "לחשבון אין שם משתמש או כתובת דוא״ל להתח�
 msgid "the account is gone"
 msgstr "החשבון אינו קיים עוד"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "החשבון אינו מחובר: יש ללחוץ על שלח/קבל ולאחר מכן לנסות שוב"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "החשבון ש-{name} הוא הארכיון המקוון שלו נעלם"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "לא ניתן היה להגיע לשרת של החשבון"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "השרת של החשבון לא הצליח להוריד אותה"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "השרת של החשבון אינו מוריד תמונות, וגרסה זו אינה יכולה לעשות זאת"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "לשרת של החשבון אין שם תקין"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again in a minute"
+msgstr "השרת של החשבון מקבל כרגע יותר מדי בקשות: יש לנסות שוב בעוד דקה"
 
 #. what a command says
 #: crates/mobile/src/error.rs

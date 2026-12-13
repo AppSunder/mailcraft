@@ -27156,7 +27156,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "je poškozený nebo větší, než lze zobrazit"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "je příliš velký na zobrazení"
@@ -28449,17 +28449,47 @@ msgstr "účet nemá uživatelské jméno ani e-mailovou adresu k přihlášení
 msgid "the account is gone"
 msgstr "účet už neexistuje"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "účet není přihlášen: stiskněte Odeslat/přijmout a pak to zkuste znovu"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "účet {name}, jehož online archivem toto je, už neexistuje"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "server účtu není dostupný"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "server účtu jej nemohl stáhnout"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "server účtu obrázky nestahuje a toto sestavení to neumí"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "server účtu nemá použitelný název"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again in a minute"
+msgstr "server účtu teď dostává příliš mnoho požadavků: zkuste to znovu za minutu"
 
 #. what a command says
 #: crates/mobile/src/error.rs

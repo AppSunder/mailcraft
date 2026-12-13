@@ -17,7 +17,10 @@
 //! ([`Services::pictures`]) and takes back bytes or a refusal; the host is the one that checks
 //! where an address leads before it goes there, and the one that may keep what it brought on
 //! disk so as not to ask the same server again at the next start ([`Services::picture_cache`]).
-//! Where there is no such host (the browser, the tests) nothing is offered.
+//! Where there is no such host (the browser, the tests) nothing is offered. A message in an account
+//! whose server stores every message encrypted has its pictures from another host alone
+//! ([`Services::jmap_pictures`], #1524), which the browser has too: that server fetches them, so that
+//! the sender doesn't see the reader ([`ask`] is the one place that chooses).
 //!
 //! What is asked of the host is bounded here: a few pictures at a time, so many for one message
 //! and so many bytes, each address once, and nothing for a message that is not on screen. A
@@ -28,6 +31,7 @@
 //!
 //! [`Services::pictures`]: crate::Services::pictures
 //! [`Services::picture_cache`]: crate::Services::picture_cache
+//! [`Services::jmap_pictures`]: crate::Services::jmap_pictures
 
 use std::collections::{HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
@@ -37,12 +41,13 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use egui::{Color32, Sense, Stroke, Ui, vec2};
 pub use mailcraft_model::auth_results::vouched;
 use mailcraft_model::auth_results::{domain, sender};
-use mailcraft_model::{Id, Message};
+use mailcraft_model::{Account, Id, Message};
 use serde_json::{Value, json};
 
 use super::Place;
 use super::images::{self, Pictures, Remote};
 use super::view::Doc;
+use crate::jmap_mail::JmapPictureJob;
 use crate::theme::{Tokens, regular, semibold};
 use crate::{MailApp, UiState, icons};
 
@@ -276,14 +281,33 @@ fn contact_unvouched(app: &MailApp, m: &Message) -> bool {
     !in_junk(app, m) && !app.ui.download_pictures && contact_sender(app, m) && !vouched(app.session.mailbox.account(m.account), m)
 }
 
-/// Whether this build can download pictures at all.
-pub fn available(app: &MailApp) -> bool {
-    app.services.pictures.is_some()
+/// The account `m` is in now, when its server stores every message encrypted: that server is asked for
+/// the message's pictures, and nobody else (#1524). The account's own flag says so, kept in the mailbox
+/// from the server's last word. Not the message's (`parts_sealed`): that one goes along to an account
+/// that has no such server, and a message brought into this one hasn't got it.
+fn by_server<'a>(app: &'a MailApp, m: &Message) -> Option<&'a Account> {
+    app.session.mailbox.account(m.account).filter(|a| a.encrypted_bodies)
+}
+
+/// Whether this build can download the pictures of `m` at all.
+pub fn available(app: &MailApp, m: &Message) -> bool {
+    if by_server(app, m).is_some() { app.services.jmap_pictures.is_some() } else { app.services.pictures.is_some() }
+}
+
+/// Ask the host for the picture at `url` of `message`, by the way its account has: the one place an
+/// address goes out from.
+fn ask(app: &MailApp, message: Id, url: String, keep: bool) -> Option<Receiver<Result<Vec<u8>, String>>> {
+    let m = app.session.mailbox.messages.get(&message)?;
+    let Some(account) = by_server(app, m) else { return Some(app.services.pictures.as_ref()?(url, keep)) };
+    let (session, bearer) = account.jmap.as_ref().map(|server| (server.session.clone(), server.bearer)).unwrap_or_default();
+    // (None at hand: the host may have the picture from before, and says what is missing otherwise.)
+    let secret = app.jmap_secret(account.id).unwrap_or_default();
+    Some(app.services.jmap_pictures.as_ref()?(JmapPictureJob { email: account.email.clone(), session, bearer, secret, url, keep }))
 }
 
 /// Whether `m` may show the pictures it refers to on the web.
 pub fn access(app: &MailApp, m: &Message) -> Access {
-    if !available(app) {
+    if !available(app, m) {
         return Access::Unavailable;
     }
     // What an Encrypted message opened to fetches nothing because of a switch or a rule (what
@@ -373,14 +397,11 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     let still_opened = |message: &Id, opened: bool| !opened || app.session.decrypted_authenticated(*message).is_some();
     let waiting: Vec<(Id, Arc<str>, bool)> =
         waiting.into_iter().filter(|(message, _, opened)| still_opened(message, *opened) && allowed(message)).collect();
-    let state = &mut app.remote_pictures;
-    if let Some(download) = &app.services.pictures
-        && !waiting.is_empty()
-        && !app.session.prefs.offline
-    {
+    if !waiting.is_empty() && !app.session.prefs.offline {
         let pictures = Pictures::of(ctx);
         let pictures = pictures.lock().unwrap_or_else(|e| e.into_inner());
         for (message, url, opened) in waiting {
+            let state = &app.remote_pictures;
             if state.flying.len() >= AT_A_TIME {
                 // The rest is asked for again by its message, for as long as that is on screen.
                 break;
@@ -389,15 +410,15 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
             if state.flying.iter().any(|flight| flight.url == url) || pictures.remote_peek(&url).is_some() || state.spent(message).out() {
                 continue;
             }
-            state.spend(message, 1, 0);
             // What an Encrypted message opened to is held in memory only, never kept on disk
             // (#2413): not its pictures, nor the addresses they came from.
             let keep = !opened && app.session.decrypted_authenticated(message).is_none();
-            let answer = download(url.to_string(), keep);
-            state.flying.push(Flight { message, url, answer, since: now, keep });
+            let Some(answer) = ask(app, message, url.to_string(), keep) else { continue };
+            app.remote_pictures.spend(message, 1, 0);
+            app.remote_pictures.flying.push(Flight { message, url, answer, since: now, keep });
         }
     }
-    if !state.flying.is_empty() {
+    if !app.remote_pictures.flying.is_empty() {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
 }
@@ -646,7 +667,7 @@ pub fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     {
         let _ = app.run("ui.downloadPicturesFromContacts", json!({"value": contacts}));
     }
-    if !available(app) {
+    if app.services.pictures.is_none() {
         ui.label(egui::RichText::new(tl!("This build can't download pictures: they stay placeholders.")).color(t.text_dim));
     }
     let senders: Vec<String> = app.ui.picture_senders.iter().take(MAX_SENDERS).map(|s| s.chars().take(MAX_SENDER_LEN).collect()).collect();
@@ -784,7 +805,7 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
 /// "Download pictures": this message's, from now until the program closes.
 fn download(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let m = subject(app, p)?;
-    if !available(app) {
+    if !available(app, &m) {
         return Err(tl!("This build can't download pictures").to_string());
     }
     if app.session.decrypted_authenticated(m.id) == Some(false) {
@@ -804,7 +825,7 @@ fn download(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 /// "Try again": the pictures of this message that couldn't be downloaded are asked for once more.
 fn retry(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let m = subject(app, p)?;
-    if !available(app) {
+    if !available(app, &m) {
         return Err(tl!("This build can't download pictures").to_string());
     }
     let waiting = &mut app.remote_pictures.retry;

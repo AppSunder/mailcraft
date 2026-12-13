@@ -27028,7 +27028,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "破損しているか、表示できる大きさを超えています"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "大きすぎて表示できません"
@@ -28321,17 +28321,47 @@ msgstr "アカウントにサインインに使えるユーザー名またはメ
 msgid "the account is gone"
 msgstr "アカウントは存在しません"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "アカウントにサインインしていません。送受信を押してから、もう一度お試しください"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "{name} がオンライン アーカイブとして属していたアカウントはなくなりました"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "アカウントのサーバーに接続できませんでした"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "アカウントのサーバーが画像をダウンロードできませんでした"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "アカウントのサーバーは画像をダウンロードせず、このビルドでもダウンロードできません"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "アカウントのサーバーに使える名前がありません"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again in a minute"
+msgstr "アカウントのサーバーへの要求が多すぎます。1 分後にもう一度お試しください"
 
 #. what a command says
 #: crates/mobile/src/error.rs

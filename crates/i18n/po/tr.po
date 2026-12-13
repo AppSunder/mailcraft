@@ -27096,7 +27096,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "hasarlı veya gösterilebilecek boyuttan büyük"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "gösterilemeyecek kadar büyük"
@@ -28389,17 +28389,47 @@ msgstr "hesabın oturum açılabilecek bir kullanıcı adı veya e-posta adresi 
 msgid "the account is gone"
 msgstr "hesap artık yok"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "hesapta oturum açılmamış: Gönder/Al'a basın, sonra yeniden deneyin"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "{name} çevrimiçi arşivinin bağlı olduğu hesap artık yok"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "hesabın sunucusuna ulaşılamadı"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "hesabın sunucusu resmi indiremedi"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "hesabın sunucusu resim indirmiyor ve bu sürüm de indiremiyor"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "hesabın sunucusunun kullanılabilir bir adı yok"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again in a minute"
+msgstr "hesabın sunucusuna şu anda çok sık istek gönderiliyor: bir dakika sonra yeniden deneyin"
 
 #. what a command says
 #: crates/mobile/src/error.rs

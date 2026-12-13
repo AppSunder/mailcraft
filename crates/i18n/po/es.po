@@ -27060,7 +27060,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "está dañada, o es más grande de lo que se puede mostrar"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "es demasiado grande para mostrarla"
@@ -28353,17 +28353,47 @@ msgstr "la cuenta no tiene nombre de usuario ni dirección de correo para inicia
 msgid "the account is gone"
 msgstr "la cuenta ya no existe"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "la sesión de la cuenta no está iniciada: pulse Enviar y recibir y vuelva a intentarlo"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "la cuenta {name} de la que es archivo en línea ya no existe"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "no se pudo conectar con el servidor de la cuenta"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "el servidor de la cuenta no pudo descargarla"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "el servidor de la cuenta no descarga imágenes, y esta versión no puede hacerlo"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "el servidor de la cuenta no tiene un nombre utilizable"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again in a minute"
+msgstr "el servidor de la cuenta recibe demasiadas peticiones en este momento: vuelva a intentarlo en un minuto"
 
 #. what a command says
 #: crates/mobile/src/error.rs

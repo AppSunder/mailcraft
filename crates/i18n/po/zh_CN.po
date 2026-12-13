@@ -27023,7 +27023,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "图片已损坏或超过可显示的大小"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "图片过大，无法显示"
@@ -28316,17 +28316,47 @@ msgstr "此账户没有可用于登录的用户名或电子邮件地址"
 msgid "the account is gone"
 msgstr "此账户已不存在"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "该账户尚未登录：请按“发送/接收”，然后重试"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "此在线存档所属的账户 {name} 已不存在"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "无法连接到账户服务器"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "账户服务器无法下载该图片"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "账户服务器不下载图片，而此版本也无法下载"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "此账户的服务器没有可用名称"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again in a minute"
+msgstr "账户服务器目前收到的请求过多：请一分钟后重试"
 
 #. what a command says
 #: crates/mobile/src/error.rs

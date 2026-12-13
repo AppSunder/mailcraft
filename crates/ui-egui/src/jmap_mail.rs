@@ -66,6 +66,51 @@ pub struct JmapFetchJob {
     pub cancel: Arc<AtomicBool>,
 }
 
+/// A picture a message of the account has on the web, which the host is to have the account's server
+/// fetch ([`crate::Services::jmap_pictures`], #1524).
+pub struct JmapPictureJob {
+    /// The account: its address, its session's, and how its secret is sent.
+    pub email: String,
+    pub session: String,
+    pub bearer: bool,
+    /// As for a run ([`JmapJob::secret`]); empty also when none was typed yet.
+    pub secret: String,
+    /// The picture's address, as the message gave it.
+    pub url: String,
+    /// Whether the host may look in and keep it in its picture cache ([`crate::Services::pictures`]).
+    pub keep: bool,
+}
+
+/// Why a picture didn't come through the account's server. What each says reads on after
+/// "couldn't be downloaded:".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoPicture {
+    /// No password or token at hand, or the server turned it down.
+    SignIn,
+    Busy,
+    TooLarge,
+    Unreachable,
+    /// The server couldn't, or wouldn't.
+    Failed,
+    /// The server doesn't offer to, and the host can't download pictures itself (the browser).
+    NotOffered,
+}
+
+impl NoPicture {
+    /// In the window's language: our own words, nothing the server said, no address.
+    pub fn words(self) -> String {
+        match self {
+            NoPicture::SignIn => tl!("the account isn't signed in: press Send/Receive, then try again"),
+            NoPicture::Busy => tl!("the account's server is being asked too often just now: try again in a minute"),
+            NoPicture::TooLarge => tl!("it is too large to show"),
+            NoPicture::Unreachable => tl!("the account's server couldn't be reached"),
+            NoPicture::Failed => tl!("the account's server couldn't download it"),
+            NoPicture::NotOffered => tl!("the account's server doesn't download pictures, and this build can't"),
+        }
+        .to_string()
+    }
+}
+
 impl MailApp {
     /// The secret a job of the JMAP account `account` goes with, when one is at hand: the one
     /// typed this session, or none (empty) when the host holds the credential.
