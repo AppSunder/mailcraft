@@ -58,7 +58,7 @@ use mailcraft_dav::href::{Origin, TrustedOrigin};
 use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, Secret, TransportError};
 use mailcraft_dav::request::{Endpoint, Kind, MAX_MULTIGET, MAX_PAGE, RequestError};
 use mailcraft_dav::status::{self, Verdict};
-use mailcraft_model::dav_down::{MAX_CHANGES, MAX_READ, MAX_RESOURCES};
+use mailcraft_model::dav_down::{MAX_READ, MAX_RESOURCES, MAX_RUN_CHANGES, MAX_RUN_RAW};
 use mailcraft_model::{DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavListing, DavProblem, DavRead, DavReadState, DavServer, Rgb};
 
 use crate::NetError;
@@ -73,7 +73,10 @@ pub const MAX_REDIRECTS: usize = 5;
 pub struct Limits {
     /// Requests, redirects and the answer to a challenge included.
     pub requests: usize,
-    /// Bytes of documents taken in.
+    /// Changed and gone resources taken in, of all the collections together.
+    pub changes: usize,
+    /// Bytes of documents taken in, of all the collections together: the document that goes past
+    /// it is the last.
     pub raw_bytes: usize,
     /// Pages of one collection's changes.
     pub pages: usize,
@@ -85,7 +88,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { requests: 1_500, raw_bytes: 48 * 1024 * 1024, pages: 50, gets: 100, patience: Duration::from_secs(300) }
+        Limits { requests: 1_500, changes: MAX_RUN_CHANGES, raw_bytes: MAX_RUN_RAW, pages: 50, gets: 100, patience: Duration::from_secs(300) }
     }
 }
 
@@ -240,6 +243,9 @@ struct Run<'a> {
     now: i64,
     sites: Vec<Site>,
     requests: usize,
+    /// Changes taken in so far, of all the collections.
+    changes: usize,
+    /// Bytes of documents taken in so far.
     raw: usize,
     signed_in: Vec<String>,
     skipped: u32,
@@ -252,6 +258,8 @@ struct Run<'a> {
     errors: bool,
     /// What the collections hold ([`DavAsk::contacts`]).
     kind: Kind,
+    /// A collection stopped at a limit of its own: there is more of it to read.
+    more: bool,
 }
 
 /// Read what `ask` says through `x`. The passwords are asked for by origin, and only when that
@@ -274,7 +282,9 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         now,
         sites: Vec::new(),
         requests: 0,
+        changes: 0,
         raw: 0,
+        more: false,
         signed_in: Vec::new(),
         skipped: 0,
         wait: 0,
@@ -308,6 +318,8 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
     } else if run.errors {
         // (So that the window says it, rather than the run going round the same failure quietly.)
         out.problem = DavProblem::ServerErrors;
+    } else if run.more {
+        out.problem = DavProblem::Limits;
     }
     out.wait = run.wait;
     out.signed_in = run.signed_in;
@@ -330,6 +342,19 @@ impl Run<'_> {
     fn site_of(&self, url: &str) -> Option<usize> {
         let key = mailcraft_model::origin_of(url)?;
         self.sites.iter().position(|site| site.key == key)
+    }
+
+    /// The run is over once it has brought as many changes as it may.
+    fn room(&self) -> Result<(), Fail> {
+        if self.changes >= self.limits.changes { Err(Fail::Stop(DavProblem::Limits)) } else { Ok(()) }
+    }
+
+    /// Keeps one change, when there is room for it.
+    fn push(&mut self, out: &mut DavRead, change: DavChange) -> Result<(), Fail> {
+        self.room()?;
+        self.changes += 1;
+        out.changes.push(change);
+        Ok(())
     }
 
     fn skip(&mut self, count: usize) {
@@ -386,6 +411,10 @@ impl Run<'_> {
         }
         // The collections to read: those listed, else those that are known.
         let known: HashMap<&str, &DavAskCollection> = ask.collections.iter().map(|c| (c.href.as_str(), c)).collect();
+        // (Those it found in the order they are asked in, which gives each its turn at being the
+        // first: one may use up the run. One that isn't known yet comes before them.)
+        let turn: HashMap<&str, usize> = ask.collections.iter().enumerate().map(|(n, c)| (c.href.as_str(), n)).collect();
+        found.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
         let targets: Vec<(DavAskCollection, Option<&Found>)> = if ask.list_homes {
             found
                 .iter()
@@ -404,6 +433,7 @@ impl Run<'_> {
             ask.collections.iter().take(DavServer::MAX_COLLECTIONS).map(|c| (c.clone(), None)).collect()
         };
         for (collection, listed) in &targets {
+            self.room()?;
             let mut read = DavRead { href: collection.href.clone(), ..Default::default() };
             let ended = self.read_collection(collection, *listed, &mut read);
             if ended.is_err() {
@@ -593,7 +623,10 @@ impl Run<'_> {
                     out.ctag = ctag.unwrap_or_default();
                     return Ok(());
                 }
-                Delta::Short => return Ok(()),
+                Delta::Short => {
+                    self.more = true;
+                    return Ok(());
+                }
                 Delta::Afresh { sync: still } => {
                     sync = still;
                     *out = DavRead { href: coll.href.clone(), state: DavReadState::Read, ..Default::default() };
@@ -750,12 +783,22 @@ impl Run<'_> {
                     wanted.push((entry.href.clone(), etag));
                 }
             }
-            if gone.len().saturating_add(wanted.len()) > MAX_CHANGES.saturating_sub(out.changes.len()) {
+            // (More deletions than any run holds: the page is never taken in whole.)
+            if gone.len() > self.limits.changes {
                 return Ok(stuck(pages));
             }
-            out.changes.extend(gone.into_iter().map(|href| DavChange { href, gone: true, ..Default::default() }));
+            // (The documents first: each that came is here at the next run, which asks for this
+            // page again and has fewer to fetch. The deletions then fit a run all together.)
+            let (at, deletions) = (out.changes.len(), gone.len());
             if let Fetched::Partly = self.fetch(site, &coll.href, &wanted, &mut gets, out)? {
                 return Ok(Delta::Short);
+            }
+            for href in gone {
+                self.push(out, DavChange { href, gone: true, ..Default::default() })?;
+            }
+            // (Taken in before them, though: what goes makes room for what comes.)
+            if let Some(page) = out.changes.get_mut(at..).filter(|page| page.len() >= deletions) {
+                page.rotate_right(deletions);
             }
             // The page is in, whole.
             pages += 1;
@@ -780,9 +823,7 @@ impl Run<'_> {
         let etags: HashMap<&str, &str> = wanted.iter().map(|(h, e)| (h.as_str(), e.as_str())).collect();
         let mut single: Vec<String> = Vec::new();
         for batch in wanted.chunks(MAX_MULTIGET) {
-            if out.changes.len() >= MAX_CHANGES {
-                return Ok(Fetched::Partly);
-            }
+            self.room()?;
             let hrefs: Vec<&str> = batch.iter().map(|(h, _)| h.as_str()).collect();
             let kind = self.kind;
             let ms = match self.call(site, collection, &|ep, url| ep.multiget(kind, url, &hrefs)) {
@@ -807,9 +848,7 @@ impl Run<'_> {
                     continue;
                 }
                 if let Some(data) = &entry.data {
-                    if !self.take(out, &entry.href, entry.etag.as_deref().unwrap_or(asked), data.clone())? {
-                        return Ok(Fetched::Partly);
-                    }
+                    self.take(out, &entry.href, entry.etag.as_deref().unwrap_or(asked), data.clone())?;
                     got.insert(entry.href.clone());
                 }
             }
@@ -817,10 +856,9 @@ impl Run<'_> {
         }
         let mut all = true;
         for href in single {
-            if out.changes.len() >= MAX_CHANGES {
-                return Ok(Fetched::Partly);
-            }
+            self.room()?;
             if *gets >= self.limits.gets {
+                self.more = true;
                 all = false;
                 break;
             }
@@ -828,14 +866,12 @@ impl Run<'_> {
             match self.get(site, collection, &href)? {
                 Got::Doc(etag, body) => {
                     let etag = etag.as_deref().or_else(|| etags.get(href.as_str()).copied()).unwrap_or_default().to_string();
-                    if !self.take(out, &href, &etag, body)? {
-                        return Ok(Fetched::Partly);
-                    }
+                    self.take(out, &href, &etag, body)?;
                 }
                 // (Said, without its document, so that it is not asked for at every run.)
                 Got::Never => {
                     let etag = etags.get(href.as_str()).copied().unwrap_or_default().to_string();
-                    out.changes.push(DavChange { href, etag, raw: None, gone: false });
+                    self.push(out, DavChange { href, etag, raw: None, gone: false })?;
                 }
                 Got::NotNow => {
                     // lean: said as a problem each run, not counted per document; a count kept by
@@ -871,19 +907,12 @@ impl Run<'_> {
         }
     }
 
-    /// Keeps one document. False when the read holds as many changes as it may (the document is
-    /// not kept, and is asked for again at the next run). The run's bytes end the run, after this
-    /// document: each run takes at least one.
-    fn take(&mut self, out: &mut DavRead, href: &str, etag: &str, raw: String) -> Result<bool, Fail> {
-        if out.changes.len() >= MAX_CHANGES {
-            return Ok(false);
-        }
+    /// Keeps one document. The run's bytes end the run after this document: each run takes at
+    /// least one.
+    fn take(&mut self, out: &mut DavRead, href: &str, etag: &str, raw: String) -> Result<(), Fail> {
         self.raw = self.raw.saturating_add(raw.len());
-        out.changes.push(DavChange { href: href.to_string(), etag: etag.to_string(), raw: Some(raw), gone: false });
-        if self.raw > self.limits.raw_bytes {
-            return Err(Fail::Stop(DavProblem::Limits));
-        }
-        Ok(true)
+        self.push(out, DavChange { href: href.to_string(), etag: etag.to_string(), raw: Some(raw), gone: false })?;
+        if self.raw > self.limits.raw_bytes { Err(Fail::Stop(DavProblem::Limits)) } else { Ok(()) }
     }
 }
 

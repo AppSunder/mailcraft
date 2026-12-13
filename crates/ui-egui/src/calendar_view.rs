@@ -2604,7 +2604,8 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
         calendars.filter(fits).map(|c| (c.id, calendar_label(&app.session, c))).collect()
     };
     let importance = item.ev.importance;
-    let proposable = !own && item.ev.origin.guest && item.ev.response_options.allow_proposals;
+    let takes = item.ev.response_options.allow_proposals && !mailcraft_engine::cmd::calendar::only_read(&app.session, item.ev.calendar);
+    let proposable = !own && item.ev.origin.guest && takes;
     // The link to join an online meeting by, when its server gave one that is one.
     let join = item.ev.join_link().and_then(mailcraft_model::OnlineMeeting::clean_link);
     let online = item.ev.online.as_ref().map(|online| online.provider.label());

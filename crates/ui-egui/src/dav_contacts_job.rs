@@ -41,7 +41,7 @@ impl MailApp {
     pub(crate) fn next_dav_ask(&mut self, skip: &[Id], refused: &[Id], now: f64) -> Option<DavAsk> {
         // (What the calendars' server refused says nothing of another one for the contacts.)
         let mut held: Vec<Id> = refused.iter().copied().filter(|id| !self.dav_contacts_apart(*id)).collect();
-        held.extend(self.dav.contacts.trouble.iter().filter(|(_, (_, next))| now < *next).map(|(id, _)| *id));
+        held.extend(self.dav.contacts.trouble.keys().copied().filter(|id| self.dav_waits(*id, true, now)));
         for id in self.dav.contacts.refused.keys().copied().collect::<Vec<Id>>() {
             if self.dav_still_refused(id, self.dav.contacts.refused.get(&id).copied(), now) {
                 held.push(id);

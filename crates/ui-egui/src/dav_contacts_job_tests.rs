@@ -220,3 +220,16 @@ fn one_accounts_dying_jobs_leave_the_others_contacts_their_turn() {
     assert_eq!((count((first, true)), count((second, true))), (1, 1), "{:?}", asked.lock().unwrap());
     assert!(a.session.mailbox.contacts.values().any(|c| c.origin.account == second));
 }
+
+/// Each of the two that needed a password waits only while there is none, whatever the other came to.
+#[test]
+fn a_password_typed_after_the_contacts_needed_one_ends_their_back_off() {
+    let (mut a, id, jobs) = app(CONTACTS, DavProblem::NeedsPassword);
+    for _ in 0..3 {
+        turn(&mut a);
+    }
+    assert_eq!(*jobs.lock().unwrap(), [true, false, false]);
+    a.passwords.insert(id, "another".into());
+    turn(&mut a);
+    assert_eq!(jobs.lock().unwrap().last(), Some(&true));
+}

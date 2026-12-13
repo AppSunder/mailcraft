@@ -256,6 +256,34 @@ fn a_password_the_server_refused_is_not_sent_again_until_the_owner_gives_another
     assert_eq!(jobs.lock().unwrap()[2].get(HOME).map(String::as_str), Some("new"));
 }
 
+/// A read that needed a password waits its back-off only while there is none: given one, the mail
+/// password too, the account is read at the next job. One the server refuses then is not sent again.
+#[test]
+fn a_password_typed_after_one_was_needed_ends_the_back_off() {
+    let (mut a, id) = app(false);
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::NeedsPassword);
+    let ticks = |a: &mut MailApp| {
+        for _ in 0..3 {
+            a.dav.next = 0.0;
+            a.dav_tick();
+            a.dav_tick();
+        }
+    };
+    ticks(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1, "it waits while there is no password");
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::WrongPassword);
+    a.passwords.insert(id, "mail".into());
+    ticks(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1, "read at once, and not again");
+    assert_eq!(jobs.lock().unwrap()[0].get(HOME).map(String::as_str), Some("mail"));
+    // Nor does the same password end it when the server says again that it needs one.
+    let (mut a, id) = app(false);
+    a.passwords.insert(id, "mail".into());
+    let jobs = failing_job(&mut a, mailcraft_model::DavProblem::NeedsPassword);
+    ticks(&mut a);
+    assert_eq!(jobs.lock().unwrap().len(), 1);
+}
+
 #[test]
 fn a_password_of_their_own_given_or_taken_back_forgets_what_was_held() {
     let (mut a, id) = app(false);

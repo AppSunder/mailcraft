@@ -4070,6 +4070,7 @@ dependencies = [
  "image",
  "js-sys",
  "log",
+ "mailcraft-dav",
  "mailcraft-engine",
  "mailcraft-host",
  "mailcraft-html",

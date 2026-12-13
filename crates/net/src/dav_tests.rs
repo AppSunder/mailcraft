@@ -276,14 +276,14 @@ fn a_resource_over_a_megabyte_is_read_whole_for_showing_and_one_over_two_is_neve
 #[test]
 fn a_collection_with_more_than_one_run_takes_goes_on_at_the_next_run() {
     let s = server();
-    let total = mailcraft_model::dav_down::MAX_CHANGES + 300;
+    let total = mailcraft_model::dav_down::MAX_RUN_CHANGES + 300;
     for i in 0..total {
         s.put_directly("shared", &format!("{i}.ics"), "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n").unwrap();
     }
     let out = read(&s, &ask(&s, true, Vec::new()));
     let shared = out.collections.iter().find(|c| c.href == s.collection_url("shared")).unwrap();
     assert!(!shared.complete && shared.sync_token.is_empty());
-    assert_eq!(shared.changes.len(), mailcraft_model::dav_down::MAX_CHANGES);
+    assert_eq!((shared.changes.len(), out.problem), (mailcraft_model::dav_down::MAX_RUN_CHANGES, DavProblem::Limits));
     // The next run is told what is here, and brings the rest.
     let known: Vec<(String, String)> = shared.changes.iter().map(|c| (c.href.clone(), c.etag.clone())).collect();
     let known: Vec<(&str, &str)> = known.iter().map(|(h, e)| (h.as_str(), e.as_str())).collect();
@@ -451,12 +451,12 @@ fn a_change_pass_with_more_deletions_than_a_read_holds_starts_over_by_listing_an
         ask
     };
     // Exactly the cap fits.
-    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_CHANGES), NOW, &Limits::default());
+    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_RUN_CHANGES), NOW, &Limits::default());
     let fits = &out.collections[0];
-    assert!(fits.complete && fits.members.is_none() && fits.sync_token == "new" && fits.changes.len() == MAX_CHANGES);
+    assert!(fits.complete && fits.members.is_none() && fits.sync_token == "new" && fits.changes.len() == MAX_RUN_CHANGES);
     // One more does not: the page is not taken in part (its last deletion would be passed over
     // for good). The collection is listed afresh, and what is not in it is found by its absence.
-    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_CHANGES + 1), NOW, &Limits::default());
+    let out = run(&ask(), &Held::new(Some(PASSWORD)).lookup(), &server(MAX_RUN_CHANGES + 1), NOW, &Limits::default());
     let over = &out.collections[0];
     assert!(over.complete, "{:?}", over.sync_token);
     assert_eq!((over.sync_token.as_str(), over.members.as_ref().map(Vec::len)), ("fresh", Some(3)));
@@ -464,7 +464,7 @@ fn a_change_pass_with_more_deletions_than_a_read_holds_starts_over_by_listing_an
 }
 #[test]
 fn a_change_pass_with_more_changes_than_a_read_holds_goes_on_at_the_next_run() {
-    let count = MAX_CHANGES + 1;
+    let count = MAX_RUN_CHANGES + 1;
     let server = || {
         Scripted::new(move |request| match kind(request) {
             // (A server that sends all of them, whatever it was asked for.)
@@ -483,15 +483,14 @@ fn a_change_pass_with_more_changes_than_a_read_holds_goes_on_at_the_next_run() {
     ask.collections[0].sync_token = "old".into();
     let first = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &server(), NOW, &Limits::default());
     let first = &first.collections[0];
-    assert!(!first.complete && first.changes.len() == MAX_CHANGES);
-    assert!(first.sync_token.is_empty(), "the token is of no use: the next run lists the collection");
+    assert!(!first.complete && first.changes.len() == MAX_RUN_CHANGES);
+    assert_eq!(first.sync_token, "old", "the page is asked for again");
     // The engine took them in, and says what is here.
-    let mut ask = collection_ask();
     ask.collections[0].known = first.changes.iter().map(|c| DavKnown { href: c.href.clone(), etag: c.etag.clone() }).collect();
     let second = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &server(), NOW, &Limits::default());
     let second = &second.collections[0];
     assert_eq!(second.changes.len(), 1, "only what is not here yet");
-    assert!(second.complete && second.members.as_ref().map(Vec::len) == Some(count), "so it is done now");
+    assert!(second.complete && second.members.is_none() && second.sync_token == "new", "so it is done now");
 }
 
 #[test]
@@ -768,7 +767,7 @@ fn hostile_answers_never_panic_and_never_hold_more_than_the_caps() {
         let mut ask = collection_ask();
         ask.list_homes = true;
         let out = run(&ask, &held.lookup(), &x, NOW, &Limits::default());
-        assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_CHANGES));
+        assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_RUN_CHANGES));
     }
 }
 
@@ -936,7 +935,7 @@ mod property {
             ask.list_homes = list;
             let held = Held::new(Some(PASSWORD));
             let out = run(&ask, &held.lookup(), &x, NOW, &Limits::default());
-            prop_assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_CHANGES));
+            prop_assert!(out.collections.iter().all(|c| c.changes.len() <= mailcraft_model::dav_down::MAX_RUN_CHANGES));
             prop_assert!(out.wait <= 600);
             prop_assert!(x.seen.borrow().iter().all(|(url, _)| url.starts_with(ORIGIN)));
             prop_assert!(held.asked.borrow().iter().all(|origin| origin == ORIGIN));

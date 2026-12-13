@@ -743,8 +743,9 @@ fn home_calendar(app: &MailApp) -> Tab {
                 respond("decline", "Decline", "calendar.decline", "declined"),
             ];
             // Another time can be proposed for a meeting that an account's server keeps, when
-            // its organizer takes proposals.
-            let kept = mailcraft_engine::cmd::remote::keeper(&app.session.mailbox, &event.origin).is_some();
+            // its organizer takes proposals (never from a calendar that can only be read here).
+            let kept = mailcraft_engine::cmd::remote::keeper(&app.session.mailbox, &event.origin).is_some()
+                && !mailcraft_engine::cmd::calendar::only_read(&app.session, event.calendar);
             if kept && event.origin.guest && event.response_options.allow_proposals {
                 answers.push(Item::small("proposeTime", "Propose New Time", "Propose New Time", "calendar.propose", no()).at(4, 5));
             }
