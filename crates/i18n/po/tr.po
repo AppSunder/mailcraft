@@ -22921,6 +22921,12 @@ msgid "This build doesn't check for new versions."
 msgstr "Bu derleme yeni sürümleri denetlemez."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "Bu derleme resimleri yalnızca sunucusu onları indiren bir hesapta gösterir: diğerlerinde yer tutucu olarak kalırlar."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
@@ -28428,8 +28434,8 @@ msgstr "hesabın sunucusunun kullanılabilir bir adı yok"
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
-msgid "the account's server is being asked too often just now: try again in a minute"
-msgstr "hesabın sunucusuna şu anda çok sık istek gönderiliyor: bir dakika sonra yeniden deneyin"
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "hesabın sunucusuna şu anda çok sık istek gönderiliyor: daha sonra yeniden deneyin"
 
 #. what a command says
 #: crates/mobile/src/error.rs

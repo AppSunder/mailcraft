@@ -22863,6 +22863,12 @@ msgid "This build doesn't check for new versions."
 msgstr "此版本不检查新版本。"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "此版本仅在由服务器下载图片的账户中显示图片，在其他账户中图片将以占位符显示。"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
@@ -28355,8 +28361,8 @@ msgstr "此账户的服务器没有可用名称"
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
-msgid "the account's server is being asked too often just now: try again in a minute"
-msgstr "账户服务器目前收到的请求过多：请一分钟后重试"
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "账户服务器目前收到的请求过多：请稍后重试"
 
 #. what a command says
 #: crates/mobile/src/error.rs

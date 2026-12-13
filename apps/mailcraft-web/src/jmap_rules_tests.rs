@@ -73,8 +73,9 @@ fn a_redirect_the_browser_does_not_follow_says_which_address_to_give() {
 #[test]
 fn a_picture_that_didnt_come_says_why_in_our_own_words() {
     for (error, why) in [
-        (Error::CredentialsRefused, NoPicture::SignIn),
-        (Error::Busy { retry_after: None }, NoPicture::Busy),
+        (Error::CredentialsRefused, NoPicture::Refused),
+        (Error::Busy { retry_after: None }, NoPicture::Busy(None)),
+        (Error::Busy { retry_after: mailcraft_jmap::RetryAfter::parse("90") }, NoPicture::Busy(Some(90))),
         (Error::from(TransportError::BodyTooLarge), NoPicture::TooLarge),
         (Error::Transport(TransportError::Unreachable), NoPicture::Unreachable),
         (Error::Transport(TransportError::RedirectRefused), NoPicture::Failed),
@@ -82,4 +83,9 @@ fn a_picture_that_didnt_come_says_why_in_our_own_words() {
     ] {
         assert_eq!(no_picture(&error), why, "{error:?}");
     }
+}
+
+#[test]
+fn the_window_waits_longer_for_a_picture_than_one_may_take() {
+    assert!(f64::from(PICTURE_MS) < mailcraft_ui_egui::reading::PICTURE_PATIENCE_MS);
 }

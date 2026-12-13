@@ -79,29 +79,38 @@ pub struct JmapPictureJob {
     pub url: String,
     /// Whether the host may look in and keep it in its picture cache ([`crate::Services::pictures`]).
     pub keep: bool,
+    /// Why the server is **not to be asked** now, when it isn't: it turned the credential down, or asked to
+    /// be left alone. The host then looks in its picture cache alone, and this is its answer otherwise.
+    pub hold: Option<NoPicture>,
 }
 
 /// Why a picture didn't come through the account's server. What each says reads on after
 /// "couldn't be downloaded:".
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoPicture {
-    /// No password or token at hand, or the server turned it down.
+    /// No password or token at hand: nothing was sent.
     SignIn,
-    Busy,
+    /// The server turned the password or token down: the window sends it nothing more with that one.
+    Refused,
+    /// The server asks to be left alone, for so many seconds when it said so.
+    Busy(Option<u32>),
     TooLarge,
     Unreachable,
     /// The server couldn't, or wouldn't.
     Failed,
     /// The server doesn't offer to, and the host can't download pictures itself (the browser).
     NotOffered,
+    /// The server doesn't offer to, and the host's own download failed: why, in the host's words.
+    Direct(String),
 }
 
 impl NoPicture {
     /// In the window's language: our own words, nothing the server said, no address.
     pub fn words(self) -> String {
         match self {
-            NoPicture::SignIn => tl!("the account isn't signed in: press Send/Receive, then try again"),
-            NoPicture::Busy => tl!("the account's server is being asked too often just now: try again in a minute"),
+            NoPicture::Direct(why) => return why,
+            NoPicture::SignIn | NoPicture::Refused => tl!("the account isn't signed in: press Send/Receive, then try again"),
+            NoPicture::Busy(_) => tl!("the account's server is being asked too often just now: try again later"),
             NoPicture::TooLarge => tl!("it is too large to show"),
             NoPicture::Unreachable => tl!("the account's server couldn't be reached"),
             NoPicture::Failed => tl!("the account's server couldn't download it"),
@@ -128,6 +137,16 @@ impl MailApp {
     pub(crate) fn jmap_secret_refused(&mut self, account: Id) {
         self.passwords.remove(&account);
         self.jmap_refused.insert(account);
+        self.remote_pictures.refusal_heard(account);
+    }
+
+    /// The owner is told that the server of `account` turned its sign-in down, in the status bar and in the
+    /// account's problems, when no run of its own says so.
+    pub(crate) fn say_turned_down(&mut self, account: Id) {
+        let name = self.session.mailbox.account(account).map(|a| a.name.clone()).unwrap_or_default();
+        let said = mailcraft_i18n::said!("The server turned down the sign-in for {name}: sign in again", name);
+        self.status(said.in_lang(crate::i18n::current()));
+        self.note_said_problems(account, vec![said], true);
     }
 
     /// A Send/Receive of the JMAP account `account`; `p` may carry the password the owner has

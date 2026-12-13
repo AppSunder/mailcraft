@@ -19004,6 +19004,11 @@ msgid "This build doesn't check for new versions."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 msgid "This calendar can only be read: new items can't go to it"
 msgstr ""
@@ -23581,7 +23586,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
-msgid "the account's server is being asked too often just now: try again in a minute"
+msgid "the account's server is being asked too often just now: try again later"
 msgstr ""
 
 #. what a command says

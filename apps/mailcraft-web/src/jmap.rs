@@ -34,6 +34,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+use std::task::Poll;
 
 use mailcraft_jmap::fetch::{failed_fetch, fetch_messages};
 use mailcraft_jmap::pictures::Proxies;
@@ -47,7 +48,7 @@ use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
 use crate::fetch::Fetch;
-use crate::jmap_rules::{Next, PageAccount, again, named, no_picture, redirect_line, stopped};
+use crate::jmap_rules::{Next, PICTURE_MS, PageAccount, again, named, no_picture, redirect_line, stopped};
 use crate::push::Later;
 
 /// The most accounts a page may name.
@@ -159,7 +160,7 @@ pub(crate) fn install(services: &mut Services, ctx: &egui::Context, hook: Option
         let (tx, rx) = std::sync::mpsc::channel();
         let (ctx, hook, proxies) = (ctx_pictures.clone(), hook_pictures.clone(), proxies.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            let _ = tx.send(picture(&job, hook.as_deref(), &proxies).await.map_err(NoPicture::words));
+            let _ = tx.send(picture(&job, hook.as_deref(), &proxies).await);
             ctx.request_repaint();
         });
         rx
@@ -245,12 +246,50 @@ async fn one_run(request: &JmapMailRequest, secret: &str, cancel: &Arc<AtomicBoo
 
 /// A picture of a message, through the account's server or not at all (#1524): a page can't fetch one from
 /// elsewhere. The window decodes the bytes itself; nothing of it becomes an address of the page (`blob:`).
+/// All of it within [`PICTURE_MS`]: what is still under way then is called off.
 async fn picture(job: &JmapPictureJob, hook: Option<&Hook>, proxies: &Proxies) -> Result<Vec<u8>, NoPicture> {
-    let secret = if job.secret.is_empty() { asked(hook, &job.email, &job.session).await } else { Some(job.secret.clone()) };
-    let credentials = secret.and_then(|secret| credentials(&job.email, job.bearer, &secret)).ok_or(NoPicture::SignIn)?;
-    match proxies.picture(Fetch::new(Arc::default()), &job.session, &job.email, credentials, &job.url).await {
-        Ok(picture) => picture.ok_or(NoPicture::NotOffered),
-        Err(error) => Err(no_picture(&error)),
+    if let Some(why) = &job.hold {
+        return Err(why.clone());
+    }
+    let late = Later::ms(&web_sys::window().ok_or(NoPicture::Failed)?, PICTURE_MS);
+    // (A refusal is said even when there was no time left for another credential of the page's.)
+    let refused = std::cell::Cell::new(false);
+    let mut got = std::pin::pin!(picture_at_length(job, hook, proxies, &refused));
+    let mut over = std::pin::pin!(JsFuture::from(late.promise.clone()));
+    std::future::poll_fn(|cx| match got.as_mut().poll(cx) {
+        Poll::Ready(got) => Poll::Ready(got),
+        Poll::Pending => over.as_mut().poll(cx).map(|_| Err(if refused.get() { NoPicture::Refused } else { NoPicture::Unreachable })),
+    })
+    .await
+}
+
+/// [`picture`], however long it takes. As in a run, when the server turns the page's credential down and the
+/// page then has another one, that is tried, once.
+async fn picture_at_length(
+    job: &JmapPictureJob,
+    hook: Option<&Hook>,
+    proxies: &Proxies,
+    refused: &std::cell::Cell<bool>,
+) -> Result<Vec<u8>, NoPicture> {
+    let through = async |secret: &str| {
+        let credentials = credentials(&job.email, job.bearer, secret).ok_or(NoPicture::SignIn)?;
+        match proxies.picture(Fetch::new(Arc::default()), &job.session, &job.email, credentials, &job.url).await {
+            Ok(picture) => picture.ok_or(NoPicture::NotOffered),
+            Err(error) => Err(no_picture(&error)),
+        }
+    };
+    if !job.secret.is_empty() {
+        return through(&job.secret).await;
+    }
+    let secret = asked(hook, &job.email, &job.session).await.ok_or(NoPicture::SignIn)?;
+    let got = through(&secret).await;
+    if got != Err(NoPicture::Refused) {
+        return got;
+    }
+    refused.set(true);
+    match asked(hook, &job.email, &job.session).await.filter(|other| *other != secret) {
+        Some(other) => through(&other).await,
+        None => got,
     }
 }
 

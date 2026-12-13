@@ -544,8 +544,9 @@ pub struct Services {
     /// (`mailcraft_jmap::pictures::Proxies`, #1524), so that its sender doesn't see the reader. Such a
     /// message's pictures are asked for here and never of `pictures`: **the host fetches one itself
     /// only when the server's session says it offers no such thing**, and any failure is an answer
-    /// without a picture. The bytes, or why there are none, as for `pictures`.
-    pub jmap_pictures: Option<Box<dyn Fn(jmap_mail::JmapPictureJob) -> Receiver<Result<Vec<u8>, String>>>>,
+    /// without a picture. The bytes, or why there are none, sooner than the window gives up
+    /// ([`reading::PICTURE_PATIENCE_MS`]): what the server turned down has to be heard.
+    pub jmap_pictures: Option<Box<dyn Fn(jmap_mail::JmapPictureJob) -> Receiver<Result<Vec<u8>, jmap_mail::NoPicture>>>>,
     /// The same host: listen to a JMAP account's event source (RFC 8620 §7.3,
     /// `mailcraft_jmap::push::watch`) as a task of its own, and say when its server has news, as the
     /// IDLE watch of an IMAP account does (#1522, [`idle_watch`]). The watch ends when the job's

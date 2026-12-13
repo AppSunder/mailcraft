@@ -664,12 +664,12 @@ pub fn picture(url: &str, cache: Option<&Arc<Cache>>, keep: bool) -> Result<Vec<
 }
 
 /// [`picture`], downloading with `fetch`.
-pub(crate) fn picture_with(
+pub(crate) fn picture_with<E>(
     url: &str,
     cache: Option<&Arc<Cache>>,
     keep: bool,
-    fetch: impl FnOnce(&str) -> Result<Vec<u8>, String>,
-) -> Result<Vec<u8>, String> {
+    fetch: impl FnOnce(&str) -> Result<Vec<u8>, E>,
+) -> Result<Vec<u8>, E> {
     let cache = cache.filter(|_| keep);
     if let Some(bytes) = cache.and_then(|cache| cache.get(url)) {
         return Ok(bytes);

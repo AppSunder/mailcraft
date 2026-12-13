@@ -22917,6 +22917,12 @@ msgid "This build doesn't check for new versions."
 msgstr "Esta compilação não verifica novas versões."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "Esta compilação só mostra imagens em uma conta cujo servidor as baixa: nas outras, ficam como marcadores."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
@@ -28424,8 +28430,8 @@ msgstr "o servidor da conta não tem nome utilizável"
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
-msgid "the account's server is being asked too often just now: try again in a minute"
-msgstr "o servidor da conta está recebendo solicitações demais agora: tente novamente em um minuto"
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "o servidor da conta está recebendo solicitações demais agora: tente novamente mais tarde"
 
 #. what a command says
 #: crates/mobile/src/error.rs

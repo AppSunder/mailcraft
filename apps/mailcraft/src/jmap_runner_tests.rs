@@ -515,11 +515,22 @@ fn a_retry_date_is_no_answer_while_the_clock_is_not_set() {
 
 /// The picture at [`WEB`] as the desktop's host gets it, with `proxies` and `cache`; and how often it went to the web
 /// itself for it.
-fn a_picture(session: &str, proxies: &Proxies, cache: Option<&Arc<Cache>>, secret: &str) -> (Result<Vec<u8>, String>, usize) {
+fn a_picture(session: &str, proxies: &Proxies, cache: Option<&Arc<Cache>>, secret: &str) -> (Result<Vec<u8>, NoPicture>, usize) {
+    let job = JmapPictureJob {
+        email: "ada@example.org".into(),
+        session: session.into(),
+        bearer: true,
+        secret: secret.into(),
+        url: WEB.into(),
+        keep: true,
+        hold: None,
+    };
+    asked_for(&job, proxies, cache)
+}
+
+fn asked_for(job: &JmapPictureJob, proxies: &Proxies, cache: Option<&Arc<Cache>>) -> (Result<Vec<u8>, NoPicture>, usize) {
     let direct = std::cell::Cell::new(0);
-    let job =
-        JmapPictureJob { email: "ada@example.org".into(), session: session.into(), bearer: true, secret: secret.into(), url: WEB.into(), keep: true };
-    let got = picture(&job, proxies, cache, |url| {
+    let got = picture(job, proxies, cache, |url| {
         assert_eq!(url, WEB);
         direct.set(direct.get() + 1);
         Ok(b"direct".to_vec())
@@ -561,36 +572,36 @@ fn whatever_goes_wrong_the_desktop_never_fetches_the_picture_itself() {
         got.unwrap_err()
     };
     for (status, why) in [
-        (401, NoPicture::SignIn),
-        (429, NoPicture::Busy),
-        (503, NoPicture::Busy),
+        (401, NoPicture::Refused),
+        (429, NoPicture::Busy(Some(5))),
+        (503, NoPicture::Busy(Some(5))),
         (400, NoPicture::Failed),
         (404, NoPicture::Failed),
         (500, NoPicture::Failed),
     ] {
         let (server, served) = proxying(PROXY);
         server.with(|d| d.pictures.refuse_next.push_back((status, Some(5))));
-        assert_eq!(failed(&served, TOKEN), why.words(), "{status}");
+        assert_eq!(failed(&served, TOKEN), why, "{status}");
     }
     let (server, served) = proxying(PROXY);
     server.with(|d| d.pictures.web.insert(WEB.into(), vec![0; mailcraft_net::pictures::MAX_BYTES + 1]));
-    assert_eq!(failed(&served, TOKEN), NoPicture::TooLarge.words());
+    assert_eq!(failed(&served, TOKEN), NoPicture::TooLarge);
     // Sent on elsewhere: to the picture itself, or to another server on this computer, which hears nothing.
     let (_, other) = proxying(PROXY);
     for target in [WEB.to_string(), other.session.clone()] {
         server.with(|d| d.pictures.moved = Some(target));
-        assert_eq!(failed(&served, TOKEN), NoPicture::Failed.words());
+        assert_eq!(failed(&served, TOKEN), NoPicture::Failed);
     }
     assert_eq!(other.requests.load(Ordering::Relaxed), 0);
     // An address for pictures that can't be used; no password or token, or one turned down; no session.
     for template in ["/jmap/picture", "https://elsewhere.example/p?url={url}", "http://127.0.0.1:1/p?url={url}"] {
-        assert_eq!(failed(&proxying(template).1, TOKEN), NoPicture::Failed.words(), "{template}");
+        assert_eq!(failed(&proxying(template).1, TOKEN), NoPicture::Failed, "{template}");
     }
-    assert_eq!(failed(&served, ""), NoPicture::SignIn.words());
-    assert_eq!(failed(&served, "not-the-token"), NoPicture::SignIn.words());
+    assert_eq!(failed(&served, ""), NoPicture::SignIn);
+    assert_eq!(failed(&served, "not-the-token"), NoPicture::Refused);
     for (nowhere, why) in [("http://127.0.0.1:1/jmap/session", NoPicture::Unreachable), ("", NoPicture::Failed)] {
         let (got, direct) = a_picture(nowhere, &Proxies::default(), None, TOKEN);
-        assert_eq!((got, direct), (Err(why.words()), 0));
+        assert_eq!((got, direct), (Err(why), 0));
     }
 }
 
@@ -616,4 +627,53 @@ fn a_picture_kept_from_before_is_asked_of_nobody() {
     assert_eq!(served.requests.load(Ordering::Relaxed), asked);
     cache.stop();
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A server that isn't to be asked (its refusal, or its wish to be left alone) is sent nothing, whatever the job
+/// has: only a picture kept from before is shown.
+#[test]
+fn a_job_on_hold_sends_nothing_and_shows_what_is_kept() {
+    let (_, served) = proxying(PROXY);
+    let dir = std::env::temp_dir().join(format!("mailcraft-held-picture-{}", std::process::id()));
+    let cache = Cache::at(dir.clone());
+    for why in [NoPicture::Refused, NoPicture::Busy(None)] {
+        let job = JmapPictureJob {
+            email: "ada@example.org".into(),
+            session: served.session.clone(),
+            bearer: true,
+            secret: TOKEN.into(),
+            url: WEB.into(),
+            keep: true,
+            hold: Some(why.clone()),
+        };
+        assert_eq!(asked_for(&job, &Proxies::default(), Some(&cache)), (Err(why), 0));
+        assert_eq!(served.requests.load(Ordering::Relaxed), 0);
+    }
+    cache.put(WEB, PNG);
+    let job = JmapPictureJob {
+        email: String::new(),
+        session: served.session.clone(),
+        bearer: true,
+        secret: String::new(),
+        url: WEB.into(),
+        keep: true,
+        hold: Some(NoPicture::Refused),
+    };
+    assert_eq!(asked_for(&job, &Proxies::default(), Some(&cache)), (Ok(PNG.to_vec()), 0));
+    assert_eq!(served.requests.load(Ordering::Relaxed), 0);
+    cache.stop();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_window_waits_longer_for_a_picture_than_its_exchanges_may_take_together() {
+    let window = Duration::from_millis(mailcraft_ui_egui::reading::PICTURE_PATIENCE_MS as u64);
+    assert!(PICTURE_PATIENCE + mailcraft_net::pictures::PATIENCE < window);
+    // Once the time is up, nothing more is sent.
+    let (_, served) = proxying(PROXY);
+    let http = Transport::within(Stop::new(Arc::default()), Duration::ZERO);
+    let credentials = credentials("ada@example.org", true, TOKEN).unwrap();
+    let got = crate::block_on::block_on(Proxies::default().picture(http, &served.session, "ada@example.org", credentials, WEB));
+    assert_eq!(got, Err(Error::Transport(TransportError::TimedOut)));
+    assert_eq!(served.requests.load(Ordering::Relaxed), 0);
 }

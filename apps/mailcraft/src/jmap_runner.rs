@@ -36,8 +36,9 @@ use std::future::{Future, ready};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use mailcraft_jmap::connection::busy_seconds;
 use mailcraft_jmap::fetch::{failed_fetch, fetch_messages};
 use mailcraft_jmap::pictures::Proxies;
 use mailcraft_jmap::{
@@ -102,16 +103,27 @@ pub(crate) fn patience(kind: RequestKind) -> Duration {
 /// job is called off.
 pub(crate) struct Transport {
     stop: Stop,
+    /// When all its exchanges together are to be over, if they are.
+    until: Option<Instant>,
 }
 
 impl Transport {
     pub(crate) fn new(stop: Stop) -> Transport {
-        Transport { stop }
+        Transport { stop, until: None }
+    }
+
+    /// One whose exchanges together take no longer than `all`.
+    pub(crate) fn within(stop: Stop, all: Duration) -> Transport {
+        Transport { stop, until: Instant::now().checked_add(all) }
     }
 
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         if self.stop.stopped() {
             return Err(TransportError::Aborted);
+        }
+        let left = self.until.map_or(Duration::MAX, |until| until.saturating_duration_since(Instant::now()));
+        if left.is_zero() {
+            return Err(TransportError::TimedOut);
         }
         let fields: Vec<(&str, &str)> = request.fields().collect();
         let answer = mailcraft_net::https::send_with(
@@ -124,7 +136,7 @@ impl Transport {
                 // No certificate the owner trusts beyond the system's: a JMAP account has none.
                 trusted: "",
             },
-            patience(request.kind()),
+            patience(request.kind()).min(left),
         )
         .map_err(|error| judged(&error))?;
         Ok(response(answer, now()))
@@ -266,24 +278,32 @@ pub(crate) fn run_fetch_with(request: &JmapFetchRequest, secret: &str, stop: &St
     })
 }
 
+/// The longest a picture may take through the account's server, the session and any wait for another picture's
+/// read of it included: with a direct download after it ([`mailcraft_net::pictures::PATIENCE`]), less than
+/// the window waits, which has to hear what the server says of the account.
+pub(crate) const PICTURE_PATIENCE: Duration = Duration::from_secs(28);
+
 /// A picture of a message in an account whose server stores every message encrypted (#1524), on this
 /// thread: one kept in `cache` (it may have come for another account: nobody is asked for it), else through the
 /// account's server, else with `direct`, and that **only when the server's own session says it fetches none**. Every
-/// failure is why there is no picture, and nothing else is tried.
+/// failure is why there is no picture, and nothing else is tried. With a job on hold nothing is sent at all.
 pub(crate) fn picture(
     job: &JmapPictureJob,
     proxies: &Proxies,
     cache: Option<&Arc<Cache>>,
     direct: impl FnOnce(&str) -> Result<Vec<u8>, String>,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, NoPicture> {
     picture_cache::picture_with(&job.url, cache, job.keep, |url| {
-        let credentials = credentials(&job.email, job.bearer, &job.secret).ok_or_else(|| NoPicture::SignIn.words())?;
+        if let Some(why) = &job.hold {
+            return Err(why.clone());
+        }
+        let credentials = credentials(&job.email, job.bearer, &job.secret).ok_or(NoPicture::SignIn)?;
         // (A picture has no Stop of its own: the window just stops waiting, as for a direct one.)
-        let http = Transport::new(Stop::new(Arc::default()));
+        let http = Transport::within(Stop::new(Arc::default()), PICTURE_PATIENCE);
         match crate::block_on::block_on(proxies.picture(http, &job.session, &job.email, credentials, url)) {
             Ok(Some(bytes)) => Ok(bytes),
-            Ok(None) => direct(url),
-            Err(error) => Err(no_picture(&error).words()),
+            Ok(None) => direct(url).map_err(NoPicture::Direct),
+            Err(error) => Err(no_picture(&error)),
         }
     })
 }
@@ -291,8 +311,8 @@ pub(crate) fn picture(
 /// What a failure is to the owner. Nothing the server said goes on.
 fn no_picture(error: &Error) -> NoPicture {
     match error {
-        Error::CredentialsRefused => NoPicture::SignIn,
-        Error::Busy { .. } => NoPicture::Busy,
+        Error::CredentialsRefused => NoPicture::Refused,
+        Error::Busy { .. } => NoPicture::Busy(busy_seconds(error)),
         Error::Unusable(Unusable::BodyTooLarge) => NoPicture::TooLarge,
         Error::Transport(_) => NoPicture::Unreachable,
         _ => NoPicture::Failed,

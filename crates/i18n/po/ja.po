@@ -22876,6 +22876,12 @@ msgid "This build doesn't check for new versions."
 msgstr "このビルドは新しいバージョンの確認を行いません。"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "このビルドでは、サーバーが画像をダウンロードするアカウントでのみ画像が表示されます。ほかのアカウントではプレースホルダーのままになります。"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
@@ -28360,8 +28366,8 @@ msgstr "アカウントのサーバーに使える名前がありません"
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
-msgid "the account's server is being asked too often just now: try again in a minute"
-msgstr "アカウントのサーバーへの要求が多すぎます。1 分後にもう一度お試しください"
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "アカウントのサーバーへの要求が多すぎます。後でもう一度お試しください"
 
 #. what a command says
 #: crates/mobile/src/error.rs

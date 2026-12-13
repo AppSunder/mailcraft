@@ -22918,6 +22918,12 @@ msgid "This build doesn't check for new versions."
 msgstr "גרסה זו אינה בודקת אם קיימות גרסאות חדשות."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "גרסה זו מציגה תמונות רק בחשבון שהשרת שלו מוריד אותן: באחרים הן נשארות כמצייני מיקום."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
@@ -28427,8 +28433,8 @@ msgstr "לשרת של החשבון אין שם תקין"
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
-msgid "the account's server is being asked too often just now: try again in a minute"
-msgstr "השרת של החשבון מקבל כרגע יותר מדי בקשות: יש לנסות שוב בעוד דקה"
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "השרת של החשבון מקבל כרגע יותר מדי בקשות: יש לנסות שוב מאוחר יותר"
 
 #. what a command says
 #: crates/mobile/src/error.rs

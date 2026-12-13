@@ -22884,6 +22884,12 @@ msgid "This build doesn't check for new versions."
 msgstr "A MailCraft ezen verziója nem keres frissítéseket."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "Ez a változat csak olyan fiókban jelenít meg képeket, amelynek a kiszolgálója letölti őket: a többiben helyőrzők maradnak."
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
@@ -28387,8 +28393,8 @@ msgstr "a fiók kiszolgálójának nincs használható neve"
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
 #, fuzzy
-msgid "the account's server is being asked too often just now: try again in a minute"
-msgstr "a fiók kiszolgálója most túl sok kérést kap: próbálja újra egy perc múlva"
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "a fiók kiszolgálója most túl sok kérést kap: próbálja újra később"
 
 #. what a command says
 #: crates/mobile/src/error.rs
