@@ -154,6 +154,20 @@ to its server, and sends mail through it. The command line has no way to reach a
     held the same way.
   - **An upload the server lost** before it used it is made once more, when the server says so and nothing was
     sent. Any other lost answer holds the message as above.
+- **Drafts on such a server** (#1523), in the desktop app: a draft you save goes up with the next
+  Send/Receive, encrypted on this computer to the same key and imported into the server's Drafts. Its text, files, Cc
+  and Bcc are inside the encryption only; its subject, From and To are told to the server, which lists them. The
+  server can change nothing in an encrypted message, so a draft saved again is a new message there, and the
+  one before is deleted with the Send/Receive after the one that stored the new: a draft is there twice for a
+  while, never not at all. If the answer to a save was lost, nothing is deleted and that draft isn't saved there again
+  until you save it here again; the server may then have one copy too many.
+  - The draft on this computer stays as you wrote it; the server's copy is never read back over it. Sent or
+    discarded, it is deleted from the server too. (Sent or discarded in the very moment it was going up, the copy
+    just made stays in Drafts.)
+  - When it can't be encrypted, nothing goes up: the draft stays on this computer and the status bar says
+    why, once. A draft that is to be Encrypted to others stays here, as on every account.
+  - Not yet: opening a draft saved from another computer. It comes down encrypted, and MailCraft doesn't decrypt
+    drafts yet, so it is listed and can be deleted, not read or gone on with here: go on where you began it.
 - **Contacts are kept in step both ways** (#1068, #1076), when the server offers JMAP for
   Contacts (RFC 9610): with each Send/Receive, after the mail. Every address book the account may
   read is a contacts folder in People (its default one is the account's main Contacts), and so is
@@ -199,7 +213,8 @@ Not yet: what you change in an account's folders doesn't go up.
 Renaming, moving or deleting one of the server's mailboxes, deleting a folder that holds the
 server's mail, and moving the server's mail into a folder the server hasn't got (one made here,
 another account's) are refused with the reason, since the next Send/Receive would bring them back.
-What you write in a draft the server has stays on this computer.
+What you write in a draft stays on this computer, but for a server that stores every message encrypted
+(above).
 
 ## The password, or the access token
 
