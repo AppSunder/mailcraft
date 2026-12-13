@@ -290,7 +290,8 @@ fn what_the_server_listed_whole_never_gives_way_to_the_encrypted_messages_header
     assert_eq!((m.from.email.as_str(), m.to.len(), emails(&m.cc)), ("someone@elsewhere.example", 2, "outer@example.org".into()));
     assert!(m.subject == "Minutes placeholder" && m.parts_sealed && m.sealed_listing.is_empty());
     // It is kept in the mailbox file. A file that says nothing of it, or no such word, knows nothing.
-    let kept = serde_json::to_value(fetched(GraphMessage { sealed_listing: part, ..minutes() }, outer())).unwrap();
+    let listed = GraphMessage { cc: vec![Address::new("", "listed@example.org")], sealed_listing: part, ..minutes() };
+    let kept = serde_json::to_value(fetched(listed, outer())).unwrap();
     assert_eq!(serde_json::from_value::<Message>(kept.clone()).unwrap().sealed_listing, part);
     let mut odd = kept;
     odd["sealedListing"] = json!({"to": "everyone"});
