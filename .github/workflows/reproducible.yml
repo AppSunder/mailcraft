@@ -1,6 +1,6 @@
-# The build is reproducible: the Linux app and CLI, and the browser build and its archive, are built twice, from two checkouts in different
-# folders, and must come out byte for byte the same (docs/releasing.md, "Reproducible builds").
-# Weekly, and when asked for.
+# The build is reproducible: the Linux app and CLI, and the browser build and its archive, are built
+# twice, from two checkouts in different folders, and must come out byte for byte the same
+# (docs/releasing.md, "Reproducible builds"). Weekly, and when asked for.
 name: Reproducible build
 
 on:
