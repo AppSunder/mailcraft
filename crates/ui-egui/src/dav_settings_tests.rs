@@ -1100,11 +1100,11 @@ fn the_window_goes_when_another_mailbox_takes_the_place_of_this_one() {
 #[test]
 fn an_account_with_calendars_of_its_own_is_asked_for_another_servers() {
     let (mut a, id) = app();
-    let told = |a: &MailApp| own_calendars_elsewhere(&a.session.mailbox, a.session.mailbox.account(id).unwrap());
+    let told = |a: &MailApp| own_calendars_elsewhere(a.session.mailbox.account(id).unwrap());
     let own = |a: &MailApp| DavSettings::open(a, id).unwrap().own_password();
     assert!(told(&a).is_none() && !own(&a));
     let plain = a.session.mailbox.account(id).unwrap().clone();
-    let changes: [(&str, bool, fn(&mut mailcraft_model::Account)); 5] = [
+    let changes: [(&str, bool, fn(&mut mailcraft_model::Account)); 6] = [
         ("Google's sign-in", true, |a| {
             a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Google, ..Default::default() })
         }),
@@ -1114,6 +1114,8 @@ fn an_account_with_calendars_of_its_own_is_asked_for_another_servers() {
             a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() })
         }),
         ("an Exchange server", false, |a| a.kind = mailcraft_model::AccountKind::Exchange),
+        // (Also before its calendars were read.)
+        ("JMAP", false, |a| a.kind = mailcraft_model::AccountKind::Jmap),
     ];
     for (which, google, change) in changes {
         *a.session.mailbox.account_mut(id).unwrap() = plain.clone();
@@ -1121,16 +1123,6 @@ fn an_account_with_calendars_of_its_own_is_asked_for_another_servers() {
         assert_eq!(told(&a).map(|line| line.contains("Google")), Some(google), "{which}");
         assert!(own(&a), "{which}");
     }
-    // A JMAP account once its own server's calendars are here; a calendar server's say nothing.
-    *a.session.mailbox.account_mut(id).unwrap() = mailcraft_model::Account { kind: mailcraft_model::AccountKind::Jmap, ..plain };
-    assert!(told(&a).is_none());
-    let origin = mailcraft_model::Origin { account: id, id: format!("{CAL}/ada/"), ..Default::default() };
-    a.session.mailbox.calendars.push(mailcraft_model::Calendar { id: 900, origin, ..Default::default() });
-    let collections = vec![mailcraft_model::DavCollectionState { href: format!("{CAL}/ada/"), ..Default::default() }];
-    a.session.mailbox.account_mut(id).unwrap().dav = Some(mailcraft_model::DavServer { collections, ..Default::default() });
-    assert!(told(&a).is_none());
-    a.session.mailbox.account_mut(id).unwrap().dav = None;
-    assert!(told(&a).is_some());
 }
 
 /// Find looks for nothing from a Google account's own address, whatever password there is: only

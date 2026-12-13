@@ -148,3 +148,43 @@ fn a_calendar_an_undo_brings_back_without_its_events_is_read_from_the_start() {
         |key: &str| collection.get(key).is_some_and(|v| v.as_str().is_none_or(|v| !v.is_empty()) && v.as_array().is_none_or(|v| !v.is_empty()));
     assert!(!said("syncToken") && !said("ctag") && !said("known"), "{collection}");
 }
+
+/// A read under way while an undo brings the calendar back without its events says only what is new
+/// since the read before: it is not taken in, or the rest would never be asked for again.
+#[test]
+fn a_read_under_way_when_an_undo_empties_its_calendar_is_not_taken_in() {
+    let (mut s, id) = session(AccountKind::Imap);
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    let once = |uid: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20261016T100000Z\r\nDTEND:20261016T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    };
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &once("a"))], true, true, "token-2")]);
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap()["ask"].clone();
+    assert_eq!(ask["collections"][0]["syncToken"].as_str(), Some("token-2"));
+    let under_way = json!({"result": {"account": id, "email": ME, "server": ask["server"], "generation": ask["generation"],
+        "collections": [read(vec![change("b.ics", "\"1\"", &once("b"))], false, true, "token-3")]}});
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (1, 0));
+    assert!(s.run("sync.applyDav", &under_way).is_err());
+    let asked = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert!(asked["ask"]["collections"][0]["syncToken"].as_str().is_none_or(str::is_empty), "{asked}");
+}
+
+/// The same when the calendar stayed as the mailbox's own "Calendar", under its id, for want of
+/// another: undone, it is the server's again, without its events.
+#[test]
+fn a_calendar_an_undo_gives_back_to_its_server_is_read_from_the_start() {
+    let (mut s, id) = session(AccountKind::Imap);
+    s.mailbox.calendars.retain(|c| c.id != 900);
+    let calendar = s.mailbox.calendars[0].id;
+    s.run("tasks.new", &json!({"title": "Buy paint"})).unwrap();
+    s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
+    assert!(s.mailbox.calendar(calendar).is_some_and(|c| c.origin.id.is_empty()));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(of_dav(&s), (1, 0));
+    let dav = s.mailbox.account(id).and_then(|a| a.dav.clone()).unwrap();
+    assert!(dav.collections.iter().all(|c| c.sync_token.is_empty() && c.ctag.is_empty()), "{dav:?}");
+}

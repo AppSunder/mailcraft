@@ -19,7 +19,6 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use egui::Ui;
 use mailcraft_engine::cmd::dav_account::may_have;
-use mailcraft_engine::cmd::remote::from_dav;
 use mailcraft_model::{
     Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, OAuthProvider, is_google_host, origin_of, provider,
 };
@@ -133,7 +132,7 @@ impl DavSettings {
             contact_homes: server.map(|s| s.contact_homes.clone()).unwrap_or_default(),
             username: server.map(|s| s.username.clone()).unwrap_or_default(),
             // (Another server than the account's own has another password, unless the owner says not.)
-            separate: a.dav_own_password() || (server.is_none() && own_calendars_elsewhere(&app.session.mailbox, a).is_some()),
+            separate: a.dav_own_password() || (server.is_none() && own_calendars_elsewhere(a).is_some()),
             forced: a.mail_secret_never_to_dav(),
             password: String::new(),
             typed_for: None,
@@ -527,7 +526,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
         ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", &who)]));
         hint(ui, t, preview());
-        let elsewhere = own_calendars_elsewhere(&app.session.mailbox, &account);
+        let elsewhere = own_calendars_elsewhere(&account);
         if let Some(line) = elsewhere {
             hint(ui, t, line);
         }
@@ -726,13 +725,12 @@ fn is_google(a: &Account) -> bool {
 /// What to say of an account whose own calendars don't come from a calendar server set up here: a
 /// Google one's can't, and a Microsoft sign-in's, an Exchange server's and a JMAP account's come
 /// another way. The calendars it is given here are on another server. `None` for any other account.
-pub(crate) fn own_calendars_elsewhere(mailbox: &mailcraft_model::Mailbox, a: &Account) -> Option<&'static str> {
+pub(crate) fn own_calendars_elsewhere(a: &Account) -> Option<&'static str> {
     if is_google(a) {
         return Some(tl!("Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."));
     }
-    let another_way = a.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
-        || a.kind == AccountKind::Exchange
-        || mailbox.calendars.iter().any(|c| c.origin.account == a.id && !from_dav(mailbox, c));
+    let another_way =
+        a.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft) || matches!(a.kind, AccountKind::Exchange | AccountKind::Jmap);
     another_way.then(|| tl!("This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."))
 }
 
@@ -746,9 +744,7 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
     ui.horizontal(|ui| {
         ui.add_space(36.0);
         let (line, link) = match a.dav.as_ref() {
-            None if own_calendars_elsewhere(&app.session.mailbox, a).is_some() => {
-                (tl!("Calendars from another server: not set up").to_string(), tl!("Set Up…"))
-            }
+            None if own_calendars_elsewhere(a).is_some() => (tl!("Calendars from another server: not set up").to_string(), tl!("Set Up…")),
             None => (tl!("Calendars and contacts: not set up").to_string(), tl!("Set Up…")),
             Some(server) => {
                 let host = server.home_origins().first().map(|o| host_shown(o)).unwrap_or_default();
