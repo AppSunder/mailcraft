@@ -22066,6 +22066,12 @@ msgstr "Sunucunun yanıtı okunamadı ya da izlenmeyen bir yere yönlendirdi. Su
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "Otomatik kurulum için sunucunun yanıtı okunamadı. Sunucunun adresini Sunucu ayarları bölümüne yazın."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "{name} kişisinin sunucudaki kartı okunamıyor, bu yüzden burada değiştirilenler bekliyor."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -31280,6 +31286,12 @@ msgstr "{name} burada silindikten sonra sunucuda değiştirildi: geri geldi."
 #, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name} hem sunucuda hem burada değiştirildi: sunucudaki hâliyle duruyor."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} sunucuda silinemeden önce orada değiştirildi: {folder} içinde de var."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

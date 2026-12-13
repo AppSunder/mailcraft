@@ -24,7 +24,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::contact_sync::{ContactChangeKind, FolderOwner, MAX_CONTACT_FOLDERS, RemoteContactFolder};
+use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, FolderOwner, MAX_CONTACT_FOLDERS, RemoteContactFolder};
 use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHANGES, MAX_KNOWN, MAX_READ, MAX_RESOURCES};
 use mailcraft_model::remote::{ContactsDownload, MAX_KEY, RemoteContact};
 use mailcraft_model::sync::JmapContactPlace;
@@ -123,7 +123,9 @@ pub(super) fn books_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
 /// used: the owner is told what became of them ([`unsent_lines`]).
 pub(super) fn unsent(mailbox: &Mailbox, account: Id, hrefs: &[String]) -> Vec<(Id, ContactChangeKind)> {
     let folders: HashSet<Id> = books(mailbox, account).into_iter().filter(|(href, _)| hrefs.iter().any(|h| h == href)).map(|(_, id)| id).collect();
-    mailbox.contact_changes.iter().filter(|n| folders.contains(&n.folder)).map(|n| (n.contact, n.kind)).collect()
+    // (A new one that isn't wanted any more is to go from there, as a deleted one is.)
+    let kind = |n: &ContactChange| if n.wanted(mailbox) { n.kind } else { ContactChangeKind::Delete };
+    mailbox.contact_changes.iter().filter(|n| folders.contains(&n.folder)).map(|n| (n.contact, kind(n))).collect()
 }
 
 /// What became of the changes `unsent` once their address books went from here. A line a kind,
@@ -544,9 +546,11 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
         room.put(change.href.clone(), size);
         download.contacts.push(remote);
         // (Deleted or moved here and not yet there: the card it was deleted as stays, to make the
-        // moved one from and to see whether somebody changed it since.)
-        let going = s.mailbox.contact_changes.iter().any(|n| n.kind == ContactChangeKind::Delete && n.account == account && n.remote == href);
-        let kept = cards.as_mut().is_none_or(|cards| (going && cards.has(href)) || cards.keep(href, &change.etag, raw));
+        // moved one from and to see whether somebody changed it since. One that did change isn't
+        // taken in, so it is to be read again: the contact may be back by then.)
+        let going = s.mailbox.contact_changes.iter().find(|n| n.kind == ContactChangeKind::Delete && n.account == account && n.remote == href);
+        all &= going.is_none_or(|n| n.base.as_deref().is_some_and(|b| b.origin.change_key == change.etag));
+        let kept = cards.as_mut().is_none_or(|cards| (going.is_some() && cards.has(href)) || cards.keep(href, &change.etag, raw));
         s.dav_contacts.note(account, href, (change.etag.is_empty() || !kept).then(|| seen(false)));
     }
     // What a whole listing of the address book doesn't name is gone.

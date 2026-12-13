@@ -106,11 +106,17 @@ pub(crate) fn note_contact(mailbox: &mut Mailbox, id: Id, server: Option<Contact
     let here = mailbox.contact(id).cloned();
     // A new contact that was sent, and is gone here (undone, deleted) before its server's name for
     // it was heard: its note stays, as the record that it is not wanted. When a download shows it
-    // there, it is deleted there ([`merge_contacts`]); it is never sent again.
-    if here.is_none()
-        && server.is_none()
-        && at.and_then(|at| mailbox.contact_changes.get(at)).is_some_and(|c| c.kind == ContactChangeKind::Create && c.sent)
+    // there, it is deleted there ([`merge_contacts`]); it is never sent again. So too when it is
+    // back on this computer (its move undone) and the address it was made at tells it apart.
+    let back = here.as_ref().is_some_and(|c| home(mailbox, c.folder).is_none());
+    if server.is_none()
+        && at
+            .and_then(|at| mailbox.contact_changes.get(at))
+            .is_some_and(|c| c.kind == ContactChangeKind::Create && c.sent && (here.is_none() || (back && !c.place.is_empty())))
     {
+        if let Ok(c) = mailbox.contact_mut(id) {
+            c.origin = Origin::default();
+        }
         return Ok(());
     }
     // Where it is here: on a server that may change it, on one that may not (nothing to tell),
@@ -420,7 +426,7 @@ fn twin(mailbox: &Mailbox, account: Id, folder: Id, fresh: &Contact) -> Option<I
             c.base.as_deref().or_else(|| mailbox.contact(c.contact)).is_some_and(|sent| same_person(sent, fresh))
         })
         // One still here first: rather taken in than deleted there when it can't be told which.
-        .min_by_key(|c| mailbox.contact(c.contact).is_none())
+        .min_by_key(|c| !c.wanted(mailbox))
         .map(|c| c.contact)
 }
 
@@ -591,9 +597,17 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 }
             }) {
                 // Made there, and no longer wanted here: it is deleted there.
-                Some(twin) if mailbox.contact(twin).is_none() => {
+                Some(twin) if mailbox.contact(twin).is_none_or(|c| c.folder != folder) => {
                     if let Some(note) = mailbox.contact_changes.iter_mut().find(|c| c.contact == twin) {
+                        // (A contacts server's is deleted once its card was looked at, as somebody
+                        // may have changed it since it was sent: with no version of it said yet.)
+                        let unsure = note.unsure.take().map(|u| Box::new(mailcraft_model::contact_sync::Unsure { arrived: true, ..*u }));
+                        if unsure.is_some() {
+                            fresh.origin.change_key.clear();
+                        }
+                        fresh.id = twin;
                         *note = ContactChange {
+                            unsure,
                             account,
                             kind: ContactChangeKind::Delete,
                             contact: twin,
@@ -644,7 +658,8 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         // either: nothing left to do.
         let contacts = &mailbox.contacts;
         mailbox.contact_changes.retain(|c| {
-            let unwanted = c.folder == folder && c.kind == ContactChangeKind::Create && c.sent && !contacts.contains_key(&c.contact);
+            let wanted = contacts.get(&c.contact).is_some_and(|x| x.folder == folder);
+            let unwanted = c.folder == folder && c.kind == ContactChangeKind::Create && c.sent && !wanted;
             !(unwanted && c.unconfirmed == 0 && read > c.tried)
         });
         let listed_here = |id: &Id| mailbox.contact(*id).is_some_and(|c| c.folder == folder);
@@ -723,7 +738,7 @@ pub fn contact_upload(s: &Session, account: Id) -> Result<ContactsUpload, CmdErr
             continue;
         }
         let Some(folder) = mailbox.contact_folder(change.folder).filter(|f| f.account == account && f.writable) else { continue };
-        let contact = mailbox.contact(change.contact);
+        let contact = mailbox.contact(change.contact).filter(|_| change.wanted(mailbox));
         let (values, fields) = match (change.kind, contact) {
             (ContactChangeKind::Create, Some(c)) => (RemoteContact::of(c), ContactField::ALL.into_iter().collect()),
             (ContactChangeKind::Change, Some(c)) if !change.fields.is_empty() && !change.remote.is_empty() => {

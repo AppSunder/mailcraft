@@ -22062,6 +22062,12 @@ msgstr "Não foi possível ler a resposta do servidor, ou levava a um destino qu
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "A resposta do servidor para definição automática não pôde ser lida. Escreva o endereço em Definições do servidor."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "Não é possível ler o cartão de {name} no servidor, por isso o que foi alterado aqui fica em espera."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -31276,6 +31282,12 @@ msgstr "{name} foi alterado no servidor depois de ser eliminado aqui: está de v
 #, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name} foi alterado no servidor e também aqui: está como o servidor o tem."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} foi alterado no servidor antes de poder ser eliminado lá: também está em {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

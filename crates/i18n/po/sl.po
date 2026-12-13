@@ -22142,6 +22142,12 @@ msgstr "Odgovora strežnika ni bilo mogoče prebrati ali pa je vodil na mesto, k
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "Odgovora strežnika za samodejno nastavitev ni bilo mogoče prebrati. Vnesite naslov strežnika v nastavitve strežnika."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "Kartice stika {name} na strežniku ni mogoče prebrati, zato tukajšnje spremembe čakajo."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -31412,6 +31418,12 @@ msgstr "{name}: stik je bil na strežniku spremenjen, potem ko je bil tukaj izbr
 #, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name}: stik je bil spremenjen na strežniku in tukaj. Tak je, kot ga ima strežnik."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name}: stik je bil na strežniku spremenjen, preden ga je bilo mogoče tam izbrisati. Je tudi v mapi {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

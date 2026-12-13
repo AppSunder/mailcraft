@@ -22099,6 +22099,12 @@ msgstr "Odpověď serveru se nepodařilo přečíst, nebo vedla na místo, kter�
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "Odpověď serveru pro automatické nastavení nešlo přečíst. Zadejte adresu serveru v Nastavení serveru."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "Kartu kontaktu {name} na serveru nelze přečíst, takže zdejší změny čekají."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -31344,6 +31350,12 @@ msgstr "{name}: kontakt byl na serveru změněn poté, co byl zde odstraněn. Je
 #, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name}: kontakt byl změněn na serveru i zde. Je takový, jaký ho má server."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name}: kontakt byl na serveru změněn dříve, než tam mohl být odstraněn. Je i ve složce {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

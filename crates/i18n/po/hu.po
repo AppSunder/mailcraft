@@ -22029,6 +22029,12 @@ msgstr "A kiszolgáló válaszát nem lehetett olvasni, vagy olyan helyre vezete
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "A kiszolgáló automatikus beállításra adott válasza nem olvasható. Írja be a szerver címét a szerver beállításaiban."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "{name} kártyája a kiszolgálón nem olvasható, ezért az itteni módosítások várakoznak."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -31239,6 +31245,12 @@ msgstr "{name} módosult a kiszolgálón, miután itt törölték: újra megvan.
 #, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name} a kiszolgálón és itt is módosult: úgy van, ahogyan a kiszolgálón szerepel."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} módosult a kiszolgálón, mielőtt ott törölhető lett volna: itt is megvan: {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

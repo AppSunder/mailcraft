@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind};
+use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactField};
 use mailcraft_model::{
     DavAsk, DavCalendar, DavChange, DavDownload, DavListing, DavProblem, DavRead, DavReadState, DavWrite, DavWriteKind, DavWriteResult, DavWritten,
     Id,
@@ -48,6 +48,8 @@ struct Server {
     rewrites: Option<fn(&str) -> Option<String>>,
     /// Cards somebody else deleted.
     removed: std::collections::BTreeSet<String>,
+    /// The names of contacts moved to this computer, which keeps only what is shown of them.
+    moved_out: std::collections::BTreeSet<String>,
 }
 
 impl Server {
@@ -83,7 +85,8 @@ impl Server {
         } else if w.raw.contains("UID:uid-") {
             assert!(w.raw.contains("PHOTO;ENCODING=b;TYPE=JPEG:") && w.raw.contains("BDAY:--0412") && w.raw.contains("X-PHONETIC-FIRST-NAME:AY-da"));
         } else if !w.raw.is_empty() {
-            assert!(w.raw.contains("FN:Cleo"), "made from what is shown alone: {}", w.raw);
+            let moved_out = self.moved_out.iter().any(|name| w.raw.contains(&format!("FN:{name}\r\n")));
+            assert!(w.raw.contains("FN:Cleo") || moved_out, "made from what is shown alone: {}", w.raw);
         }
     }
 
@@ -191,13 +194,36 @@ impl Desk {
         answer
     }
 
-    /// A whole read of the address book.
+    /// A read of what changed since the last one that was taken in, as the server's token says.
     fn read(&mut self) {
+        let dav = self.s.mailbox.account(self.id).unwrap().dav.as_ref().unwrap();
+        let token = dav.collections.iter().find(|c| c.href == BOOK).map(|c| c.sync_token.clone()).unwrap_or_default();
+        let Ok(since) = token.parse::<u32>() else { return self.read_all() };
+        let new = |etag: &str| etag.trim_matches(['"', 't']).parse::<u32>().map_or(true, |n| n > since);
+        let mut changes: Vec<DavChange> = self.server.cards.iter().filter(|(_, (etag, _))| new(etag)).map(|(h, _)| self.server.now(h)).collect();
+        let contacts = self.s.mailbox.contacts.values().map(|c| c.origin.id.clone());
+        let known = contacts.chain(self.s.mailbox.contact_changes.iter().map(|n| n.remote.clone()));
+        let gone: std::collections::BTreeSet<String> = known.filter(|h| h.starts_with(BOOK) && !self.server.cards.contains_key(h)).collect();
+        changes.extend(gone.iter().map(|h| self.server.now(h)));
+        let sync_token = self.server.tags.to_string();
+        let read = DavRead { href: BOOK.into(), state: DavReadState::Read, complete: true, sync_token, changes, ..Default::default() };
+        self.take_in(DavDownload { collections: vec![read], ..Default::default() });
+    }
+
+    /// A whole read of the address book.
+    fn read_all(&mut self) {
         let book = DavCalendar { href: BOOK.into(), name: "People".into(), ..Default::default() };
         let changes: Vec<DavChange> = self.server.cards.keys().map(|h| self.server.now(h)).collect();
         let members = Some(self.server.cards.keys().cloned().collect());
-        let read =
-            DavRead { href: BOOK.into(), state: DavReadState::Read, complete: true, sync_token: "t".into(), ctag: String::new(), changes, members };
+        let read = DavRead {
+            href: BOOK.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: self.server.tags.to_string(),
+            ctag: String::new(),
+            changes,
+            members,
+        };
         let listing = Some(DavListing { calendars: vec![book], complete: true, capped: false });
         self.take_in(DavDownload { listing, collections: vec![read], ..Default::default() });
     }
@@ -241,6 +267,8 @@ impl Desk {
         let before = self.s.mailbox.contacts.clone();
         self.read();
         assert_eq!(self.s.mailbox.contacts, before, "a read after it has nothing new");
+        self.read_all();
+        assert_eq!(self.s.mailbox.contacts, before, "nor has a whole one");
     }
 
     /// As [`Desk::settle`], after somebody else changed something there too.
@@ -286,12 +314,32 @@ impl Desk {
         &self.s.mailbox.contact_changes[0]
     }
 
+    fn book_at(&self, href: &str) -> Id {
+        self.s.mailbox.contact_folders.iter().find(|f| f.remote == href).unwrap().id
+    }
+
     fn book(&self) -> Id {
         self.s.mailbox.contact_folders.iter().find(|f| f.account == self.id).unwrap().id
     }
 
     fn make(&mut self) -> Id {
         let folder = self.book();
+        self.make_in(folder)
+    }
+
+    fn move_to(&mut self, id: Id, folder: Id) -> Id {
+        let moved = self.s.run("people.moveToFolder", &json!({"ids": [id], "folder": folder})).unwrap();
+        moved["moved"][0]["id"].as_u64().unwrap()
+    }
+
+    /// How many there are called `name`: here, and on the server.
+    fn count(&self, name: &str) -> (usize, usize) {
+        let line = format!("FN:{name}\r\n");
+        let here = self.s.mailbox.contacts.values().filter(|c| c.name() == name).count();
+        (here, self.server.cards.values().filter(|(_, raw)| raw.contains(&line)).count())
+    }
+
+    fn make_in(&mut self, folder: Id) -> Id {
         self.s.run("people.new", &json!({"displayName": "Cleo", "title": "Pilot", "folder": folder})).unwrap()["id"].as_u64().unwrap()
     }
 }
@@ -713,24 +761,48 @@ enum Act {
     SameField,
     OtherField,
     Undo,
+    UndoAndRedo,
+    UndoAndEdit,
     Delete,
     DeleteAndUndo,
 }
 
+/// What is sent: a change, a new contact, one of this computer moved into the address book, a
+/// deletion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Request {
+    Change,
+    Make,
+    MoveIn,
+    Delete,
+}
+
+/// What somebody else does to the card: nothing, before the request arrives or after it, to the
+/// field the owner changes or to another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Others {
+    Nobody,
+    Before(&'static str),
+    After(&'static str),
+}
+
 /// Every request, whatever the owner does while it is out, whatever becomes of it and of the next
 /// one, and whether somebody else changes the card before it arrives or after: what the owner wanted
-/// last is what there is, here and there, or it is said; and what isn't the owner's is as it was.
+/// last is what there is, here and there, or it is said; what isn't the owner's is as it was; and
+/// the contact is there once, here and there.
 #[test]
 fn the_owners_last_wish_stands_whatever_becomes_of_a_request() {
     let wires = [Wire::Fine, Wire::LostAnswer, Wire::Unread, Wire::LostWrite, Wire::Down, Wire::Refuses(403)];
-    for request in [DavWriteKind::Change, DavWriteKind::Create, DavWriteKind::Delete] {
-        for act in [Act::Nothing, Act::SameField, Act::OtherField, Act::Undo, Act::Delete, Act::DeleteAndUndo] {
-            if request == DavWriteKind::Delete && matches!(act, Act::Delete | Act::DeleteAndUndo) {
+    let acts = [Act::Nothing, Act::SameField, Act::OtherField, Act::Undo, Act::UndoAndRedo, Act::UndoAndEdit, Act::Delete, Act::DeleteAndUndo];
+    let others = [Others::Nobody, Others::Before("NOTE"), Others::After("NOTE"), Others::Before("TITLE"), Others::After("TITLE")];
+    for request in [Request::Change, Request::Make, Request::MoveIn, Request::Delete] {
+        for act in acts {
+            if request == Request::Delete && matches!(act, Act::Delete | Act::DeleteAndUndo) || request == Request::Make && act == Act::UndoAndEdit {
                 continue;
             }
             for first in wires {
-                for next in [Wire::Fine, Wire::LostAnswer, Wire::Unread, Wire::LostWrite, Wire::Down] {
-                    for others in ["", "before", "after"] {
+                for next in [Wire::Fine, Wire::LostAnswer, Wire::LostWrite] {
+                    for others in others {
                         one_request(request, act, first, next, others);
                     }
                 }
@@ -739,81 +811,140 @@ fn the_owners_last_wish_stands_whatever_becomes_of_a_request() {
     }
 }
 
-fn one_request(request: DavWriteKind, act: Act, first: Wire, next: Wire, others: &str) {
+fn one_request(request: Request, act: Act, first: Wire, next: Wire, others: Others) {
     let cell = format!("{request:?}, {act:?}, {first:?}, {next:?}, others {others:?}");
     let mut d = desk("cell");
+    let book = d.book();
     let id = match request {
-        DavWriteKind::Create => d.make(),
+        Request::Make => d.make(),
+        Request::MoveIn => {
+            let id = d.make_in(0);
+            d.move_to(id, book)
+        }
         _ => d.ada(),
     };
     match request {
-        DavWriteKind::Change => d.set("title", "Analyst"),
-        DavWriteKind::Delete => d.delete(),
+        Request::Change => d.set("title", "Analyst"),
+        Request::Delete => d.delete(),
         _ => {}
     }
+    let name = if matches!(request, Request::Make | Request::MoveIn) { "Cleo" } else { "Ada" };
     let ask = d.ask();
     let w = ask.writes[0].clone();
-    assert_eq!((ask.writes.len(), w.kind), (1, request), "{cell}");
-    let other = |d: &mut Desk| {
+    assert_eq!(ask.writes.len(), 1, "{cell}");
+    let other = |d: &mut Desk, field: &str| {
         if let Some((_, raw)) = d.server.cards.get(&w.href).cloned() {
-            d.server.put(&w.href, &raw.replace("END:VCARD", "NOTE:theirs\r\nEND:VCARD"));
+            let lines = raw.lines().filter(|l| field == "NOTE" || !l.starts_with(field) && *l != "END:VCARD").map(|l| format!("{l}\r\n"));
+            let raw: String = lines.collect();
+            let raw = if field == "NOTE" { raw.replace("END:VCARD\r\n", "") } else { raw };
+            d.server.put(&w.href, &format!("{raw}{field}:theirs\r\nEND:VCARD\r\n"));
         }
     };
-    if others == "before" {
-        other(&mut d);
+    if let Others::Before(field) = others {
+        other(&mut d, field);
     }
     let written = d.server.write(&w, first);
-    if others == "after" {
-        other(&mut d);
+    if let Others::After(field) = others {
+        other(&mut d, field);
     }
-    let theirs = d.server.cards.get(&w.href).is_some_and(|(_, raw)| raw.contains("NOTE:theirs"));
+    let theirs = |d: &Desk| d.server.cards.values().any(|(_, raw)| raw.contains(":theirs"));
+    let changed = theirs(&d);
     let edit = |d: &mut Desk, field: &str| drop(d.s.run("people.edit", &json!({"id": id, field: "Last"})).unwrap());
-    if request == DavWriteKind::Delete && act != Act::Nothing {
+    if request == Request::Delete && act != Act::Nothing {
         d.undo();
     }
     match act {
         Act::SameField => edit(&mut d, "title"),
         Act::OtherField => edit(&mut d, "nickname"),
-        Act::Undo if request != DavWriteKind::Delete => d.undo(),
+        Act::Undo | Act::UndoAndEdit | Act::UndoAndRedo => {
+            if request != Request::Delete {
+                d.undo();
+            }
+            if act == Act::UndoAndRedo {
+                d.s.run("edit.redo", &json!({})).unwrap();
+            }
+            if act == Act::UndoAndEdit {
+                edit(&mut d, "title");
+            }
+        }
         Act::Delete => drop(d.s.run("people.delete", &json!({"id": id})).unwrap()),
         Act::DeleteAndUndo => {
             d.s.run("people.delete", &json!({"id": id})).unwrap();
             d.undo();
         }
-        _ => {}
+        Act::Nothing => {}
     }
-    let shown = |d: &Desk| d.s.mailbox.contact(id).map(|c| (c.title.clone(), c.nickname.clone()));
+    d.sound();
+    let shown = |d: &Desk| d.s.mailbox.contact(id).map(|c| (c.title.clone(), c.nickname.clone(), c.folder));
     let wish = shown(&d);
+    assert!(d.count(name).0 <= 1 && d.count(name).1 <= 1, "{cell}");
     d.take_in(DavDownload { written: vec![written], ..Default::default() });
     d.sound();
-    assert!(shown(&d) == wish || !d.said.is_empty(), "{cell}: {:?} for {wish:?}", shown(&d));
+    // (What the server said it took and somebody changed since is theirs, and no word is due.)
+    let same = |now: &Option<(String, String, Id)>| {
+        now == &wish || changed && now.as_ref().zip(wish.as_ref()).is_some_and(|(n, w)| n.0 == "theirs" && (&n.1, n.2) == (&w.1, w.2))
+    };
+    assert!(same(&shown(&d)) || !d.said.is_empty(), "{cell}: {:?} for {wish:?}", shown(&d));
     d.send(next);
     d.settle_all();
-    let here = shown(&d).or_else(|| {
-        // (Back under another id here.)
-        d.s.mailbox.contacts.values().find(|c| c.origin.id == w.href).map(|c| (c.title.clone(), c.nickname.clone()))
-    });
-    if first == Wire::Refuses(403) || (wish.is_none() && here.is_some()) {
-        assert!(here == wish || d.said.len() == 1, "{cell}: {here:?} for {wish:?}: {:?}", d.said);
+    let there = wish.as_ref().is_some_and(|w| w.2 == book);
+    let (here, server) = d.count(name);
+    let refused = first == Wire::Refuses(403);
+    if d.said.is_empty() {
+        assert!(same(&shown(&d)), "{cell}: {:?} for {wish:?}", shown(&d));
+        assert_eq!((here, server), (usize::from(wish.is_some()), usize::from(there)), "{cell}");
     } else {
-        assert_eq!(here, wish, "{cell}");
-        assert!(d.said.is_empty(), "{cell}: {:?}", d.said);
+        assert!(d.said.len() <= usize::from(refused) + usize::from(changed), "{cell}: {:?}", d.said);
+        // (Kept there because somebody changed it, beside the one of this computer.)
+        let both = usize::from(changed && wish.is_some() && !there && server == 1);
+        assert_eq!((here, server <= 1), (1 + both, true), "{cell}: {:?}", d.said);
+        assert!(wish.is_none() || here == 1 + both, "{cell}");
     }
-    assert!(wish.is_some() || here.is_none() || theirs || first == Wire::Refuses(403), "{cell}: deleted, and nobody else wanted it");
-    if theirs && request != DavWriteKind::Create {
-        let there = d.server.cards.values().any(|(_, raw)| raw.contains("NOTE:theirs"));
-        assert!(there, "{cell}: somebody else's change is gone");
+    // (Of the same field the owner's wins, unless it is known to have arrived, or may have, and
+    // wasn't changed again here.)
+    let arrived = matches!(first, Wire::Fine | Wire::Unread | Wire::LostAnswer) && matches!(act, Act::Nothing | Act::OtherField);
+    let stands = match others {
+        Others::After("TITLE") => arrived,
+        Others::Before("TITLE") => request == Request::Delete && !matches!(act, Act::SameField | Act::UndoAndEdit),
+        _ => true,
+    };
+    if changed && stands {
+        assert!(theirs(&d), "{cell}: somebody else's change is gone");
     }
 }
 
-/// In any order of the owner's changes, lost answers and other people's changes: no contact goes
-/// from here but by the owner or by somebody's deletion of one nothing was wanted of; what the
-/// owner wrote last stays; what nobody here changed stays in the card ([`Server::unharmed`]); and
-/// both sides end the same.
+/// What the round has seen said of a contact: one of its name may then be here twice.
+fn told(d: &Desk, name: &str) -> bool {
+    d.said.iter().any(|m| m.contains(&format!("\"{name}\"")))
+}
+
+/// No contact is twice, here or there, unless that was said; nor is one the owner has in neither.
+fn each_once(d: &Desk, at: &str) {
+    let mut names: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+    for c in d.s.mailbox.contacts.values() {
+        names.entry(c.name().to_string()).or_default().0 += 1;
+    }
+    // (One that is to go from the server is there until it does.)
+    let notes = &d.s.mailbox.contact_changes;
+    let goes = |href: &String| notes.iter().any(|n| !n.wanted(&d.s.mailbox) && (&n.remote == href || &n.place == href));
+    for (_, (_, raw)) in d.server.cards.iter().filter(|(href, _)| !goes(href)) {
+        names.entry(raw.lines().find_map(|l| l.strip_prefix("FN:")).unwrap().to_string()).or_default().1 += 1;
+    }
+    for (name, (here, there)) in names {
+        assert!(here <= 1 && there <= 1 || told(d, &name), "{at}: {name} is {here} times here and {there} there: {:?}", d.said);
+    }
+}
+
+/// In any order of the owner's changes (edits, new contacts, moves in and out, Undo and Redo, values
+/// that can't be sent), lost answers, refusals, waits and other people's changes of the same fields
+/// and of others: what can't be done changes nothing; no contact goes from here but by the owner or
+/// by somebody's deletion of one nothing was wanted of; what the owner wrote last stays, or it is
+/// said; what nobody here changed stays in the card ([`Server::unharmed`]); none is twice; and both
+/// sides end the same.
 #[test]
 fn whatever_is_lost_nothing_of_the_owners_is_and_both_sides_end_the_same() {
-    let wires = [Wire::Fine, Wire::LostAnswer, Wire::Unread, Wire::LostWrite, Wire::Down];
-    for round in 1..=12u32 {
+    let wires = [Wire::Fine, Wire::Fine, Wire::LostAnswer, Wire::Unread, Wire::LostWrite, Wire::Down, Wire::Refuses(403)];
+    for round in 1..=24u32 {
         let mut seed = round * 7;
         let mut next = |n: u32| {
             seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
@@ -825,70 +956,120 @@ fn whatever_is_lost_nothing_of_the_owners_is_and_both_sides_end_the_same() {
         }
         d.read();
         d.s.history.clear();
+        let book = d.book();
         for step in 0..250 {
+            let at = format!("round {round}, step {step}");
             let (before, notes, said) = (d.s.mailbox.contacts.clone(), d.s.mailbox.contact_changes.clone(), d.said.len());
             let any = |d: &Desk, n: u32| d.s.mailbox.contacts.keys().copied().nth(n as usize % d.s.mailbox.contacts.len().max(1));
-            let what = next(11);
+            let what = next(14);
             let pick = next(1_000);
+            // What the owner's step is of, and what it makes of it.
+            let mut step_of = None;
             match what {
                 0..=2 => {
                     if let Some(id) = any(&d, pick) {
                         let field = ["title", "nickname"][next(2) as usize];
-                        d.s.run("people.edit", &json!({"id": id, field: format!("v{step}")})).unwrap();
+                        let value = format!("v{step}");
+                        if d.s.run("people.edit", &json!({"id": id, field: value})).is_ok() {
+                            let c = d.s.mailbox.contact(id).unwrap();
+                            assert_eq!(if field == "title" { &c.title } else { &c.nickname }, &value, "{at}");
+                            step_of = Some(id);
+                        }
                     }
                 }
-                3 => drop(d.make()),
+                3 => {
+                    let folder = [book, 0][next(2) as usize];
+                    let new = json!({"displayName": format!("Cleo{step}"), "title": "Pilot", "folder": folder});
+                    d.s.run("people.new", &new).unwrap();
+                }
                 4 => {
                     if let Some(id) = any(&d, pick) {
                         d.s.run("people.delete", &json!({"id": id})).unwrap();
+                        assert!(d.s.mailbox.contact(id).is_none(), "{at}");
+                        step_of = Some(id);
                     }
                 }
-                5 => drop(d.s.run("edit.undo", &json!({}))),
-                6 => drop(d.s.run("edit.redo", &json!({}))),
-                7 if !d.server.cards.is_empty() => {
-                    let at = pick as usize % d.server.cards.len();
-                    let (href, (_, raw)) = d.server.cards.iter().nth(at).map(|(h, c)| (h.clone(), c.clone())).unwrap();
-                    match next(5) {
+                5 | 6 => {
+                    let _ = d.s.run(["edit.undo", "edit.redo"][what as usize - 5], &json!({}));
+                }
+                7 | 8 => {
+                    if let Some(id) = any(&d, pick) {
+                        let to = if d.s.mailbox.contact(id).unwrap().folder == 0 { book } else { 0 };
+                        let was = d.s.mailbox.clone();
+                        match d.s.run("people.moveToFolder", &json!({"ids": [id], "folder": to})) {
+                            Ok(moved) => {
+                                let now = d.s.mailbox.contact(moved["moved"][0]["id"].as_u64().unwrap()).unwrap();
+                                assert_eq!((now.folder, now.name(), &now.title), (to, before[&id].name(), &before[&id].title), "{at}");
+                                if to == 0 {
+                                    d.server.moved_out.insert(before[&id].name().to_string());
+                                }
+                                step_of = Some(id);
+                            }
+                            Err(_) => assert!(d.s.mailbox == was, "{at}"),
+                        }
+                    }
+                }
+                9 => {
+                    if let Some(id) = any(&d, pick).filter(|id| d.s.mailbox.contact(*id).unwrap().folder != 0) {
+                        let was = d.s.mailbox.clone();
+                        let bad =
+                            [json!({"label": "", "value": "no address"}), json!({"label": "", "value": format!("{}@example.org", "a".repeat(300))})];
+                        let done = d.s.run("people.edit", &json!({"id": id, "emails": [bad[next(2) as usize]]}));
+                        assert!(done.is_err(), "{at}: {:?}, {:?}", d.s.mailbox.contact(id), d.s.mailbox.contact_changes);
+                        assert!(d.s.mailbox == was, "{at}");
+                    }
+                }
+                10 if !d.server.cards.is_empty() => {
+                    let nth = pick as usize % d.server.cards.len();
+                    let (href, (_, raw)) = d.server.cards.iter().nth(nth).map(|(h, c)| (h.clone(), c.clone())).unwrap();
+                    let line = match next(6) {
                         0 => {
                             d.server.cards.remove(&href);
                             d.server.removed.insert(href);
+                            continue;
                         }
-                        1 => {
-                            let photo = raw.lines().find(|l| l.starts_with("PHOTO")).unwrap_or("END:VCARD").to_string();
-                            d.server.put(
-                                &href,
-                                &raw.replace(
-                                    &photo,
-                                    &format!("PHOTO;ENCODING=b;TYPE=JPEG:{step:04}\r\n{}", if photo == "END:VCARD" { &photo } else { "X-A:b" }),
-                                ),
-                            );
-                        }
-                        _ => d.server.put(&href, &raw.replace("END:VCARD", &format!("NOTE:there {step}\r\nEND:VCARD"))),
-                    }
+                        1 => format!("X-THERE:{step}"),
+                        2 | 3 => format!("TITLE:there {step}"),
+                        _ => format!("NOTE:there {step}"),
+                    };
+                    let raw: String = raw
+                        .lines()
+                        .filter(|l| *l != "END:VCARD" && !(line.starts_with("TITLE") && l.starts_with("TITLE")))
+                        .map(|l| format!("{l}\r\n"))
+                        .collect();
+                    d.server.put(&href, &format!("{raw}{line}\r\nEND:VCARD\r\n"));
                 }
-                8 => d.read(),
-                _ => drop(d.send(wires[next(5) as usize])),
+                11 => [Desk::read, Desk::read_all][next(2) as usize](&mut d),
+                _ => drop(d.send(wires[next(7) as usize])),
             }
             d.sound();
-            if what < 7 {
-                continue;
-            }
+            each_once(&d, &at);
+            let undo = matches!(what, 5 | 6);
             for (id, was) in &before {
-                let note = notes.iter().find(|n| n.contact == *id);
-                let wanted =
-                    note.is_some_and(|n| !n.fields.is_empty() || n.kind == ContactChangeKind::Create || n.unsure.as_ref().is_some_and(|u| u.deleted));
-                match d.s.mailbox.contact(*id) {
-                    Some(now) => {
-                        assert_eq!((&now.title, &now.nickname), (&was.title, &was.nickname), "round {round}, step {step}: {note:?}");
-                        assert!(now.folder == was.folder || d.said.len() > said, "round {round}, step {step}");
-                    }
-                    None => {
-                        assert!(!wanted && d.server.removed.contains(&was.origin.id), "round {round}, step {step}: {} went: {note:?}", was.name())
-                    }
+                if undo || step_of == Some(*id) {
+                    continue;
                 }
+                let note = notes.iter().find(|n| n.contact == *id);
+                let said = d.said.len() > said;
+                let Some(now) = d.s.mailbox.contact(*id) else {
+                    let wanted = note
+                        .is_some_and(|n| !n.fields.is_empty() || n.kind == ContactChangeKind::Create || n.unsure.as_ref().is_some_and(|u| u.deleted));
+                    assert!(!wanted && was.folder != 0 && d.server.removed.contains(&was.origin.id), "{at}: {} went: {note:?}", was.name());
+                    continue;
+                };
+                assert!(now.folder == was.folder || said, "{at}");
+                // (One kept on this computer is nobody's but the owner's.)
+                let theirs = |f: ContactField| {
+                    let unwritten = note
+                        .is_some_and(|n| n.kind == ContactChangeKind::Create && n.unsure.is_none() || n.fields.contains(&f) && n.unsure.is_none());
+                    was.folder != 0 && !unwritten
+                };
+                assert!(now.title == was.title || said || theirs(ContactField::Title) && now.title.starts_with("there"), "{at}: {note:?}, {now:?}");
+                assert!(now.nickname == was.nickname || said, "{at}: {note:?}, {now:?}");
             }
         }
         d.settle_all();
+        each_once(&d, &format!("the end of round {round}"));
     }
 }
 
@@ -1235,4 +1416,196 @@ fn a_new_contact_goes_to_the_first_address_book_that_may_be_written() {
     let folder = d.s.mailbox.contact_folders.iter_mut().find(|f| f.id == book).unwrap();
     folder.writable = false;
     assert_ne!(super::contacts_remote::default_contact_folder(&d.s), Ok(book));
+}
+
+/// A contact of this computer moved to the address book, and the move undone before it is known
+/// whether its card arrived: the card goes there, and the contact is once, here. Redone, it is
+/// once there.
+#[test]
+fn a_move_into_an_address_book_that_is_undone_leaves_one_contact() {
+    for wire in [Wire::Fine, Wire::LostAnswer, Wire::Unread, Wire::LostWrite, Wire::Down] {
+        for then in ["", "redo", "edit", "delete", "delete and undo", "read"] {
+            let mut d = desk("move-undone");
+            let (id, book) = (d.make_in(0), d.book());
+            d.move_to(id, book);
+            let w = d.ask().writes[0].clone();
+            let written = d.server.write(&w, wire);
+            d.undo();
+            d.sound();
+            match then {
+                "redo" => drop(d.s.run("edit.redo", &json!({})).unwrap()),
+                "edit" => drop(d.s.run("people.edit", &json!({"id": id, "title": "Captain"})).unwrap()),
+                "delete" | "delete and undo" => drop(d.s.run("people.delete", &json!({"id": id})).unwrap()),
+                "read" => d.read(),
+                _ => {}
+            }
+            if then == "delete and undo" {
+                d.undo();
+            }
+            d.sound();
+            d.take_in(DavDownload { written: vec![written], ..Default::default() });
+            d.settle();
+            let want = if then == "redo" { (1, 1) } else { (usize::from(then != "delete"), 0) };
+            assert_eq!(d.count("Cleo"), want, "{wire:?}, {then}");
+            if let Some(c) = d.s.mailbox.contact(id) {
+                assert_eq!((c.folder, c.title.as_str()), (if then == "redo" { book } else { 0 }, if then == "edit" { "Captain" } else { "Pilot" }));
+            }
+            assert!(d.said.is_empty(), "{wire:?}, {then}: {:?}", d.said);
+        }
+    }
+    // Somebody changed it there meanwhile: it is kept there, and that is said.
+    for change in ["NOTE:theirs\r\nEND:VCARD", "PHOTO;ENCODING=b;TYPE=JPEG:AAEC\r\nEND:VCARD"] {
+        let mut d = desk("move-undone-changed");
+        let (id, book) = (d.make_in(0), d.book());
+        d.move_to(id, book);
+        let w = d.ask().writes[0].clone();
+        d.server.write(&w, Wire::LostAnswer);
+        d.undo();
+        let raw = d.server.cards[&w.href].1.replace("END:VCARD", change);
+        d.server.put(&w.href, &raw);
+        d.settle();
+        assert_eq!((d.count("Cleo"), d.said.len()), ((2, 1), 1), "{:?}", d.said);
+        assert!(d.s.mailbox.contact(id).is_some_and(|c| c.folder == 0) && d.server.cards[&w.href].1 == raw);
+    }
+}
+
+/// A new contact deleted here before it was known to be made, that somebody changed there: it is
+/// back, and that is said.
+#[test]
+fn a_new_contact_deleted_here_and_changed_there_is_back_and_said() {
+    for first in [true, false] {
+        let mut d = desk("made-changed");
+        let id = d.make();
+        let w = d.ask().writes[0].clone();
+        d.server.write(&w, Wire::LostAnswer);
+        d.s.run("people.delete", &json!({"id": id})).unwrap();
+        let raw = d.server.cards[&w.href].1.replace("TITLE:Pilot", "TITLE:Judge");
+        d.server.put(&w.href, &raw);
+        if first {
+            d.read();
+        }
+        d.settle();
+        assert_eq!((d.count("Cleo"), d.said.len()), ((1, 1), 1), "{:?}", d.said);
+        assert!(d.server.cards[&w.href].1.contains("TITLE:Judge"));
+    }
+}
+
+/// A card that changed there while its contact's deletion waits isn't taken in, and is read again
+/// once the deletion is undone, or the move it belongs to refused.
+#[test]
+fn what_changed_there_while_a_deletion_waits_shows_once_it_is_undone() {
+    for refused in [false, true] {
+        let mut d = desk("skipped");
+        if refused {
+            // (Its deletion is held until the one it was moved to is made.)
+            let to = two_books(&mut d, &[]);
+            let id = d.ada();
+            d.move_to(id, to);
+        } else {
+            d.delete();
+        }
+        d.server.edit("NOTE:Old", "NOTE:Theirs");
+        d.read();
+        if refused {
+            let w = d.ask().writes[0].clone();
+            let no = DavWritten { contact: w.contact, kind: w.kind, href: w.href, result: DavWriteResult::Refused, card: None, status: 403 };
+            d.take_in(DavDownload { written: vec![no], ..Default::default() });
+            assert_eq!((d.here().folder, d.said.len()), (d.book_at(BOOK), 1), "{:?}", d.said);
+        } else {
+            d.undo();
+        }
+        d.read();
+        assert_eq!(d.here().notes, "Theirs", "refused: {refused}");
+    }
+}
+
+/// What can't be kept as it is typed is refused before anything changes, also where it is added.
+#[test]
+fn a_bad_address_added_is_refused_before_anything_changes() {
+    let mut d = desk("bad-address");
+    let id = d.ada();
+    let old = json!({"label": "home", "value": "uid-ada@example.org"});
+    let many: Vec<Value> = (0..51).map(|i| json!({"label": "", "value": format!("a{i}@example.org")})).collect();
+    // (Of a contact nothing waits of, of one whose change waits, and of a new one.)
+    let mine = json!([old, {"label": "work", "value": "ada@work.example.org"}]);
+    let new = d.make();
+    for (id, first) in [(id, None), (id, Some(&mine)), (new, None)] {
+        if let Some(first) = first {
+            d.s.run("people.edit", &json!({"id": id, "emails": first})).unwrap();
+        }
+        for emails in [json!([old, {"label": "", "value": "no address"}]), json!(many)] {
+            let before = d.s.mailbox.clone();
+            assert!(d.s.run("people.edit", &json!({"id": id, "emails": emails})).is_err(), "{emails}");
+            assert!(d.s.mailbox == before);
+        }
+    }
+}
+
+/// A deletion that was done, whose answer says it wasn't (one tried twice on the way): with the
+/// deletion undone meanwhile, the contact is made again.
+#[test]
+fn a_deletion_that_found_nothing_was_done() {
+    for undone in [true, false] {
+        let mut d = desk("deleted-twice");
+        d.delete();
+        let w = d.ask().writes[0].clone();
+        d.server.cards.clear();
+        if undone {
+            d.undo();
+        }
+        let written = d.server.write(&w, Wire::Fine);
+        assert_eq!(written.result, DavWriteResult::Conflict);
+        d.take_in(DavDownload { written: vec![written], ..Default::default() });
+        d.settle();
+        let want = usize::from(undone);
+        assert_eq!((d.count("Ada"), d.said.len()), ((want, want), 0), "{:?}", d.said);
+    }
+}
+
+/// A card there that can't be read is looked at again, after longer waits, and the owner is told
+/// once; and a refusal for bytes that are no text says so.
+#[test]
+fn a_card_that_cannot_be_read_is_told_of_once() {
+    let mut d = desk("unreadable");
+    d.set("title", "Analyst");
+    d.send(Wire::LostAnswer);
+    d.server.put(&format!("{BOOK}ada.vcf"), "no card");
+    for _ in 0..3 {
+        assert_eq!(d.send(Wire::Fine), [DavWriteKind::Look]);
+    }
+    assert!(d.said.len() == 1 && d.said[0].contains("Ada"), "{:?}", d.said);
+    assert_eq!(d.here().title, "Analyst");
+    let mut d = desk("no-text");
+    d.server.edit("AY-da", "A\u{fffd}");
+    d.read();
+    let id = d.ada();
+    let said = d.s.run("people.edit", &json!({"id": id, "title": "Analyst"})).unwrap_err().to_string();
+    assert!(said.contains("not text"), "{said}");
+}
+
+/// The address a new contact is made at is in the mailbox before anything is sent: a program that
+/// stopped after sending, with nothing saved of that, makes it once.
+#[test]
+fn a_new_contact_sent_and_not_saved_is_made_once() {
+    let mut d = desk("crash");
+    let id = d.make();
+    let saved = d.s.mailbox.clone();
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Create]);
+    d.s.mailbox = saved;
+    d.settle();
+    assert_eq!((d.count("Cleo"), d.s.mailbox.contact(id).is_some()), ((1, 1), true));
+}
+
+/// An answer for a contact whose address book isn't in the settings is asked for again later.
+#[test]
+fn an_answer_about_an_address_book_the_settings_lack_waits() {
+    let mut d = desk("no-collection");
+    d.set("title", "Analyst");
+    d.send(Wire::LostAnswer);
+    d.s.clock.now = Some(d.s.now() + 3_600);
+    let w = d.ask().writes[0].clone();
+    let written = d.server.write(&w, Wire::Fine);
+    d.s.mailbox.account_mut(d.id).unwrap().dav.as_mut().unwrap().collections.clear();
+    d.take_in(DavDownload { written: vec![written], ..Default::default() });
+    assert!(d.note().unsure.is_some() && d.note().next_try > d.s.now());
 }

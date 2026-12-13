@@ -22063,6 +22063,12 @@ msgstr "לא ניתן היה לקרוא את תשובת השרת, או שהיא 
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "לא ניתן היה לקרוא את תשובת השרת להגדרה אוטומטית. יש להקליד את כתובת השרת בהגדרות שרת."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "אי אפשר לקרוא את הכרטיס של {name} בשרת, ולכן מה ששונה כאן ממתין."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -31279,6 +31285,12 @@ msgstr "{name}: איש הקשר שונה בשרת לאחר שנמחק כאן, ו
 #, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name}: איש הקשר שונה גם בשרת וגם כאן, והוא כפי שהוא בשרת."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name}: איש הקשר שונה בשרת לפני שהיה אפשר למחוק אותו שם, והוא נמצא גם בתיקייה {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

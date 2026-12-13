@@ -350,9 +350,22 @@ pub struct Unsure {
     /// The server said it took the card.
     #[serde(skip_serializing_if = "is_false")]
     pub arrived: bool,
+    /// The mark (a hash) of the card that was sent, to tell it from one somebody changed since in
+    /// what isn't shown here.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mark: String,
+    /// The owner was told that the server's card of it can't be read.
+    #[serde(skip_serializing_if = "is_false")]
+    pub told: bool,
 }
 
 impl ContactChange {
+    /// Whether the contact is in the folder this is a note of. Where a new one isn't (deleted, or
+    /// its move undone), the note is the record that what was sent of it isn't wanted.
+    pub fn wanted(&self, mailbox: &crate::Mailbox) -> bool {
+        mailbox.contact(self.contact).is_some_and(|c| c.folder == self.folder)
+    }
+
     /// The fields of the contact that stay as they are `here` now that the server turns out to have
     /// `theirs`; every other is the server's. And whether the owner is to hear of it: the server
     /// has something else than what was sent, and it can't be told which came first.

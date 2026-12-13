@@ -22061,6 +22061,12 @@ msgstr "სერვერის პასუხის წაკითხვა 
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "სერვერის პასუხი ავტომატური დაყენებისთვის ვერ წაიკითხა. შეიყვანეთ სერვერის მისამართი სერვერის პარამეტრებში."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "სერვერზე {name}-ის ბარათი ვერ იკითხება, ამიტომ აქ შეცვლილი ელოდება."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -31279,6 +31285,12 @@ msgstr "{name} სერვერზე შეიცვალა მას შ�
 #, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name} შეიცვალა სერვერზეც და აქაც: ის ისეთია, როგორიც სერვერს აქვს."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} სერვერზე შეიცვალა, სანამ იქ წაიშლებოდა: ის ასევე არის აქ: {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

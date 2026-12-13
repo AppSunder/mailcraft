@@ -64,6 +64,47 @@ fn person(raw: &str) -> Result<Contact, CannotEdit> {
     }
 }
 
+/// Whether `to`, as `kept` here ([`tidy`]), says the same in `fields`: nothing of it was cut short
+/// or left out, but blanks, entries with nothing in them and a category said twice.
+fn whole(to: &Contact, kept: &Contact, fields: &BTreeSet<ContactField>) -> Result<(), CannotEdit> {
+    let line = |t: &str| t.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().to_string();
+    let lines = |t: &str| t.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect::<String>().trim().to_string();
+    let labeled = |list: &[Labeled]| -> Vec<Labeled> {
+        list.iter().map(|l| Labeled { label: line(&l.label), value: line(&l.value) }).filter(|l| !l.value.is_empty()).collect()
+    };
+    let address = |a: &PostalAddress| PostalAddress {
+        label: line(&a.label),
+        street: lines(&a.street),
+        city: line(&a.city),
+        region: line(&a.region),
+        postal_code: line(&a.postal_code),
+        country: line(&a.country),
+    };
+    let said = Contact {
+        display_name: line(&to.display_name),
+        first: line(&to.first),
+        middle: line(&to.middle),
+        last: line(&to.last),
+        nickname: line(&to.nickname),
+        company: line(&to.company),
+        title: line(&to.title),
+        department: line(&to.department),
+        emails: labeled(&to.emails),
+        phones: labeled(&to.phones),
+        addresses: to.addresses.iter().map(address).filter(|a| !a.is_empty()).collect(),
+        websites: to.websites.iter().map(|s| line(s)).filter(|s| !s.is_empty()).collect(),
+        birthday: to.birthday,
+        notes: lines(&to.notes),
+        ..Contact::default()
+    };
+    let names: HashSet<String> = kept.categories.iter().map(|c| c.to_lowercase()).collect();
+    let lost = |f: &ContactField| match f {
+        ContactField::Categories => to.categories.iter().map(|c| line(c)).any(|c| !c.is_empty() && !names.contains(&c.to_lowercase())),
+        f => f.differs(&said, kept),
+    };
+    if fields.iter().any(lost) { Err(CannotEdit) } else { Ok(()) }
+}
+
 /// `c` as it reads back from a card, and whether an address of it would be lost on the way.
 fn as_written(c: &Contact) -> Result<Contact, CannotEdit> {
     let want = tidy(&person(&one_card(&Contact { uid: String::new(), keys: Vec::new(), ..c.clone() }, false))?);
@@ -74,6 +115,7 @@ fn as_written(c: &Contact) -> Result<Contact, CannotEdit> {
 /// A card for a contact the server doesn't have yet, under `uid`: vCard 3.0, or 4.0 when the
 /// address book takes nothing else. Its keys and whether it is a favourite stay here.
 pub fn new_card(c: &Contact, uid: &str, v4: bool) -> Result<String, CannotEdit> {
+    whole(c, &tidy(c), &ContactField::ALL.into_iter().collect())?;
     as_written(c)?;
     let raw = one_card(&Contact { uid: uid.to_string(), keys: Vec::new(), favorite: false, ..c.clone() }, v4);
     if raw.len() <= MAX_CARD { Ok(raw) } else { Err(CannotEdit) }
@@ -89,6 +131,7 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
     }
     let from = person(raw)?;
     let (before, wanted) = (tidy(&from), tidy(to));
+    whole(to, &wanted, fields)?;
     let fields: BTreeSet<ContactField> = fields.iter().copied().filter(|f| f.differs(&before, &wanted)).collect();
     let has = |f: ContactField| fields.contains(&f);
     // (A note longer than is kept here would lose its end.)
@@ -152,6 +195,33 @@ impl Item {
         }
     }
 
+    fn set_label(&mut self, label: &str) {
+        match self {
+            Item::Labeled(l) => l.label = label.to_string(),
+            Item::Address(a) => a.label = label.to_string(),
+            Item::Site(_) => {}
+        }
+    }
+
+    fn text(&self) -> String {
+        match self {
+            Item::Labeled(l) => l.value.clone(),
+            Item::Address(a) => [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(String::as_str).join(" "),
+            Item::Site(s) => s.clone(),
+        }
+    }
+
+    /// How much this, an entry there was, looks like `new`: whether half of it or more is the same
+    /// from its start and its end, whether its label is, and how many characters are.
+    fn likeness(&self, new: &Item) -> (bool, bool, usize) {
+        let (old, new_text): (Vec<char>, Vec<char>) = (self.text().chars().collect(), new.text().chars().collect());
+        let (short, long) = (old.len().min(new_text.len()), old.len().max(new_text.len()));
+        let start = old.iter().zip(&new_text).take_while(|(a, b)| a == b).count();
+        let end = old.iter().rev().zip(new_text.iter().rev()).take(short - start).take_while(|(a, b)| a == b).count();
+        let same = start + end;
+        (same > 0 && same * 2 >= long, self.label() == new.label(), same)
+    }
+
     /// The same but for its label.
     fn same_value(&self, other: &Item) -> bool {
         match (self, other) {
@@ -187,6 +257,49 @@ fn is_label_type(property: &str, kind: &str) -> bool {
 /// A site as a value: an address is not text, so its commas stay as they are.
 fn site(value: &str) -> String {
     if value.contains('\\') { escape(value) } else { single(value) }
+}
+
+/// Of each entry wanted, which of the entries there `were` it was: the same one, else the same but
+/// for its label; else one that stood between the same two others, in the same order, the one most
+/// like it. Where more of those went than came, the place says nothing: then only one that looks
+/// like it, or alone has its label. None for a new one: it never gets what the card says of another
+/// entry (that it is the preferred one).
+fn matched(were: &[&Item], want: &[Item]) -> Vec<Option<usize>> {
+    let mut from: Vec<Option<usize>> = vec![None; want.len()];
+    let mut used: HashSet<usize> = HashSet::new();
+    for same in [|old: &Item, new: &Item| old == new, |old: &Item, new: &Item| old.same_value(new)] {
+        for (new, from) in want.iter().zip(&mut from).filter(|(_, f)| f.is_none()) {
+            if let Some((k, _)) = were.iter().enumerate().find(|(k, old)| !used.contains(k) && same(old, new)) {
+                used.insert(k);
+                *from = Some(k);
+            }
+        }
+    }
+    let known = from.clone();
+    // What stands between the known ones around entry `j`.
+    let between = |from: &[Option<usize>], j: usize| {
+        let after = from.iter().take(j).flatten().max().map_or(0, |k| k + 1);
+        after..from.iter().skip(j).flatten().min().copied().unwrap_or(were.len())
+    };
+    for (j, new) in want.iter().enumerate().filter(|(j, _)| known.get(*j).is_some_and(Option::is_none)) {
+        let around = between(&known, j);
+        let mates: Vec<&Item> =
+            want.iter().zip(&known).enumerate().filter(|(i, (_, f))| f.is_none() && between(&known, *i) == around).map(|(_, (w, _))| w).collect();
+        let free = |range: std::ops::Range<usize>| range.filter(|k| !used.contains(k)).filter_map(|k| Some((k, *were.get(k)?))).collect::<Vec<_>>();
+        let in_place = free(around.clone()).len() <= mates.len();
+        let left = free(between(&from, j));
+        let alone =
+            left.iter().filter(|(_, old)| old.label() == new.label()).count() == 1 && mates.iter().filter(|w| w.label() == new.label()).count() == 1;
+        let best = left.into_iter().map(|(k, old)| (k, old.likeness(new))).reduce(|a, b| if b.1 > a.1 { b } else { a });
+        if let Some((k, (like, labelled, _))) = best
+            && (in_place || like || (labelled && alone))
+            && let Some(from) = from.get_mut(j)
+        {
+            used.insert(k);
+            *from = Some(k);
+        }
+    }
+    from
 }
 
 /// One content line of the card as it was written, with its folds and line break.
@@ -446,9 +559,12 @@ impl Doc {
         let written: Vec<String> = at.iter().filter_map(|i| self.rows.get(*i)).map(Row::value).collect();
         let pieces: Vec<(&str, String)> =
             written.iter().flat_map(|v| split(v, ',', usize::MAX)).map(|p| (p, single(&unescape(p)))).filter(|(_, name)| !name.is_empty()).collect();
+        let mut as_written: HashMap<&str, &str> = HashMap::new();
+        for (piece, name) in &pieces {
+            as_written.entry(name).or_insert(piece);
+        }
         let shown: HashSet<String> = shown.iter().map(|s| s.to_lowercase()).collect();
-        let mut all: Vec<String> =
-            want.iter().map(|w| pieces.iter().find(|(_, name)| name == w).map_or_else(|| escape(w), |(p, _)| p.to_string())).collect();
+        let mut all: Vec<String> = want.iter().map(|w| as_written.get(w.as_str()).map_or_else(|| escape(w), |p| p.to_string())).collect();
         all.extend(pieces.iter().filter(|(_, name)| !shown.contains(&name.to_lowercase())).map(|(p, _)| p.to_string()));
         self.set(at.first().copied(), "CATEGORIES", &all.join(","), &[]);
         for i in at.into_iter().skip(1) {
@@ -461,13 +577,25 @@ impl Doc {
         if group.is_empty() { None } else { self.rows.iter().position(|r| r.is("X-ABLABEL") && r.group() == group) }
     }
 
-    /// What the line at `at` gives a contact, as it is kept here; none when it gives nothing.
-    /// `labels` is the label line of each group.
-    fn item(&self, at: usize, property: &str, labels: &HashMap<&str, usize>) -> Option<Item> {
-        let row = self.rows.get(at)?;
-        let label = labels.get(row.group()).and_then(|i| self.rows.get(*i)).map_or("", |r| r.text.as_str());
-        let alone = crate::parse(&format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\n{}\r\n{label}\r\nEND:VCARD\r\n", row.text)).pop()?;
-        items(&tidy(&alone), property).pop()
+    /// What each line of `property` gives a contact, as it is kept here, with where it is; a line
+    /// that gives nothing is left out. (A label is read once, however many lines go by it.)
+    fn items(&self, property: &str) -> Vec<(usize, Item)> {
+        let read = |lines: String| crate::parse(&format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\n{lines}\r\nEND:VCARD\r\n")).pop().map(|c| tidy(&c));
+        let mut labels: HashMap<&str, String> = HashMap::new();
+        for r in self.rows.iter().filter(|r| r.is("X-ABLABEL") && !r.group().is_empty()) {
+            if !labels.contains_key(r.group()) {
+                let label = read(format!("{}.TEL:1\r\n{}", r.group(), r.text)).and_then(|mut c| c.phones.pop()).map(|l| l.label);
+                labels.insert(r.group(), label.unwrap_or_default());
+            }
+        }
+        let one = |r: &Row| {
+            let mut item = items(&read(r.text.clone())?, property).pop()?;
+            if let Some(label) = labels.get(r.group()) {
+                item.set_label(label);
+            }
+            Some(item)
+        };
+        self.rows.iter().enumerate().filter(|(_, r)| r.is(property)).filter_map(|(at, r)| Some((at, one(r)?))).collect()
     }
 
     /// Whether another property than the one at `at` goes by its group's label too.
@@ -477,49 +605,12 @@ impl Doc {
 
     /// A list of the card: the first `shown` lines that give an entry are its entries here, the
     /// rest of the property's lines stay as they are. Each entry wanted keeps the line it was read
-    /// from: its own, else the one in its place. With fewer wanted than there were the places say
-    /// nothing: then the one line left with its label, and else a line of its own, never what
-    /// another line says of another entry (that it is the preferred one). The others go, with their
-    /// group's own labels.
+    /// from ([`matched`]), or gets one of its own. The others go, with their group's own labels.
     fn list(&mut self, property: &str, shown: usize, want: Vec<Item>) {
-        let mut labels: HashMap<&str, usize> = HashMap::new();
-        for (i, r) in self.rows.iter().enumerate().filter(|(_, r)| r.is("X-ABLABEL") && !r.group().is_empty()) {
-            labels.entry(r.group()).or_insert(i);
-        }
-        let slots: Vec<(usize, Item)> = (0..self.rows.len())
-            .filter(|i| self.rows.get(*i).is_some_and(|r| r.is(property)))
-            .filter_map(|i| self.item(i, property, &labels).map(|item| (i, item)))
-            .take(shown)
-            .collect();
-        let mut from: Vec<Option<usize>> = vec![None; want.len()];
-        let mut used: HashSet<usize> = HashSet::new();
-        let fewer = want.len() < slots.len();
-        for pass in 0..3 {
-            for (j, item) in want.iter().enumerate() {
-                if from.get(j).is_none_or(Option::is_some) {
-                    continue;
-                }
-                let left = |label: &str| want.iter().zip(&from).filter(|(w, f)| f.is_none() && w.label() == label).count();
-                let alone = pass == 2 && fewer && left(item.label()) == 1;
-                let mut found = slots.iter().enumerate().filter(|(k, (_, old))| {
-                    !used.contains(k)
-                        && match pass {
-                            0 => old == item,
-                            1 => old.same_value(item),
-                            _ if fewer => alone && old.label() == item.label(),
-                            _ => *k == j,
-                        }
-                });
-                let first = found.next();
-                if alone && found.next().is_some() {
-                    continue;
-                }
-                if let (Some((k, _)), Some(source)) = (first, from.get_mut(j)) {
-                    used.insert(k);
-                    *source = Some(k);
-                }
-            }
-        }
+        let mut slots = self.items(property);
+        slots.truncate(shown);
+        let from = matched(&slots.iter().map(|(_, item)| item).collect::<Vec<_>>(), &want);
+        let used: HashSet<usize> = from.iter().flatten().copied().collect();
         for (k, (at, _)) in slots.iter().enumerate() {
             if !used.contains(&k) {
                 self.drop_labels(*at);

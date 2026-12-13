@@ -18290,6 +18290,11 @@ msgstr ""
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 msgid "The server's certificate"
@@ -25960,6 +25965,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
 msgstr ""
 
 #. android

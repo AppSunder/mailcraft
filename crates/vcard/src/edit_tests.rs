@@ -246,19 +246,94 @@ fn an_entry_changed_while_another_goes_keeps_its_own_line() {
     assert_eq!(came, ["TEL;type=CELL;type=VOICE;type=pref:1", "TEL;TYPE=HOME:2"]);
 }
 
+/// What can't be kept as it is asked for is refused, also where it would only be added: never
+/// written shorter, nor left out.
+#[test]
+fn what_would_be_cut_or_left_out_is_refused() {
+    let long = "n".repeat(501);
+    let cases: [(&str, &dyn Fn(&mut Contact)); 12] = [
+        ("a bad address added", &|c| c.emails.push(Labeled::new("", "no address"))),
+        ("an address too long", &|c| c.emails.push(Labeled::new("", format!("{}@example.org", "a".repeat(260))))),
+        ("a 51st address", &|c| c.emails = (0..51).map(|i| Labeled::new("", format!("a{i}@example.org"))).collect()),
+        ("a 51st number", &|c| c.phones = (0..51).map(|i| Labeled::new("", i.to_string())).collect()),
+        ("a number too long", &|c| c.phones.push(Labeled::new("", long.clone()))),
+        ("a label too long", &|c| c.phones.push(Labeled::new(long.clone(), "7"))),
+        ("a 51st site", &|c| c.websites = (0..51).map(|i| format!("https://example.org/{i}")).collect()),
+        ("a 51st postal address", &|c| {
+            c.addresses = (0..51).map(|i| PostalAddress { city: format!("c{i}"), ..Default::default() }).collect();
+        }),
+        ("a street too long", &|c| c.addresses.push(PostalAddress { street: long.clone(), ..Default::default() })),
+        ("a title too long", &|c| c.title.clone_from(&long)),
+        ("notes too long", &|c| c.notes = "n".repeat(100_001)),
+        ("a category too long", &|c| c.categories.push("n".repeat(1_000))),
+    ];
+    for (which, change) in cases {
+        let mut to = of(CARD);
+        change(&mut to);
+        let fields = ContactField::changed(&of(CARD), &to);
+        assert_eq!(fields.len(), 1, "{which}");
+        assert_eq!(edit_card(CARD, &to, &fields), Err(CannotEdit), "{which}");
+        assert_eq!(new_card(&to, "u", false), Err(CannotEdit), "{which}, new");
+    }
+    // Blanks, an entry with nothing in it and a category said twice are nothing lost.
+    let mut to = of(CARD);
+    to.title = " Judge ".into();
+    to.phones.push(Labeled::new("home", " "));
+    to.categories.extend(["Club".to_string(), "club".to_string()]);
+    let out = of(&edit_card(CARD, &to, &all()).unwrap());
+    assert_eq!((out.title.as_str(), out.phones.len()), ("Judge", of(CARD).phones.len()));
+}
+
+/// With an entry gone, another changed and a third added at once, none gets the line of the one
+/// that went (and is the preferred one by it).
+#[test]
+fn an_entry_that_went_leaves_its_line_to_nobody() {
+    let card = |lines: &str| format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\n{lines}END:VCARD\r\n");
+    let two = card("TEL;TYPE=CELL,PREF:+44 20 7946 0001\r\nTEL;TYPE=CELL;X-B=1:+44 20 7946 0555\r\n");
+    let three = two.replace("END:", "TEL;TYPE=WORK;X-C=1:9\r\nEND:");
+    let phone = |label: &str, value: &str| Labeled::new(label, value);
+    let (b, d) = (phone("mobile", "+44 20 7946 0556"), phone("mobile", "+44 161 496 0000"));
+    for (raw, want) in [(&two, vec![b.clone(), d.clone()]), (&three, vec![b.clone(), phone("work", "9"), d.clone()])] {
+        let mut to = of(raw);
+        to.phones = want;
+        let out = edit_card(raw, &to, &all()).unwrap();
+        assert!(!out.contains("PREF") && out.contains("X-B=1:+44 20 7946 0556\r\n"), "{out}");
+    }
+    // By its label, where the number is all new.
+    let labels = two.replacen("TYPE=CELL;X-B", "TYPE=WORK;X-B", 1);
+    let mut to = of(&labels);
+    to.phones = vec![phone("work", "5"), phone("home", "6")];
+    let out = edit_card(&labels, &to, &all()).unwrap();
+    assert!(!out.contains("PREF") && out.contains("X-B=1:5\r\n"), "{out}");
+    // Both changed where they are keep theirs.
+    let mut to = of(&two);
+    to.phones = vec![phone("mobile", "+44 20 7946 0002"), phone("mobile", "+44 20 7946 0666")];
+    let out = edit_card(&two, &to, &all()).unwrap();
+    assert!(out.contains("TEL;TYPE=CELL,PREF:+44 20 7946 0002\r\n") && out.contains("X-B=1:+44 20 7946 0666\r\n"), "{out}");
+}
+
 /// A card of as many grouped lines as fit is edited (or refused) in a moment: it is done on the
 /// window's thread.
 #[test]
 fn a_hostile_card_takes_no_time() {
     let line = "a.TEL:\r\n";
     let full = line.repeat(MAX_LINES - 10);
-    for filler in
-        [full, line.repeat(MAX_CARD / line.len() - 20), (0..MAX_CARD / 40).map(|i| format!("g{i}.TEL:\r\ng{i}.X-ABLabel:L{i}\r\n")).collect()]
-    {
+    let label = format!("a.X-ABLabel:{}\r\n", "L".repeat(900_000));
+    let names = |from: usize, n: usize| (from..from + n).map(|i| format!("c{i}")).collect::<Vec<_>>().join(",");
+    for filler in [
+        full,
+        line.repeat(MAX_CARD / line.len() - 20),
+        (0..MAX_CARD / 40).map(|i| format!("g{i}.TEL:\r\ng{i}.X-ABLabel:L{i}\r\n")).collect(),
+        // One long label, and every line its own: with nothing in them, and with something.
+        format!("{label}{}", line.repeat(MAX_LINES - 100)),
+        format!("{label}{}", (0..90).map(|i| format!("a.TEL:{i}\r\na.EMAIL:a{i}@example.org\r\n")).collect::<String>()),
+        format!("CATEGORIES:{}\r\n", names(0, 100_000)),
+    ] {
         let card = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\n{filler}b.TEL:5\r\nb.X-ABLabel:Boat\r\nEND:VCARD\r\n");
         let mut to = of(&card);
-        assert_eq!(to.phones.len(), 1);
+        assert!(!to.phones.is_empty());
         to.phones[0].value = "6".into();
+        to.categories.push("mine".into());
         let start = std::time::Instant::now();
         let _ = edit_card(&card, &to, &all());
         assert!(start.elapsed() < std::time::Duration::from_secs(5), "{:?}", start.elapsed());

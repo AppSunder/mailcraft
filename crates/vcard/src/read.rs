@@ -17,6 +17,8 @@ const MAX_ITEMS: usize = 100;
 const MAX_CATEGORIES: usize = 500;
 /// Most group labels (`item1.X-ABLabel`) kept per card.
 const MAX_LABELS: usize = 400;
+/// Most characters of such a label kept: every entry of its group gets a copy.
+const MAX_LABEL: usize = 1_000;
 /// Deepest nesting of cards followed (a 2.1 `AGENT` holds a card of its own).
 const MAX_DEPTH: usize = 8;
 /// Most bytes of keys (`KEY`) kept from one text, all its cards together.
@@ -199,6 +201,7 @@ impl Card {
                 let label = one(line);
                 // The built-in labels of the program that invented this are wrapped: `_$!<Work>!$_`.
                 let label = label.strip_prefix("_$!<").and_then(|l| l.strip_suffix(">!$_")).map(str::to_lowercase).unwrap_or(label);
+                let label = label.chars().take(MAX_LABEL).collect();
                 self.labels.entry(line.group.clone()).or_insert(label);
             }
             _ => {}

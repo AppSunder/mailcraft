@@ -5530,6 +5530,9 @@ impl Session {
             (Ok(_), _) if history && let Err(refused) = crate::cmd::dav_contacts_up::check(self, &before.mailbox) => Err(refused),
             (r, _) => r,
         };
+        if result.is_ok() {
+            crate::cmd::dav_contacts_up::choose_places(self);
+        }
         // What an agent made of the contacts, or gave them an address of, isn't trusted for
         // pictures until the owner edits it (#891). Whatever the command, not only those that
         // change the mailbox: `file.open` with `data` doesn't, and brings the agent's own contacts.

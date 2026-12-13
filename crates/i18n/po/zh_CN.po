@@ -22012,6 +22012,12 @@ msgstr "无法读取服务器的响应，或其指向了不会跟随的位置。
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "无法读取服务器对自动设置的响应。请在服务器设置中输入服务器地址。"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "无法读取服务器上 {name} 的名片，因此此处所做的更改处于等待状态。"
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -31203,6 +31209,12 @@ msgstr "{name} 在此处删除后又在服务器上被更改，因此已恢复�
 #, fuzzy
 msgid "{name} was changed on the server as well as here: it is as the server has it."
 msgstr "{name} 在服务器和此处均被更改，现以服务器上的内容为准。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} 在服务器上被删除之前已在服务器上被更改：它也在 {folder} 中。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
