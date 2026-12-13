@@ -1228,10 +1228,12 @@ pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: 
     };
     let series = item(event);
     // (Such a day is an event whose uid is the series', `#` and its `RECURRENCE-ID`, with the instant
-    // that names. One with only the uid may be anything, and stays here.)
+    // that names. One with only the uid may be anything, and stays here; so does one that names
+    // another organizer: it is of another meeting, as the import has it.)
+    let nobody = |event: &Event| event.organizer.as_ref().is_none_or(|who| who.email.trim().is_empty());
     let of = |other: &&Event| {
         let day = || other.origin.original.is_some() && other.uid.rsplit_once('#').is_some_and(|(uid, _)| uid == event.uid);
-        other.calendar == event.calendar && (event.private || !other.private) && day()
+        other.calendar == event.calendar && (event.private || !other.private) && day() && (nobody(other) || same_organizer(event, other))
     };
     let most = crate::cmd::dav_sync::MAX_PER_RESOURCE;
     let changed: Vec<Event> = if event.recurrence.is_some() && !event.uid.is_empty() {

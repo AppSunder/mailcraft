@@ -12,7 +12,7 @@ use crate::WriteOptions;
 use crate::lines::{fold, param_value};
 use crate::read::changed_day;
 use crate::rrule;
-use crate::values::{escape_text, format_date, format_local, format_utc, valid_time};
+use crate::values::{When, escape_text, format_date, format_local, format_utc, valid_time};
 use crate::zones::{tzid, write_zone};
 
 /// Write a `VCALENDAR` (`VERSION:2.0`, `PRODID:-//MailCraft//MailCraft//EN`) with CRLF line endings
@@ -48,7 +48,8 @@ pub fn write_in(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: O
 /// [`write_in`] for one series with its changed instances, as [`parse`](crate::parse) gives them
 /// (the uid of each is the series', `#` and the `RECURRENCE-ID`): each is written under the series'
 /// `UID` with its `RECURRENCE-ID` by the series' clock, and the series doesn't skip its day. One
-/// that isn't known to be a day the series skips is left out, as is every one without a `zone`.
+/// that isn't known to be a day the series skips is left out, as is, without a `zone`, every one
+/// but a whole day.
 pub fn write_series(series: &Event, changed: &[Event], opts: &WriteOptions, zone: Option<Zone>) -> String {
     let events: Vec<&Event> = std::iter::once(series).chain(changed).collect();
     write_all(&events, &[], opts, zone, true)
@@ -64,7 +65,13 @@ fn write_all(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Opti
     let events: Vec<(&Event, Option<(&Event, Date)>)> = match series {
         None => events.iter().map(|event| (*event, None)).collect(),
         Some(series) => {
-            let day = |event: &Event| zone.and_then(|here| changed_day(series, event, &|instant| here.offset_at(instant)));
+            // (Without a zone, the day of a whole-day series that is named as a day, with no time.)
+            let dated =
+                |event: &Event| series.all_day && event.uid.rsplit_once('#').is_some_and(|(_, day)| matches!(When::parse(day), Some(When::Date(_))));
+            let day = |event: &Event| match zone {
+                Some(here) => changed_day(series, event, &|instant| here.offset_at(instant)),
+                None => dated(event).then(|| changed_day(series, event, &|_| 0)).flatten(),
+            };
             let changed = events.iter().skip(1).filter_map(|event| Some((*event, Some((series, day(event)?)))));
             std::iter::once((series, None)).chain(changed.filter(|(_, of)| of.is_some_and(|(_, day)| days.insert(day)))).collect()
         }
