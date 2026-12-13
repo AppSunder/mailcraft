@@ -31,7 +31,7 @@ use std::sync::Arc;
 use mailcraft_model::sync::{
     FolderListing, GraphFetchResult, GraphFolder, GraphMessage, JmapKnown, JmapMailResult, MAX_JMAP_WINDOW, MAX_LISTED_FOLDERS, MessagePage,
 };
-use mailcraft_model::{Address, FlagStatus, FolderKind, Id, Importance, Mailbox, Message};
+use mailcraft_model::{Address, FlagStatus, FolderKind, Id, Importance, Listed, Mailbox, Message};
 
 use super::graph_down::{self, Down, ServerIndex};
 
@@ -148,6 +148,17 @@ pub(crate) fn people(list: &[Address]) -> Vec<Address> {
     list.iter().take(MAX_PEOPLE).filter_map(person).collect()
 }
 
+/// Whether `text` on one line ([`line`]) is longer than `most` characters: a blank and a character after
+/// it, at the most, say so past the cut.
+fn longer(text: &str, most: usize) -> bool {
+    line(text, most.saturating_add(2)).chars().count() > most
+}
+
+/// Whether nobody of `list` was left out of what was `kept` of it ([`people`]), and no name or address cut.
+fn all_kept(list: &[Address], kept: &[Address]) -> bool {
+    kept.len() == list.len() && !list.iter().any(|a| longer(&a.name, MAX_NAME) || longer(&a.email, MAX_ADDRESS))
+}
+
 /// The lines of trouble a piece tells of, held to their number and length.
 pub(crate) fn lines(said: &[String]) -> Vec<String> {
     said.iter().take(MAX_LINES).map(|said| line(said, MAX_LINE)).filter(|said| !said.is_empty()).collect()
@@ -163,8 +174,7 @@ fn bounded_message(m: &mut GraphMessage, folder: &str) -> bool {
     // Past what is kept of a list, or a recipient left out, what it said is left out; and so is the
     // end of a subject past what is kept of one (#566).
     let (to, cc) = (people(&m.to), people(&m.cc));
-    // (A blank and a character after it, at the most, say a subject on one line is longer.)
-    m.cut |= to.len() < m.to.len() || cc.len() < m.cc.len() || line(&m.subject, MAX_TEXT + 2).chars().count() > MAX_TEXT;
+    m.cut |= to.len() < m.to.len() || cc.len() < m.cc.len() || longer(&m.subject, MAX_TEXT);
     let server = &mut m.server;
     server.folder = folder.to_string();
     if server.flag != FlagStatus::Flagged {
@@ -179,10 +189,22 @@ fn bounded_message(m: &mut GraphMessage, folder: &str) -> bool {
     server.thread = mailcraft_model::sync::thread_id(&server.thread);
     (server.thread_asked, server.thread_tries) = (false, 0);
     m.message_id = line(&m.message_id, MAX_TEXT);
-    m.subject = line(&m.subject, MAX_TEXT);
     m.preview = line(&m.preview, MAX_PREVIEW);
-    m.from = person(&m.from).unwrap_or_default();
-    (m.to, m.cc) = (to, cc);
+    let (subject, from) = (line(&m.subject, MAX_TEXT), person(&m.from));
+    // A field that had something left out or cut short here isn't the whole of what was listed (#1520).
+    // White space made plain is no such thing.
+    let listed = &mut m.sealed_listing;
+    for (field, whole) in [
+        (&mut listed.from, all_kept(std::slice::from_ref(&m.from), from.as_slice())),
+        (&mut listed.to, all_kept(&m.to, &to)),
+        (&mut listed.cc, all_kept(&m.cc, &cc)),
+        (&mut listed.subject, !longer(&m.subject, MAX_TEXT)),
+    ] {
+        if !whole {
+            *field = (*field).min(Listed::Part);
+        }
+    }
+    (m.subject, m.from, m.to, m.cc) = (subject, from.unwrap_or_default(), to, cc);
     true
 }
 

@@ -83,8 +83,8 @@ use mailcraft_html::Block;
 use mailcraft_model::{FlagStatus, Importance, Message, format_list_capped};
 use serde_json::json;
 
-pub(crate) use invitation::{list_marks, options as invitation_options, question as invitation_question};
-pub use remote::{Access, RemotePictures};
+pub(crate) use invitation::{options as invitation_options, question as invitation_question, row_marks};
+pub use remote::{Access, PATIENCE_MS as PICTURE_PATIENCE_MS, RemotePictures};
 pub use select::Selections;
 pub(crate) use select::{inspect as selection_inspect, scroll_of, select_all_params};
 pub(crate) use signature::row_seal as signature_seal;
@@ -248,7 +248,7 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
     let m = opened.as_ref().unwrap_or(m);
     remote::tick(app, &ctx);
     select::begin(app, ui, m, place, true);
-    let doc = view::doc_shown(&ctx, m, place, remote::available(app), view::env_of(app, ui, place));
+    let doc = view::doc_shown(&ctx, m, place, remote::available(app, m), view::env_of(app, ui, place));
     let access = if doc.remote.is_empty() { Access::Blocked } else { remote::access(app, m) };
     // Asked for: what has not come yet is sent for, while the message is on screen.
     let progress = if access == Access::Allowed { remote::want(app, &ctx, m, &doc) } else { remote::Progress::default() };
@@ -419,7 +419,7 @@ pub(crate) fn show_quote(app: &mut MailApp, ui: &mut Ui) {
     let Some(m) = quote_message(app, &ctx) else { return };
     remote::tick(app, &ctx);
     select::begin(app, ui, &m, Place::Quote, true);
-    let doc = view::doc_shown(&ctx, &m, Place::Quote, remote::available(app), view::env_of(app, ui, Place::Quote));
+    let doc = view::doc_shown(&ctx, &m, Place::Quote, remote::available(app, &m), view::env_of(app, ui, Place::Quote));
     // A quote whose original isn't known (a reopened draft, an original since deleted) has no
     // folder or sender to judge by: it never fetches anything.
     let known = app.session.compose.as_ref().and_then(|c| c.source).is_some_and(|id| app.session.mailbox.messages.contains_key(&id));
@@ -508,6 +508,7 @@ pub(crate) fn tick(app: &mut MailApp, ctx: &egui::Context) {
     remote::tick(app, ctx);
     encrypted::tick(app, ctx);
     app.forget_unopened_layouts(ctx);
+    app.session.note_names_left_out();
 }
 
 /// What the layout cache kept of the messages `gone` says are gone is let go of.

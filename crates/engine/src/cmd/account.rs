@@ -685,6 +685,9 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
             (a.jmap, a.ews, a.zimbra) = (None, None, None);
         }
     }
+    // (What a JMAP server said of itself is nothing of another's, #1524. `edit` lets no JMAP account become another
+    // kind; a mailbox file may say anything.)
+    a.encrypted_bodies &= a.jmap.is_some();
     // Microsoft's and Google's sign-ins take any free port: none is kept for them, not even one
     // an older version stored or one an account made Microsoft's keeps (#1844 review).
     if let Some(o) = a.oauth.as_mut().filter(|o| o.provider != OAuthProvider::Custom) {

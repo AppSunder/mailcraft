@@ -48,6 +48,8 @@
 //!   fields of an email for a client (`subject`, `from`…), or a server that names a message by where it
 //!   is, which serves the raw fields only, keeps an email in one mailbox and refuses `Mailbox/set`
 //!   ([`Profile`], `standin/by_place.rs`).
+//!   [`Data::encrypted_bodies`] makes it, besides, a server that stores messages encrypted: the session
+//!   says so, and `Email/get` refuses a property that isn't listed.
 //! - **Trouble on demand.** A test makes the next requests to the API answer `429` or `503` with a
 //!   `Retry-After` ([`Data::refuse_next`]), makes a token expire in the middle of a run
 //!   ([`Data::drop_token_after`]), makes a mailbox, or the details of some emails, fail with a
@@ -68,14 +70,15 @@ use mailcraft_model::{Address, Message};
 use serde_json::{Map, Value, json};
 
 use crate::{
-    CAPABILITY_CORE as CORE, CAPABILITY_MAIL as MAIL, CAPABILITY_SUBMISSION as SUBMISSION, HttpExchange, HttpRequest, HttpResponse, Id,
-    TransportError,
+    CAPABILITY_CORE as CORE, CAPABILITY_ENCRYPTED_BODIES, CAPABILITY_MAIL as MAIL, CAPABILITY_SUBMISSION as SUBMISSION, HttpExchange, HttpRequest,
+    HttpResponse, Id, TransportError,
 };
 
 mod by_place;
 mod calendars;
 mod changing;
 mod contacts;
+pub mod pictures;
 mod push;
 mod sending;
 
@@ -115,6 +118,9 @@ const EMAIL_PROPERTIES: &[&str] =
     &["id", "blobId", "threadId", "mailboxIds", "keywords", "size", "receivedAt", "hasAttachment", "preview", "headers"];
 /// What a store of the standard kind parses out of the header for a client (RFC 8621 §4.1).
 const EMAIL_PARSED: &[&str] = &["subject", "from", "to", "cc", "messageId", "sentAt"];
+/// What a server that stores messages encrypted serves of an email ([`Data::encrypted_bodies`]).
+pub const ENCRYPTED_PROPERTIES: &[&str] =
+    &["id", "blobId", "threadId", "mailboxIds", "keywords", "size", "receivedAt", "sentAt", "subject", "from", "to", "messageId", "references"];
 /// What `Email/get` answers when no properties are named: all but the raw headers.
 const EMAIL_DEFAULT: &[&str] = &["id", "blobId", "mailboxIds", "keywords", "size", "receivedAt", "hasAttachment", "preview"];
 
@@ -252,6 +258,11 @@ pub struct Data {
     pub token: Option<String>,
     /// What kind of server it is.
     pub profile: Profile,
+    /// The server stores every message encrypted: the session has the capability that says so, with this
+    /// object, and `Email/get` serves the properties its `emailProperties` lists, or
+    /// [`ENCRYPTED_PROPERTIES`] when that is no list of names, and refuses any other. The messages
+    /// themselves are the test's to deliver encrypted.
+    pub encrypted_bodies: Option<Value>,
     /// What the next requests to the API are answered with instead of being run, oldest first: `Some`
     /// refuses one with an HTTP status (429 and 503 are the ones a client waits out) and a `Retry-After`
     /// of that many seconds; `None` lets that one through.
@@ -293,6 +304,8 @@ pub struct Data {
     /// Every event stream is answered 401, whatever the credentials, while the session and the API go on
     /// letting them in: an event source behind a door of its own that turns them down.
     pub refuse_event_source: bool,
+    /// The pictures on the web it fetches for a client (`standin/pictures.rs`).
+    pub pictures: pictures::Pictures,
     /// The changes the next event stream tells: the account, and each type with its new state.
     pending: VecDeque<(String, BTreeMap<String, String>)>,
     next: u32,
@@ -331,6 +344,7 @@ impl Data {
             now: "2026-10-15T12:00:00Z".into(),
             token: Some(TOKEN.into()),
             profile: Profile::standard(),
+            encrypted_bodies: None,
             refuse_next: VecDeque::new(),
             drop_token_after: None,
             broken_mailboxes: BTreeMap::new(),
@@ -345,6 +359,7 @@ impl Data {
             streams: Vec::new(),
             refuse_next_stream: VecDeque::new(),
             refuse_event_source: false,
+            pictures: Default::default(),
             pending: VecDeque::new(),
             next: 0,
             version: 0,
@@ -494,6 +509,9 @@ impl Data {
         } else if method == "GET" && path == push::EVENT_SOURCE_PATH && self.event_source {
             let (status, body) = self.event_source(fields, address.query().unwrap_or_default());
             (status, body, Vec::new())
+        } else if method == "GET" && path == pictures::IMAGE_PROXY_PATH {
+            let (status, body) = self.picture(fields, address.query().unwrap_or_default());
+            (status, body, Vec::new())
         } else if method == "POST" && path.starts_with(UPLOAD_PATH) {
             let (status, answer) = self.upload(fields, &path, body);
             (status, serde_json::to_vec(&answer).unwrap_or_default(), Vec::new())
@@ -508,12 +526,17 @@ impl Data {
         let content_type = match status {
             200 if path.starts_with(DOWNLOAD_PATH) => "application/octet-stream",
             200 if path == push::EVENT_SOURCE_PATH => "text/event-stream",
+            // (Always so: what a picture is, its octets say.)
+            200 if path == pictures::IMAGE_PROXY_PATH => "image/png",
             200 | 201 => "application/json",
             _ => "application/problem+json",
         };
         let mut answer = HttpResponse::new(status, body).with_field("Content-Type", content_type);
         if let Some(seconds) = retry_after {
             answer.set_field("Retry-After", &seconds.to_string());
+        }
+        if let Some(target) = self.pictures.moved.as_ref().filter(|_| status == 302) {
+            answer.set_field("Location", target);
         }
         Ok(answer)
     }
@@ -571,6 +594,9 @@ impl Data {
             && let Value::Object(map) = &mut session
         {
             map.insert("eventSourceUrl".into(), json!(push::EVENT_SOURCE_URL));
+        }
+        if let (Some(says), Some(Value::Object(map))) = (&self.encrypted_bodies, session.pointer_mut("/capabilities")) {
+            map.insert(CAPABILITY_ENCRYPTED_BODIES.to_string(), says.clone());
         }
         if self.submission {
             // Sending, for the session and for the account (RFC 8621 §1.3.2).
@@ -815,7 +841,15 @@ impl Data {
             return Err(refuse("requestTooLarge", "name the emails to read"));
         };
         let allowed: Vec<&str> = if self.profile.parsed_fields { [EMAIL_PROPERTIES, EMAIL_PARSED].concat() } else { EMAIL_PROPERTIES.to_vec() };
-        let properties = properties(args, &allowed, EMAIL_DEFAULT)?;
+        let properties = match &self.encrypted_bodies {
+            None => properties(args, &allowed, EMAIL_DEFAULT)?,
+            Some(says) => {
+                let listed = says.get("emailProperties").and_then(Value::as_array).filter(|names| !names.is_empty());
+                let listed = listed.and_then(|names| names.iter().map(Value::as_str).collect::<Option<Vec<&str>>>());
+                let listed = listed.unwrap_or_else(|| ENCRYPTED_PROPERTIES.to_vec());
+                properties(args, &listed, &listed)?
+            }
+        };
         if properties.iter().any(|p| p == "headers") && wanted.iter().any(|id| self.broken_emails.contains(id)) {
             return Err(refuse("serverFail", "an email can't be read just now"));
         }

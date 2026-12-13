@@ -21388,6 +21388,12 @@ msgid "The message wasn't filed"
 msgstr "Wiadomość nie została przeniesiona do folderu"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "Wiadomość, na którą odpowiadasz, wymienia niektóre osoby tylko wewnątrz szyfrowania, w polu DW lub Odpowiedz do. Nie dodano ich do odpowiedzi: dodaj je samodzielnie, jeśli ma do nich trafić."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."
@@ -23036,6 +23042,12 @@ msgstr "Ta wersja programu nie może wypisać jednym kliknięciem."
 #, fuzzy
 msgid "This build doesn't check for new versions."
 msgstr "Ta wersja programu nie sprawdza dostępności nowych wersji."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "Ta wersja programu pokazuje obrazy tylko na koncie, którego serwer je pobiera: na innych pozostają symbolami zastępczymi."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
@@ -27242,7 +27254,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "jest uszkodzony lub większy, niż można wyświetlić"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "jest zbyt duży, by go wyświetlić"
@@ -28541,17 +28553,53 @@ msgstr "konto nie ma nazwy użytkownika ani adresu e-mail do logowania"
 msgid "the account is gone"
 msgstr "konto już nie istnieje"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "konto nie jest zalogowane: naciśnij Wyślij/Odbierz, a potem spróbuj ponownie"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "konto {name}, którego to jest archiwum online, już nie istnieje"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "nie udało się połączyć z serwerem konta"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "serwer konta nie mógł go pobrać"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "serwer konta nie pobiera obrazów, a ta wersja tego nie potrafi"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "serwer konta nie ma użytecznej nazwy"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "serwer konta dostaje teraz zbyt wiele żądań: spróbuj ponownie później"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "serwer konta odmówił pobrania: naciśnij Wyślij/Odbierz, a potem spróbuj ponownie"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

@@ -21307,6 +21307,12 @@ msgid "The message wasn't filed"
 msgstr "邮件未移入文件夹"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "您正在答复的邮件仅在其加密内容中（抄送或答复地址）列出了某些人。他们未被添加到您的答复中：如果答复也应发给他们，请自行添加。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."
@@ -22939,6 +22945,12 @@ msgstr "此版本无法一键退订。"
 #, fuzzy
 msgid "This build doesn't check for new versions."
 msgstr "此版本不检查新版本。"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "此版本仅在由服务器下载图片的账户中显示图片，在其他账户中图片将以占位符显示。"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
@@ -27107,7 +27119,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "图片已损坏或超过可显示的大小"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "图片过大，无法显示"
@@ -28406,17 +28418,53 @@ msgstr "此账户没有可用于登录的用户名或电子邮件地址"
 msgid "the account is gone"
 msgstr "此账户已不存在"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "该账户尚未登录：请按“发送/接收”，然后重试"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "此在线存档所属的账户 {name} 已不存在"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "无法连接到账户服务器"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "账户服务器无法下载该图片"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "账户服务器不下载图片，而此版本也无法下载"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "此账户的服务器没有可用名称"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "账户服务器目前收到的请求过多：请稍后重试"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "账户服务器拒绝下载该图片：请按“发送/接收”，然后重试"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

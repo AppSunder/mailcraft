@@ -345,6 +345,10 @@ pub struct JmapMailResult {
     /// and a busy server): it is not asked again for a while. Said by the last piece.
     #[serde(skip_serializing_if = "is_false")]
     pub calendars_read: bool,
+    /// Whether the server says it stores every message encrypted to the account's owner, and so lists
+    /// little of one (#1520). `None` when it wasn't reached.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encrypted_bodies: Option<bool>,
 }
 
 impl JmapMailResult {
@@ -382,6 +386,7 @@ impl JmapMailResult {
         }
         self.calendar_events.extend(piece.calendar_events);
         self.calendars_read |= piece.calendars_read;
+        self.encrypted_bodies = piece.encrypted_bodies.or(self.encrypted_bodies);
     }
 }
 

@@ -660,6 +660,11 @@ pub struct Account {
     /// every other account, and in a file from before there were any.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub jmap: Option<JmapServer>,
+    /// For a [`AccountKind::Jmap`] account: its server stores every message encrypted to the owner
+    /// and lists little of one, as it said at the last Send/Receive (#1520). Off until a server says
+    /// so, and in a file from before there was one.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub encrypted_bodies: bool,
     /// For an [`AccountKind::Exchange`] account: where its Exchange Web Services are, the user
     /// name it signs in with and the certificate it trusts ([`EwsServer`]). Plain settings: the
     /// password is never kept here. `None` for every other account, and in a file from before
@@ -4076,6 +4081,10 @@ impl Mailbox {
     /// mail that was here before (or before a list changed) stays where it is.
     pub fn sort_junk(&mut self, id: Id) -> bool {
         let Some(m) = self.message(id) else { return false };
+        // (Nor one whose server stores it encrypted and didn't list who it is from, #1520.)
+        if m.parts_sealed && m.sealed_listing.from == crate::Listed::Nothing {
+            return false;
+        }
         let Some(lists) = self.junk_lists(m.account) else { return false };
         let Some(kind) = self.folder(m.folder).map(|f| f.kind) else { return false };
         let to = match (kind, lists.verdict(&m.from.email)) {
@@ -6296,6 +6305,15 @@ impl Mailbox {
         }
         if ports {
             fixed.push("a redirect port of a Microsoft or Google sign-in dropped".to_string());
+        }
+        // What a JMAP server says of itself is nothing of another kind's, whose pictures would be asked of a server
+        // it hasn't got (#1524). (Of a kind a newer program knows, nothing is said.)
+        let mut said = false;
+        for a in self.accounts.iter_mut().filter(|a| !matches!(a.kind, AccountKind::Jmap | AccountKind::Unknown)) {
+            said |= std::mem::take(&mut a.encrypted_bodies);
+        }
+        if said {
+            fixed.push("an account that is no JMAP account was marked as one whose server stores mail encrypted".to_string());
         }
         // A mailbox file can say anything of the messages that failed to download (#1581).
         for folder in &mut self.folders {

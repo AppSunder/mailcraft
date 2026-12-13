@@ -3782,6 +3782,7 @@ dependencies = [
  "log",
  "mailcraft-charset",
  "mailcraft-jmap-types",
+ "mailcraft-link",
  "mailcraft-mime-model",
  "mailcraft-model",
  "mailcraft-time",

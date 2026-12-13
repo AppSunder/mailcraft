@@ -55,8 +55,8 @@ pub use method::{
 pub use push::StateChange;
 pub use request::{Invocation, Request, Response, ResultReference};
 pub use session::{
-    Account, CAPABILITY_CORE, CAPABILITY_MAIL, CAPABILITY_SUBMISSION, CAPABILITY_VACATION_RESPONSE, CoreCapability, MailCapability, Session,
-    SubmissionCapability,
+    Account, CAPABILITY_CORE, CAPABILITY_ENCRYPTED_BODIES, CAPABILITY_MAIL, CAPABILITY_SUBMISSION, CAPABILITY_VACATION_RESPONSE, CoreCapability,
+    MailCapability, Session, SubmissionCapability,
 };
 pub use submission::{Address, DeliveryStatus, EmailSubmission, EmailSubmissionSetRequest, Envelope, Identity};
 

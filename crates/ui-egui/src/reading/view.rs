@@ -476,7 +476,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     // The width the body is laid out at, to the pixel, tests the message's `@media`: it is the
     // room this `ui` has (the body's margins are already outside it), in the steps above.
     let env = Env::for_pane(width, t.dark);
-    let can_download = super::remote::available(app);
+    let can_download = super::remote::available(app, message);
     let Some(made) = store.entry(message, place, images::frame(&ctx), can_download, env).map(|entry| entry.fit(message, can_download, env)) else {
         return;
     };

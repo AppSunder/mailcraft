@@ -6,8 +6,11 @@
 //! the host.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
-use mailcraft_jmap::{Error, TransportError};
+use mailcraft_jmap::connection::busy_seconds;
+use mailcraft_jmap::pictures::Failure;
+use mailcraft_jmap::{Error, TransportError, Unusable};
 use mailcraft_model::sync::{JmapMailRequest, JmapMailResult};
+use mailcraft_ui_egui::jmap_mail::NoPicture;
 
 /// An account the page named.
 pub(crate) struct PageAccount {
@@ -59,6 +62,25 @@ pub(crate) fn again(last: &JmapMailResult, held: bool, tried_again: bool) -> boo
 /// credential, or while signing in (the exchange called off).
 pub(crate) fn stopped(request: &JmapMailRequest) -> JmapMailResult {
     JmapMailResult { account: request.account, email: request.email.clone(), session: request.session.clone(), stopped: true, ..Default::default() }
+}
+
+/// The longest a picture may take, in milliseconds, the page's answer and every exchange included: less than the
+/// window waits, which has to hear what the server says of the account.
+pub(crate) const PICTURE_MS: i32 = 50_000;
+
+/// What a picture that the account's server didn't hand over is to the owner (#1524). Nothing the server
+/// said goes on.
+pub(crate) fn no_picture(failure: &Failure) -> NoPicture {
+    let error = failure.error();
+    match error {
+        Error::CredentialsRefused if matches!(failure, Failure::Picture(_)) => NoPicture::Denied,
+        Error::CredentialsRefused => NoPicture::Refused,
+        Error::Busy { .. } => NoPicture::Busy(busy_seconds(error)),
+        Error::Unusable(Unusable::BodyTooLarge) => NoPicture::TooLarge,
+        Error::Transport(TransportError::RedirectRefused) => NoPicture::Failed,
+        Error::Transport(_) => NoPicture::Unreachable,
+        _ => NoPicture::Failed,
+    }
 }
 
 /// What is said, in place of the client's line, of a connection that failed because the server

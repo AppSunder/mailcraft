@@ -115,6 +115,8 @@ mod test_support;
 pub mod connection;
 pub mod fetch;
 pub mod mail;
+#[deny(missing_docs)]
+pub mod pictures;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin;
 
@@ -133,7 +135,9 @@ pub use redact::{Excerpt, Redactor};
 pub use request::{ApiRequest, CallId, ResultReference};
 pub use response::{ApiResponse, CallFailure, MethodError, MethodErrorKind, MethodResponse};
 pub use retry::{HttpDate, MAX_RETRY_DELAY, RetryAfter, UnixTime};
-pub use session::{Account, CAPABILITY_CORE, CAPABILITY_MAIL, CAPABILITY_SUBMISSION, CoreLimits, Session};
+pub use session::{
+    Account, CAPABILITY_CORE, CAPABILITY_ENCRYPTED_BODIES, CAPABILITY_MAIL, CAPABILITY_SUBMISSION, CoreLimits, EncryptedBodies, Session,
+};
 pub use template::{AddressTemplate, TemplateError};
 #[cfg(any(test, feature = "stand-in"))]
 pub use test_support::block_on;

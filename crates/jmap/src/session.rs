@@ -8,7 +8,7 @@
 //! limits get safe defaults and caps ([`CoreLimits`]). Properties the crate does not understand are ignored,
 //! as §2 requires; capability objects are kept as JSON for the caller.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde_json::{Map, Value};
@@ -21,7 +21,7 @@ use crate::template::AddressTemplate;
 
 // The core (RFC 8620 §2), mail (RFC 8621 §1.3.1) and submission (RFC 8621 §1.3.2) capabilities, named once, in the
 // shared types.
-pub use mailcraft_jmap_types::{CAPABILITY_CORE, CAPABILITY_MAIL, CAPABILITY_SUBMISSION};
+pub use mailcraft_jmap_types::{CAPABILITY_CORE, CAPABILITY_ENCRYPTED_BODIES, CAPABILITY_MAIL, CAPABILITY_SUBMISSION};
 
 /// The most accounts a session may list.
 pub const MAX_ACCOUNTS: usize = 1024;
@@ -158,6 +158,83 @@ impl Default for CoreLimits {
     }
 }
 
+/// The most `emailProperties` read, and the longest name of one kept.
+const MAX_EMAIL_PROPERTIES: usize = 256;
+const MAX_PROPERTY_LEN: usize = 64;
+
+/// What a client can't do without in an email: where it is, its marks, its octets, its size and when it
+/// arrived. (Without `keywords`, say, every message would come down unread.)
+const NEEDED_PROPERTIES: [&str; 6] = ["id", "blobId", "mailboxIds", "keywords", "size", "receivedAt"];
+/// What a server with the capability serves when its list can't be used.
+const ENCRYPTED_PROPERTIES: [&str; 13] =
+    ["id", "blobId", "threadId", "mailboxIds", "keywords", "size", "receivedAt", "sentAt", "subject", "from", "to", "messageId", "references"];
+
+/// A server that stores every message encrypted ([`CAPABILITY_ENCRYPTED_BODIES`]): what it serves of one.
+/// Everything else of a message is in its blob, which only the owner's key opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EncryptedBodies {
+    email_properties: BTreeSet<String>,
+    image_proxy: ImageProxy,
+}
+
+/// What such a server says of fetching the pictures a message has on the web (`imageProxyUrl`, #1524).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ImageProxy {
+    /// It doesn't offer to.
+    None,
+    /// It does, at an address that can't be used: its pictures are not to be had in any other way.
+    Unusable,
+    /// Where, with the picture's address as `url`.
+    At(AddressTemplate),
+}
+
+impl ImageProxy {
+    /// Reads the capability's object, of the session at `base`. The credentials go to that address, so it
+    /// is on the session's own origin. An object that isn't one can't say that there is no proxy.
+    fn read(value: &Value, base: &Address) -> ImageProxy {
+        let Some(object) = value.as_object() else { return ImageProxy::Unusable };
+        if object.get("imageProxyUrl").is_none_or(Value::is_null) {
+            return ImageProxy::None;
+        }
+        read_template(object, "imageProxyUrl", base, &["url"], &["url"])
+            .ok()
+            .filter(|template| template.expand(&PROBE).is_ok_and(|address| address.same_origin(base)))
+            .map_or(ImageProxy::Unusable, ImageProxy::At)
+    }
+}
+
+impl EncryptedBodies {
+    /// Reads the capability's object. The capability says what kind of server it is, whatever its object
+    /// holds: one whose `emailProperties` is no list, or a list without what a client needs, serves the
+    /// capability's own list.
+    fn read(value: &Value, base: &Address) -> EncryptedBodies {
+        let listed = value.get("emailProperties").and_then(Value::as_array).into_iter().flatten().take(MAX_EMAIL_PROPERTIES);
+        let mut email_properties: BTreeSet<String> =
+            listed.filter_map(Value::as_str).filter(|name| name.len() <= MAX_PROPERTY_LEN).map(str::to_owned).collect();
+        if !NEEDED_PROPERTIES.iter().all(|name| email_properties.contains(*name)) {
+            email_properties = ENCRYPTED_PROPERTIES.iter().map(|name| (*name).to_owned()).collect();
+        }
+        EncryptedBodies { email_properties, image_proxy: ImageProxy::read(value, base) }
+    }
+
+    /// Where the server fetches a picture on the web for its reader (the picture's address as `url`), on
+    /// the session's own origin. `None` when it doesn't offer to; an error when it does at an address that
+    /// can't be used, and then no picture may be fetched past it.
+    pub fn image_proxy(&self) -> Result<Option<&AddressTemplate>, Error> {
+        match &self.image_proxy {
+            ImageProxy::None => Ok(None),
+            ImageProxy::Unusable => Err(shape("the session's address for pictures can't be used")),
+            ImageProxy::At(template) => Ok(Some(template)),
+        }
+    }
+
+    /// Whether `Email/get` may ask for `property`. Always so for the id, the blob, the mailboxes, the
+    /// keywords, the size and the arrival date.
+    pub fn serves(&self, property: &str) -> bool {
+        self.email_properties.contains(property)
+    }
+}
+
 /// An account the credentials give access to (RFC 8620 §1.6.2, §2).
 #[derive(Clone, PartialEq)]
 pub struct Account {
@@ -210,6 +287,7 @@ pub struct Session {
     address: Address,
     capabilities: BTreeMap<String, Value>,
     core: CoreLimits,
+    encrypted_bodies: Option<EncryptedBodies>,
     accounts: BTreeMap<Id, Account>,
     primary_accounts: BTreeMap<String, Id>,
     username: String,
@@ -261,7 +339,7 @@ fn read_account(value: &Value) -> Result<Account, Error> {
 }
 
 /// Probe values used to check a template once, when the session is read.
-const PROBE: [(&str, &str); 7] = [
+const PROBE: [(&str, &str); 8] = [
     ("accountId", "probe"),
     ("blobId", "probe"),
     ("type", "application/octet-stream"),
@@ -269,6 +347,7 @@ const PROBE: [(&str, &str); 7] = [
     ("types", "*"),
     ("closeafter", "no"),
     ("ping", "0"),
+    ("url", "https://probe.example/p.png"),
 ];
 
 fn read_template(
@@ -306,6 +385,7 @@ impl Session {
             .and_then(Value::as_object)
             .map(CoreLimits::from_capability)
             .ok_or_else(|| shape("the session lacks the core capability"))?;
+        let encrypted_bodies = capabilities.get(CAPABILITY_ENCRYPTED_BODIES).map(|value| EncryptedBodies::read(value, address));
 
         let accounts_object = object.get("accounts").and_then(Value::as_object).ok_or_else(|| shape("the session has no accounts object"))?;
         if accounts_object.len() > MAX_ACCOUNTS {
@@ -344,7 +424,20 @@ impl Session {
         let upload = read_template(object, "uploadUrl", address, &UPLOAD_VARIABLES, &UPLOAD_VARIABLES)?;
         let event_source = read_template(object, "eventSourceUrl", address, &EVENT_SOURCE_VARIABLES, &EVENT_SOURCE_VARIABLES).ok();
 
-        Ok(Self { address: address.clone(), capabilities, core, accounts, primary_accounts, username, api, download, upload, event_source, state })
+        Ok(Self {
+            address: address.clone(),
+            capabilities,
+            core,
+            encrypted_bodies,
+            accounts,
+            primary_accounts,
+            username,
+            api,
+            download,
+            upload,
+            event_source,
+            state,
+        })
     }
 
     /// The address the session was fetched from.
@@ -370,6 +463,11 @@ impl Session {
     /// The core limits, defaulted and capped.
     pub fn core_limits(&self) -> &CoreLimits {
         &self.core
+    }
+
+    /// What the server serves of an email, when it stores every message encrypted.
+    pub fn encrypted_bodies(&self) -> Option<&EncryptedBodies> {
+        self.encrypted_bodies.as_ref()
     }
 
     /// The accounts, by id.

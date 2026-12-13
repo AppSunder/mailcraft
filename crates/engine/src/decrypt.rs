@@ -7,7 +7,10 @@
 //! an Encrypted message's own parts are the encrypted file); the text and files it opens to are
 //! held here, for the session, in [`Decryptions`]: never in the mailbox, never saved, never in
 //! the undo history, never in a search, a rule, a list's preview or a notification, and never
-//! given to an agent. Only [`Session::decrypted_message`], which the reading pane draws and no
+//! given to an agent. The one exception (#1520): mail of an account whose server stores every message
+//! encrypted and so says nothing of its text or files has its line and its paperclip in the window's
+//! list from what it opened to, while it is open ([`Session::row_view`]); memory still, and still
+//! never an agent's. Only [`Session::decrypted_message`], which the window draws and no
 //! command reads, hands them out. A few messages are kept at once, within a byte budget, and the
 //! oldest is let go of first; the plaintext's own buffer is overwritten when it is dropped (the
 //! text of the message read from it, which is made of ordinary strings, is not).
@@ -23,13 +26,16 @@
 //! with, and an Encrypted message inside the encryption isn't opened again (nothing says its
 //! key is the owner's): only a Digital signature inside it is read, once.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::hash_map::RandomState;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::BuildHasher;
 use std::sync::{Arc, Mutex};
 
 use mailcraft_model::digital_signature::{DigitalSignature, SignatureFormat};
-use mailcraft_model::{Id, Message};
+use mailcraft_model::{Address, Id, Message};
 use zeroize::Zeroizing;
 
+use crate::cmd::compose;
 use crate::{Part, Session};
 
 /// How many opened messages are kept at once.
@@ -148,6 +154,10 @@ pub struct Decrypted {
     body: mailcraft_model::Body,
     attachments: Vec<mailcraft_model::Attachment>,
     hidden_text: String,
+    /// The people named inside the encryption alone, for a message whose server lists no Cc.
+    cc: Vec<mailcraft_model::Address>,
+    bcc: Vec<mailcraft_model::Address>,
+    reply_to: Vec<mailcraft_model::Address>,
     /// The Digital signature that was inside it, checked.
     pub signature: Option<Arc<DigitalSignature>>,
     /// What that check rested on (the keys, what GnuPG trusts, the day, and the authorities): when
@@ -187,18 +197,25 @@ pub(crate) struct Decryptions {
     entries: HashMap<Id, Entry>,
     /// The opened ones, oldest first.
     order: VecDeque<Id>,
-    bytes: usize,
+    /// The bytes of plaintext the opened ones hold.
+    pub(crate) bytes: usize,
     /// What each message looked at is, with the basis it was told from.
     kinds: HashMap<Id, (Basis, Option<SignatureFormat>)>,
     /// How many opened messages were let go of: the window drops what it kept of them when it changes.
     gone: u64,
     /// The messages whose opened view was let go of and whose layout the window may still hold
     /// (until it says it has dropped it, [`Session::layouts_dropped`]).
-    released: std::collections::HashSet<Id>,
+    released: HashSet<Id>,
     /// The hash of the bytes a message holds in memory, as they were when last asked: the same
     /// allocation is hashed once (the `Weak` tells it is still the one). Not in the browser.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     hashes: Mutex<HashMap<Id, (std::sync::Weak<Vec<u8>>, [u8; 32])>>,
+    /// For each reply being written ([`crate::Compose::id`]), the people its message names only inside its
+    /// encryption and the reply is to go to: hashes of their addresses, made with a key of this session's
+    /// own (`names`). So the window can tell when they were all added though the message was let go of,
+    /// and no address of it outlives it (#1520).
+    named_inside: HashMap<u64, HashSet<u64>>,
+    names: RandomState,
     /// The last job's token.
     tokens: u64,
 }
@@ -244,6 +261,12 @@ impl Decryptions {
         self.order.clear();
         self.bytes = 0;
         self.kinds.clear();
+        self.named_inside.clear();
+    }
+
+    /// `a` in [`Decryptions::named_inside`]: alike for the same mailbox ([`Address::same_mailbox`]).
+    fn name(&self, a: &Address) -> u64 {
+        self.names.hash_one(a.email.to_ascii_lowercase())
     }
 
     /// Note that these messages' views are let go of (bounded: past the bound, all are dropped).
@@ -428,14 +451,21 @@ impl Session {
     /// message that isn't one, or has been asked for already (a failed one is asked for again
     /// only after [`Session::forget_decryption`]).
     pub fn begin_decrypt(&mut self, id: Id) -> Option<DecryptJob> {
-        // Never in the browser: there the bytes of a message aren't hashed, so other bytes of the
-        // same size couldn't be told from those that were opened (see `Decryptions::basis_of`).
-        if cfg!(target_arch = "wasm32") {
-            return None;
-        }
+        self.begin_decrypt_in(id, cfg!(target_arch = "wasm32"))
+    }
+
+    /// [`Session::begin_decrypt`] in the browser, or not.
+    pub(crate) fn begin_decrypt_in(&mut self, id: Id, browser: bool) -> Option<DecryptJob> {
         let Decryption::Waiting(format) = self.decryption(id) else { return None };
         let m = self.mailbox.messages.get(&id)?;
         let basis = self.decryptions.basis_of(m);
+        // Never in the browser: there the bytes of a message aren't hashed, so other bytes of the
+        // same size couldn't be told from those that were opened (see `Decryptions::basis_of`). No
+        // key is at hand there either, which is what its bar then says.
+        if browser {
+            self.decryptions.note(id, Entry::Failed(format, Failure::Unavailable, basis));
+            return None;
+        }
         let original = self.content(id, Part::Original).ok()?;
         self.decryptions.drop_entry(id);
         self.decryptions.tokens = self.decryptions.tokens.wrapping_add(1);
@@ -516,9 +546,64 @@ impl Session {
         view.hidden_text = d.hidden_text.clone();
         view.attachments = d.outside_files.iter().chain(d.attachments.iter()).cloned().collect();
         view.body = d.body.clone();
+        if stored.parts_sealed {
+            // (What it has is known, once it is open.)
+            view.parts_sealed = false;
+            for (shown, inside) in [(&mut view.cc, &d.cc), (&mut view.bcc, &d.bcc), (&mut view.reply_to, &d.reply_to)] {
+                if shown.is_empty() {
+                    shown.clone_from(inside);
+                }
+            }
+        }
         let view = Arc::new(view);
         *cached = Some((Arc::downgrade(stored), view.clone()));
         Some(view)
+    }
+
+    /// What the window's list says of the text and files of `m`, when its server stores every message
+    /// encrypted and can't say: what `m` opened to, while it is open. `None` for any other message, and
+    /// for one that isn't open, whose row says neither ([`Message::parts_sealed`]).
+    pub fn row_view(&self, m: &Message) -> Option<Arc<Message>> {
+        m.parts_sealed.then(|| self.decrypted_message(m.id)).flatten()
+    }
+
+    /// Note on every reply being written whether the message it answers names people only inside its
+    /// encryption whom the reply leaves out ([`crate::Compose::names_left_out`], #1520): they aren't put in
+    /// it, since a draft is saved and an agent may read it. Asked by the window once a frame; what was
+    /// noted stays when the message is let go of meanwhile, and goes, then too, when they were added.
+    pub fn note_names_left_out(&mut self) {
+        let found: Vec<(u64, HashSet<u64>)> = self.all_composing().filter_map(|c| Some((c.id, self.named_inside(c)?))).collect();
+        let open: Vec<u64> = self.all_composing().map(|c| c.id).collect();
+        self.decryptions.named_inside.retain(|id, _| open.contains(id));
+        self.decryptions.named_inside.extend(found);
+        let d = &self.decryptions;
+        for c in self.compose.iter_mut().chain(self.composing.iter_mut()) {
+            let Some(inside) = d.named_inside.get(&c.id) else { continue };
+            // (The reply's own lines are read only when there is somebody to look for in them.)
+            c.names_left_out = !inside.is_empty() && {
+                let written: HashSet<u64> =
+                    [&c.to, &c.cc, &c.bcc].into_iter().flat_map(|line| Address::parse_list(line)).map(|a| d.name(&a)).collect();
+                !inside.is_subset(&written)
+            };
+        }
+    }
+
+    /// The people the message that the reply `c` answers names only inside its encryption, in Reply-To or,
+    /// for a reply to all, in Cc, less those a reply leaves out as ever; `None` when the message isn't open.
+    fn named_inside(&self, c: &crate::Compose) -> Option<HashSet<u64>> {
+        let all = match c.mode {
+            crate::ComposeMode::Reply => false,
+            crate::ComposeMode::ReplyAll => true,
+            _ => return None,
+        };
+        let stored = self.mailbox.message(c.source?)?;
+        let view = self.row_view(stored)?;
+        // (The owner's own addresses, as `cmd::compose` leaves them out of a Reply-To and of a Cc.)
+        let account = compose::composing_account(self, stored.account);
+        let reply_to = view.reply_to.iter().filter(|a| !compose::is_owners(self, &a.email));
+        let cc = view.cc.iter().filter(|a| all && !compose::reply_all_skips(self, account, &stored.from, a));
+        let inside = reply_to.chain(cc).filter(|a| !stored.reply_to.iter().chain(&stored.cc).any(|x| x.same_mailbox(a)));
+        Some(inside.map(|a| self.decryptions.name(a)).collect())
     }
 
     /// Whether what message `id` opened to may fetch anything from the web: only an encryption
@@ -618,13 +703,16 @@ impl Session {
             !(mime.contains("pkcs7-signature") || mime.contains("pgp-signature"))
         });
         outside.files = outside.files.min(MAX_KINDS);
-        // (What is kept: the text, the files and the words that were hidden; not the entity. The
-        // view made for the window holds a second copy of the text: counted twice.)
+        // (What is kept: the text, the files, the words that were hidden and the people named; not the
+        // entity. The view made for the window holds a second copy of the text and the people: counted twice.)
+        let people = [&read.cc, &read.bcc, &read.reply_to].into_iter().flatten();
+        let people = people.map(|a| std::mem::size_of::<Address>().saturating_add(a.name.len()).saturating_add(a.email.len())).sum::<usize>();
         let bytes = body
             .text
             .len()
             .saturating_add(body.html.as_ref().map_or(0, String::len))
             .saturating_add(read.hidden_text.len())
+            .saturating_add(people)
             .saturating_mul(2)
             .saturating_add(attachments.iter().map(|a| a.data.len()).sum::<usize>());
         // (The signer's certificate the check found is kept now, as the next command would: what
@@ -637,6 +725,9 @@ impl Session {
             body,
             attachments,
             hidden_text: read.hidden_text,
+            cc: read.cc,
+            bcc: read.bcc,
+            reply_to: read.reply_to,
             signature,
             format,
             authenticated: plain.authenticated,

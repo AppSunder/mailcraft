@@ -222,3 +222,52 @@ fn debug_hides_personal_data() {
     assert!(!shown.contains("john@") && !shown.contains("jane@"));
     assert!(shown.contains("75128aab4b1b"));
 }
+
+/// The example session with the capability of a server that stores messages encrypted, as `value`.
+fn encrypted(value: Value) -> Session {
+    let mut object: Value = serde_json::from_str(EXAMPLE).unwrap();
+    object["capabilities"][CAPABILITY_ENCRYPTED_BODIES] = value;
+    parse(&object.to_string()).unwrap()
+}
+
+#[test]
+fn a_server_that_stores_messages_encrypted_says_what_it_serves() {
+    assert!(parse(EXAMPLE).unwrap().encrypted_bodies().is_none());
+    let mut listed: Vec<&str> = NEEDED_PROPERTIES.to_vec();
+    listed.extend(["subject", "header"]);
+    let session = encrypted(serde_json::json!({"emailProperties": listed}));
+    let serves = |name: &str| session.encrypted_bodies().unwrap().serves(name);
+    assert!(listed.iter().all(|name| serves(name)));
+    assert!(!["preview", "headers", "hasAttachment", "threadId", "from", ""].iter().any(|name| serves(name)));
+}
+
+#[test]
+fn a_list_that_cant_be_used_is_the_capabilitys_own() {
+    let without = |gone: &str| Value::from(ENCRYPTED_PROPERTIES.into_iter().filter(|name| *name != gone).collect::<Vec<_>>());
+    let mut buried = vec!["x".repeat(10); 100_000];
+    buried.extend(ENCRYPTED_PROPERTIES.map(str::to_owned));
+    let mut values: Vec<Value> = ["null", "7", "true", "\"id\"", "[]", "[\"id\"]", "{}"].iter().map(|v| serde_json::from_str(v).unwrap()).collect();
+    for list in [
+        Value::Null,
+        Value::from("id"),
+        serde_json::json!({"id": true}),
+        serde_json::json!([]),
+        serde_json::json!([7, null, ["id"], {"id": 1}, "", "preview", "headers"]),
+        without("id"),
+        without("blobId"),
+        without("keywords"),
+        without("mailboxIds"),
+        Value::from(buried),
+    ] {
+        values.push(serde_json::json!({"emailProperties": list}));
+    }
+    let own: BTreeSet<String> = ENCRYPTED_PROPERTIES.iter().map(|name| (*name).to_owned()).collect();
+    for value in values {
+        let said = value.to_string().chars().take(80).collect::<String>();
+        assert_eq!(encrypted(value).encrypted_bodies().unwrap().email_properties, own, "{said}");
+    }
+    // An odd entry beside a list that can be used is passed over.
+    let mut odd: Vec<Value> = ENCRYPTED_PROPERTIES.iter().map(|name| Value::from(*name)).collect();
+    odd.extend([Value::Null, Value::from(7), Value::from("p".repeat(MAX_PROPERTY_LEN + 1))]);
+    assert_eq!(encrypted(serde_json::json!({"emailProperties": odd})).encrypted_bodies().unwrap().email_properties, own);
+}

@@ -1909,7 +1909,7 @@ proptest! {
     #[test]
     fn any_email_is_a_message_within_its_sizes(entry in prop_oneof![7 => email_like(), 1 => any_json()], marks in any::<[bool; 5]>()) {
         let marks = Marks { read: marks[0], flagged: marks[1], answered: marks[2], forwarded: marks[3], draft: marks[4] };
-        let m = message::whole("E1", "M1", &entry, marks);
+        let m = message::whole("E1", "M1", &entry, marks, None);
         check_message(&m);
         prop_assert_eq!((m.server.id.as_str(), m.server.folder.as_str(), m.server.read, m.draft), ("E1", "M1", Some(marks.read), Some(marks.draft)));
         // Whatever the headers say, the marks and the ids are the ones it was given.
@@ -1921,9 +1921,9 @@ proptest! {
         // Whatever the fields hold, one field of ours stays one field: a subject that closes the block and
         // begins a new field would be a From the message did not have.
         let planted = json!([{"name": "Subject", "value": format!(" s\r\n\r\nFrom: planted@example.org{tail}")}]);
-        let m = message::whole("E1", "M1", &json!({"headers": planted}), Marks::default());
+        let m = message::whole("E1", "M1", &json!({"headers": planted}), Marks::default(), None);
         prop_assert_eq!(&m.from, &Address::default());
-        let m = message::whole("E1", "M1", &json!({"headers": headers}), Marks::default());
+        let m = message::whole("E1", "M1", &json!({"headers": headers}), Marks::default(), None);
         check_message(&m);
         prop_assert!(!m.from.email.contains("planted"));
     }

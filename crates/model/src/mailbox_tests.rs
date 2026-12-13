@@ -290,6 +290,19 @@ fn a_mailbox_round_trips_as_json() {
     assert!(!back.messages.contains_key(&fresh) && back.folder(fresh).is_none());
 }
 
+/// Its pictures would be asked of a server it hasn't got (#1524).
+#[test]
+fn only_a_jmap_account_keeps_the_word_that_its_server_stores_mail_encrypted() {
+    let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
+    let account = mb.accounts[0].id;
+    for (kind, keeps) in [(AccountKind::Jmap, true), (AccountKind::Unknown, true), (AccountKind::Imap, false), (AccountKind::Local, false)] {
+        let a = mb.account_mut(account).unwrap();
+        (a.kind, a.encrypted_bodies) = (kind, true);
+        mb.repair();
+        assert_eq!(mb.account(account).unwrap().encrypted_bodies, keeps, "{kind:?}");
+    }
+}
+
 #[test]
 fn repair_fixes_a_hostile_file() {
     let json = r#"{

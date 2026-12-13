@@ -806,3 +806,23 @@ fn a_job_finishing_at_the_bound_keeps_the_others_waiting() {
     s.finish_decrypt(c, tc, Err(Failure::NoKey));
     assert_eq!(s.decryption(c), Decryption::Failed(SignatureFormat::Smime, Failure::NoKey));
 }
+
+/// The people named inside count toward what is kept, twice: what is opened holds them, and so may its
+/// view (#1520).
+#[test]
+fn the_people_named_inside_count_toward_the_plaintext_kept() {
+    let people = (0..300).map(|n| format!("person{n:03}@example.org")).collect::<Vec<_>>().join(", ");
+    let kept = |header: &str| {
+        let (mut s, ids) = session_with(&[&smime("alice@smime.example", "Vault")]);
+        let mut entity = plain(SECRET);
+        entity.data = Zeroizing::new([header.as_bytes(), entity.data.as_slice()].concat());
+        open(&mut s, ids[0], entity);
+        assert!(s.decrypted_message(ids[0]).is_some());
+        s.decryptions.bytes
+    };
+    let bare = kept("");
+    // ("person000@example.org" is 21 bytes.)
+    for field in ["Cc", "Bcc", "Reply-To"] {
+        assert!(kept(&format!("{field}: {people}\r\n")) >= bare + 2 * 300 * 21, "{field}");
+    }
+}

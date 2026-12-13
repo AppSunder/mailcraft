@@ -21425,6 +21425,12 @@ msgid "The message wasn't filed"
 msgstr "Sporočilo ni bilo vloženo"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "Sporočilo, na katerega odgovarjate, nekatere osebe navaja samo znotraj šifriranja, v polju Kp ali Odgovori na. Vašemu odgovoru niso bile dodane: dodajte jih sami, če naj ga prejmejo."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."
@@ -23081,6 +23087,12 @@ msgstr "Ta različica se ne more odjaviti z enim klikom."
 #, fuzzy
 msgid "This build doesn't check for new versions."
 msgstr "Ta različica ne preverja novih različic."
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "Ta različica prikaže slike samo v računu, katerega strežnik jih prenese: v drugih ostanejo nadomestna mesta."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
@@ -27304,7 +27316,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "je poškodovana ali večja, kot jo je mogoče prikazati"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "je prevelika za prikaz"
@@ -28603,17 +28615,53 @@ msgstr "račun nima uporabniškega imena ali e-poštnega naslova za prijavo"
 msgid "the account is gone"
 msgstr "računa ni več"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "račun ni prijavljen: pritisnite Pošlji/prejmi in poskusite znova"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "račun {name}, katerega spletni arhiv je to, ne obstaja več"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "strežnik računa ni dosegljiv"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "strežnik računa je ni mogel prenesti"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "strežnik računa ne prenaša slik, ta različica pa tega ne zmore"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "strežnik računa nima uporabnega imena"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "strežnik računa trenutno prejema preveč zahtev: poskusite znova pozneje"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "strežnik računa je zavrnil prenos: pritisnite Pošlji/prejmi in poskusite znova"
 
 #. what a command says
 #: crates/engine/src/cmd/dav_contacts_up.rs

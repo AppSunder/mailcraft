@@ -140,6 +140,10 @@ fn an_account_doesnt_turn_into_a_jmap_account_or_out_of_one() {
     let imap = s.run("account.add", &json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     assert!(s.run("account.edit", &json!({"id": imap, "kind": "jmap", "jmap": {"session": SESSION}})).is_err());
     assert_eq!(s.mailbox.account(imap).map(|a| (a.kind, a.jmap.is_none())), Some((AccountKind::Imap, true)));
+    // What only a JMAP server says of itself, a mailbox file said of this one (#1524): gone with the next change.
+    s.mailbox.account_mut(imap).unwrap().encrypted_bodies = true;
+    s.run("account.edit", &json!({"id": imap, "name": "Bo"})).unwrap();
+    assert!(!s.mailbox.account(imap).unwrap().encrypted_bodies);
     // Its server is a setting like any: the address, and whether the secret is a bearer token.
     s.run("account.edit", &json!({"id": account, "jmap": {"bearer": false}})).unwrap();
     assert_eq!(s.mailbox.account(account).unwrap().jmap, Some(JmapServer { session: SESSION.into(), bearer: false }));
