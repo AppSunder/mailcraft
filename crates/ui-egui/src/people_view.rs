@@ -946,7 +946,7 @@ fn card_kept_in(app: &MailApp, ui: &mut Ui, c: &Contact) {
     } else {
         field(ui, "account", &line, "", false);
     }
-    if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id) {
+    if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id && change.wanted(&app.session.mailbox)) {
         field(ui, "sync", tl!("Not sent yet"), "", false)
             .on_hover_text(tl!("This change is on this computer and goes to the server at the next Send/Receive."));
         // What the server last said, when it said no for now (it is tried again): a line of its

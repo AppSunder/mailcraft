@@ -198,7 +198,10 @@ impl Desk {
     fn read(&mut self) {
         let dav = self.s.mailbox.account(self.id).unwrap().dav.as_ref().unwrap();
         let token = dav.collections.iter().find(|c| c.href == BOOK).map(|c| c.sync_token.clone()).unwrap_or_default();
-        let Ok(since) = token.parse::<u32>() else { return self.read_all() };
+        let afresh = dav.collections.iter().any(|c| c.href == BOOK && c.afresh)
+            && !self.s.mailbox.contact_changes.iter().any(|n| n.kind == ContactChangeKind::Delete && n.remote.starts_with(BOOK));
+        // (As [`super::dav_contacts`] asks: from the start, with nothing to go on from.)
+        let Some(since) = token.parse::<u32>().ok().filter(|_| !afresh) else { return self.read_all() };
         let new = |etag: &str| etag.trim_matches(['"', 't']).parse::<u32>().map_or(true, |n| n > since);
         let mut changes: Vec<DavChange> = self.server.cards.iter().filter(|(_, (etag, _))| new(etag)).map(|(h, _)| self.server.now(h)).collect();
         let contacts = self.s.mailbox.contacts.values().map(|c| c.origin.id.clone());
@@ -881,8 +884,15 @@ fn one_request(request: Request, act: Act, first: Wire, next: Wire, others: Othe
     d.take_in(DavDownload { written: vec![written], ..Default::default() });
     d.sound();
     // (What the server said it took and somebody changed since is theirs, and no word is due.)
+    // (After a lost answer it can't be told which came first, so a word is.)
+    let known = match first {
+        Wire::Fine | Wire::Unread => act == Act::Undo || matches!(others, Others::After(_)),
+        Wire::Down | Wire::Refuses(_) => act == Act::Undo,
+        Wire::LostAnswer | Wire::LostWrite => false,
+    };
+    let silent = (request != Request::Change || known) && !matches!(act, Act::SameField | Act::UndoAndEdit);
     let same = |now: &Option<(String, String, Id)>| {
-        now == &wish || changed && now.as_ref().zip(wish.as_ref()).is_some_and(|(n, w)| n.0 == "theirs" && (&n.1, n.2) == (&w.1, w.2))
+        now == &wish || changed && silent && now.as_ref().zip(wish.as_ref()).is_some_and(|(n, w)| n.0 == "theirs" && (&n.1, n.2) == (&w.1, w.2))
     };
     assert!(same(&shown(&d)) || !d.said.is_empty(), "{cell}: {:?} for {wish:?}", shown(&d));
     d.send(next);
@@ -913,9 +923,16 @@ fn one_request(request: Request, act: Act, first: Wire, next: Wire, others: Othe
     }
 }
 
-/// What the round has seen said of a contact: one of its name may then be here twice.
+/// Whether one of `said` is of the contact `name`.
+fn named(said: &[String], name: &str) -> bool {
+    said.iter().any(|m| m.contains(&format!("\"{name}\"")))
+}
+
+/// Whether the owner was told that a contact deleted or moved away here is on the server still: it
+/// may then be twice.
 fn told(d: &Desk, name: &str) -> bool {
-    d.said.iter().any(|m| m.contains(&format!("\"{name}\"")))
+    let both: Vec<String> = d.said.iter().filter(|m| m.ends_with("it is back.") || m.ends_with(" too.")).cloned().collect();
+    named(&both, name)
 }
 
 /// No contact is twice, here or there, unless that was said; nor is one the owner has in neither.
@@ -1050,7 +1067,7 @@ fn whatever_is_lost_nothing_of_the_owners_is_and_both_sides_end_the_same() {
                     continue;
                 }
                 let note = notes.iter().find(|n| n.contact == *id);
-                let said = d.said.len() > said;
+                let said = named(d.said.get(said..).unwrap(), &was.name());
                 let Some(now) = d.s.mailbox.contact(*id) else {
                     let wanted = note
                         .is_some_and(|n| !n.fields.is_empty() || n.kind == ContactChangeKind::Create || n.unsure.as_ref().is_some_and(|u| u.deleted));
@@ -1608,4 +1625,82 @@ fn an_answer_about_an_address_book_the_settings_lack_waits() {
     d.s.mailbox.account_mut(d.id).unwrap().dav.as_mut().unwrap().collections.clear();
     d.take_in(DavDownload { written: vec![written], ..Default::default() });
     assert!(d.note().unsure.is_some() && d.note().next_try > d.s.now());
+}
+
+/// What isn't sent is no change to send: a favourite is marked with a change waiting, also where
+/// changes aren't sent.
+#[test]
+fn a_favourite_is_marked_while_a_change_waits() {
+    let mut d = desk("favourite");
+    d.set("title", "Analyst");
+    d.s.switch_dav(None);
+    assert!(!d.s.dav_writes_on());
+    let id = d.ada();
+    d.s.run("people.favorite", &json!({"id": id, "value": true})).unwrap();
+    assert!(d.here().favorite);
+    assert!(d.s.run("people.edit", &json!({"id": id, "title": "Judge"})).is_err());
+}
+
+/// A read beside a waiting deletion goes on to its end, whatever it skipped; the address book is
+/// listed whole once the deletion doesn't wait any more, and only then.
+#[test]
+fn a_card_skipped_for_a_deletion_is_asked_for_once_it_does_not_wait() {
+    let mut d = desk("afresh");
+    let to = two_books(&mut d, &[]);
+    let id = d.ada();
+    d.move_to(id, to);
+    d.server.edit("NOTE:Old", "NOTE:Theirs");
+    d.read();
+    let state = |d: &Desk| d.s.mailbox.account(d.id).unwrap().dav.as_ref().unwrap().collections.iter().find(|c| c.href == BOOK).unwrap().clone();
+    assert_eq!(state(&d).sync_token, d.server.tags.to_string(), "the read went on");
+    let asked = |d: &mut Desk| d.ask().collections.iter().find(|c| c.href == BOOK).unwrap().sync_token.clone();
+    let w = d.ask().writes[0].clone();
+    let later = DavWritten { contact: w.contact, kind: w.kind, href: w.href.clone(), result: DavWriteResult::NotSent, card: None, status: 0 };
+    d.take_in(DavDownload { written: vec![later], ..Default::default() });
+    assert_ne!(asked(&mut d), "", "it still waits");
+    d.s.clock.now = Some(d.s.now() + 3_600);
+    let w = d.ask().writes[0].clone();
+    let no = DavWritten { contact: w.contact, kind: w.kind, href: w.href, result: DavWriteResult::Refused, card: None, status: 403 };
+    d.take_in(DavDownload { written: vec![no], ..Default::default() });
+    assert_eq!(asked(&mut d), "");
+    d.read_all();
+    assert_eq!(d.here().notes, "Theirs");
+    assert_ne!(asked(&mut d), "", "once");
+}
+
+/// An edit whose answer was lost is still unknown after a move that was refused.
+#[test]
+fn a_move_that_is_refused_forgets_no_lost_answer() {
+    let mut d = desk("move-lost");
+    let to = two_books(&mut d, &[]);
+    d.set("title", "Analyst");
+    d.send(Wire::LostAnswer);
+    let id = d.ada();
+    d.move_to(id, to);
+    let w = d.ask().writes[0].clone();
+    let no = DavWritten { contact: w.contact, kind: w.kind, href: w.href, result: DavWriteResult::Refused, card: None, status: 403 };
+    d.take_in(DavDownload { written: vec![no], ..Default::default() });
+    assert!(d.note().unsure.is_some());
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Look]);
+    d.settle();
+    assert_eq!((d.here().title.as_str(), d.count("Ada")), ("Analyst", (1, 1)));
+}
+
+/// While its unwanted card is being removed, a contact of this computer isn't shown as not sent, and
+/// moving it to another address book says what it waits for.
+#[test]
+fn a_contact_whose_card_is_being_removed_is_this_computers() {
+    let mut d = desk("removing");
+    let to = two_books(&mut d, &[]);
+    let (id, book) = (d.make_in(0), d.book_at(BOOK));
+    d.move_to(id, book);
+    assert_eq!(d.s.run("people.get", &json!({"id": id})).unwrap()["notSent"], true);
+    d.send(Wire::LostAnswer);
+    d.undo();
+    assert_eq!(d.s.run("people.get", &json!({"id": id})).unwrap()["notSent"], false);
+    d.read();
+    assert_eq!(d.note().kind, ContactChangeKind::Delete);
+    assert_eq!(d.s.run("people.get", &json!({"id": id})).unwrap()["notSent"], false);
+    let said = d.s.run("people.moveToFolder", &json!({"ids": [id], "folder": to})).unwrap_err().to_string();
+    assert!(said.contains("still being sent"), "{said}");
 }

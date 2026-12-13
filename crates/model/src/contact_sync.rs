@@ -319,8 +319,9 @@ pub struct ContactChange {
     /// Only a list read after that can say the server doesn't have it.
     #[serde(skip_serializing_if = "is_zero_time")]
     pub tried: Timestamp,
-    /// For a new contact of a contacts server (CardDAV): the address it is made at, chosen once as
-    /// it is first sent, so that making it twice makes one. Empty for any other.
+    /// For a new contact of a contacts server (CardDAV): the address it is made at, chosen once:
+    /// as the command that makes it ends, or else as it is first sent. Making it twice makes one
+    /// then. Empty for any other.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub place: String,
     /// For a new contact of a contacts server: a contacts server had a card of it before, with

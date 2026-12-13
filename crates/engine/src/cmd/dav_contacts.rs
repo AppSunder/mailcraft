@@ -201,6 +201,9 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
     // (What the owner changed goes first, and alone: the next turn reads.)
     let writes = super::dav_contacts_up::writes(s, id);
     let messages = std::mem::take(&mut s.dav_contacts.say);
+    if writes.is_empty() {
+        start_afresh(s, id);
+    }
     let account = s.mailbox.account(id).ok_or_else(|| fail("no such account"))?;
     let Some(server) = account.dav.as_ref() else { return Ok(json!({"ask": null})) };
     if !writes.is_empty() {
@@ -259,6 +262,20 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
     let ask = DavAsk { list_homes, collections, no_room, ..ask_of(s, account, server) };
     s.dav_contacts.asked.insert(id, now);
     Ok(json!({"ask": ask, "messages": messages}))
+}
+
+/// The address books that passed a changed card over ([`DavCollectionState::afresh`]) have nothing
+/// to go on from once no deletion waits for them: they are listed whole then.
+fn start_afresh(s: &mut Session, account: Id) {
+    let deletes = s.mailbox.contact_changes.iter().filter(|n| n.kind == ContactChangeKind::Delete);
+    let waits: HashSet<Id> = deletes.map(|n| n.folder).collect();
+    let free: HashSet<String> =
+        books(&s.mailbox, account).into_iter().filter(|(_, f)| !waits.contains(f)).map(|(href, _)| href.to_string()).collect();
+    let Some(dav) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) else { return };
+    for c in dav.collections.iter_mut().filter(|c| c.contacts && c.afresh && free.contains(&c.href)) {
+        (c.sync_token, c.ctag, c.afresh) = (String::new(), String::new(), false);
+        s.dirty = true;
+    }
 }
 
 /// What every job of the account's contacts says: whose it is, its homes and how to sign in.
@@ -507,6 +524,7 @@ struct Book<'a> {
 fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option<Cards>, room: &mut Room, took: &mut Took) -> Result<bool, CmdError> {
     let Book { account, folder, state, now } = book;
     let mut all = read.changes.len() <= MAX_CHANGES;
+    let mut passed = false;
     let mut download = ContactsDownload { read_at: now, ..download_of(account, state, s.dav_writes_on()) };
     let mut named: HashSet<&str> = HashSet::new();
     for change in read.changes.iter().take(MAX_CHANGES) {
@@ -547,11 +565,14 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
         download.contacts.push(remote);
         // (Deleted or moved here and not yet there: the card it was deleted as stays, to make the
         // moved one from and to see whether somebody changed it since. One that did change isn't
-        // taken in, so it is to be read again: the contact may be back by then.)
+        // taken in, so it is read again once the deletion doesn't wait: the contact may be back.)
         let going = s.mailbox.contact_changes.iter().find(|n| n.kind == ContactChangeKind::Delete && n.account == account && n.remote == href);
-        all &= going.is_none_or(|n| n.base.as_deref().is_some_and(|b| b.origin.change_key == change.etag));
+        passed |= going.is_some_and(|n| n.base.as_deref().is_none_or(|b| b.origin.change_key != change.etag));
         let kept = cards.as_mut().is_none_or(|cards| (going.is_some() && cards.has(href)) || cards.keep(href, &change.etag, raw));
         s.dav_contacts.note(account, href, (change.etag.is_empty() || !kept).then(|| seen(false)));
+    }
+    if passed && let Some(d) = s.mailbox.account_mut(account)?.dav.as_mut() {
+        d.collections.iter_mut().filter(|c| c.contacts && c.href == state.href).for_each(|c| c.afresh = true);
     }
     // What a whole listing of the address book doesn't name is gone.
     let mut emptied = false;

@@ -122,6 +122,7 @@ fn uuid() -> String {
 
 const NO_CARD: &str = "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it";
 const NO_TAG: &str = "this contact's server doesn't say which version of it there is, so a change could undo somebody else's";
+const STILL_SENT: &str = "what was changed of this contact is still being sent to its server: try again shortly";
 const NOT_WHOLE: &str = "this can't be written into the contact's card on its server without losing something of it";
 const OTHER_VERSION: &str = "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it";
 const OFF: &str = "changes to contacts on a contacts server are not sent in this version";
@@ -148,7 +149,8 @@ fn mark(raw: &str) -> String {
 fn kept_card(file: Option<&Path>, note: &ContactChange) -> Result<String, CmdError> {
     let etag = note.base.as_deref().map(|b| b.origin.change_key.as_str()).unwrap_or_default();
     if !strong_entity_tag(etag) {
-        return Err(fail(NO_TAG));
+        // (Made there, and its card not looked at yet: [`merge_contacts`].)
+        return Err(fail(if etag.is_empty() && note.unsure.is_some() { STILL_SENT } else { NO_TAG }));
     }
     file.and_then(|file| dav_cards::read(file, note.account, &note.remote, etag)).ok_or_else(|| fail(NO_CARD))
 }
@@ -215,9 +217,12 @@ pub(crate) fn check(s: &Session, before: &Mailbox) -> Result<(), CmdError> {
     }
     let had: HashMap<Id, &ContactChange> = before.contact_changes.iter().map(|n| (n.contact, n)).collect();
     for note in &s.mailbox.contact_changes {
-        if had.get(&note.contact) == Some(&note) && s.mailbox.contact(note.contact) == before.contact(note.contact)
-            || !s.mailbox.account(note.account).is_some_and(mailcraft_model::Account::contacts_in_dav)
-        {
+        // (What only this computer keeps of it, a favourite, isn't sent.)
+        let same = match (s.mailbox.contact(note.contact), before.contact(note.contact)) {
+            (Some(now), Some(was)) => now.folder == was.folder && ContactField::changed(was, now).is_empty(),
+            (now, was) => now.is_none() && was.is_none(),
+        };
+        if had.get(&note.contact) == Some(&note) && same || !s.mailbox.account(note.account).is_some_and(mailcraft_model::Account::contacts_in_dav) {
             continue;
         }
         if !s.dav_writes_on() {

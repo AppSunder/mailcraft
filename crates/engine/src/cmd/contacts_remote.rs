@@ -80,8 +80,14 @@ pub(crate) fn changeable(mailbox: &Mailbox, c: &Contact) -> Result<(), CmdError>
     }
 }
 
-/// Whether a change to the contact waits to go up ("Not sent yet").
+/// Whether a change to the contact waits to go up ("Not sent yet"). Not one that only takes away
+/// what a server had of it before it was this computer's.
 pub fn not_sent(mailbox: &Mailbox, contact: Id) -> bool {
+    mailbox.contact_changes.iter().any(|c| c.contact == contact && c.wanted(mailbox))
+}
+
+/// Whether anything of the contact waits, its deletion too.
+fn waits(mailbox: &Mailbox, contact: Id) -> bool {
     mailbox.contact_changes.iter().any(|c| c.contact == contact)
 }
 
@@ -264,7 +270,7 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
             (Some(a), Some(b)) => !ContactField::changed(b, a).is_empty(),
             (a, b) => a.is_some() != b.is_some(),
         };
-        if differs && (shut(mailbox) || shut(now)) && !not_sent(now, *id) {
+        if differs && (shut(mailbox) || shut(now)) && !waits(now, *id) {
             keep(mailbox, *id);
             read_only_kept += 1;
         } else if note_contact(mailbox, *id, server_copy(now, *id)).is_err() {
@@ -690,7 +696,7 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         }
         mailbox.contact_changes.retain(|c| !nothing_waits(c));
         settled(mailbox, id);
-        if not_sent(mailbox, id) {
+        if waits(mailbox, id) {
             // Changed here: made again rather than lost.
             if let Ok(c) = mailbox.contact_mut(id) {
                 c.origin.id.clear();

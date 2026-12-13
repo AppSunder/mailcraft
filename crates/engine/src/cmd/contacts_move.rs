@@ -181,12 +181,15 @@ pub(crate) fn held_deletions(mailbox: &Mailbox) -> HashSet<Id> {
 pub(crate) fn moved_back(mailbox: &mut Mailbox, id: Id) -> Option<String> {
     let from = mailbox.contact(id).map(|c| c.moved_from).filter(|f| *f != 0)?;
     let at = mailbox.contact_changes.iter().position(|n| n.contact == from && n.kind == ContactChangeKind::Delete && n.base.is_some())?;
-    let note = mailbox.contact_changes.remove(at);
-    let base = note.base?;
-    let name = mailbox.contact_folder(note.folder).map(|f| f.name.clone()).unwrap_or_default();
+    // (Its note is this contact's now, worked out again below: what was sent of it and may have
+    // arrived stays known.)
+    let note = mailbox.contact_changes.get_mut(at)?;
+    note.contact = id;
+    let (base, folder) = (note.base.clone()?, note.folder);
+    let name = mailbox.contact_folder(folder).map(|f| f.name.clone()).unwrap_or_default();
     let c = mailbox.contact_mut(id).ok()?;
-    (c.folder, c.origin, c.moved_from) = (note.folder, base.origin.clone(), 0);
-    // (Two notes went: there is room for this one.)
+    (c.folder, c.origin, c.moved_from) = (folder, base.origin.clone(), 0);
+    // (The note is there: there is room for it.)
     let _ = note_contact(mailbox, id, Some(*base));
     Some(name)
 }
