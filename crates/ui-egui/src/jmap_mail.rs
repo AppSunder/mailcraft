@@ -90,8 +90,13 @@ pub struct JmapPictureJob {
 pub enum NoPicture {
     /// No password or token at hand: nothing was sent.
     SignIn,
-    /// The server turned the password or token down: the window sends it nothing more with that one.
+    /// The server turned the password or token down when the account's session was asked for: the account is
+    /// signed out, as when a run is turned down.
     Refused,
+    /// It let the session be read, and answered the picture's own request as if the password or token were no
+    /// good. That may be what the picture's host said, passed on, so the account stays signed in: only its
+    /// pictures wait, until it has another secret or a Send/Receive went well with this one.
+    Denied,
     /// The server asks to be left alone, for so many seconds when it said so.
     Busy(Option<u32>),
     TooLarge,
@@ -110,6 +115,7 @@ impl NoPicture {
         match self {
             NoPicture::Direct(why) => return why,
             NoPicture::SignIn | NoPicture::Refused => tl!("the account isn't signed in: press Send/Receive, then try again"),
+            NoPicture::Denied => tl!("the account's server refused to download it: press Send/Receive, then try again"),
             NoPicture::Busy(_) => tl!("the account's server is being asked too often just now: try again later"),
             NoPicture::TooLarge => tl!("it is too large to show"),
             NoPicture::Unreachable => tl!("the account's server couldn't be reached"),
@@ -171,6 +177,7 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.services.sync_cancel.store(false, Ordering::Relaxed);
+        self.remote_pictures.run_started(account, &secret);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let pieces = self.hand_jmap(account, JmapJob { request, secret, cancel: self.services.sync_cancel.clone() })?;
         self.sync_refused = false;
@@ -233,6 +240,7 @@ impl MailApp {
                 }
             };
             let (last, mut whole) = (!piece.partial, piece.whole);
+            let went_well = piece.whole;
             // Another mailbox took the place of the one the run was for: its accounts are other
             // accounts, whatever their ids and addresses, and what the run brings is nobody's. The
             // run is called off, and what comes of it until its end is thrown away.
@@ -281,9 +289,14 @@ impl MailApp {
             }
             if std::mem::take(&mut self.sync_refused) {
                 self.jmap_secret_refused(account);
-            } else if whole {
-                // And nothing is left of the last run's problems.
-                self.note_sync_problems(account, &[], true);
+            } else {
+                if went_well {
+                    self.remote_pictures.run_went_well(account);
+                }
+                if whole {
+                    // And nothing is left of the last run's problems.
+                    self.note_sync_problems(account, &[], true);
+                }
             }
             self.note_pushed(account);
             // What still waits after a run whose changes were all made never went with it (a

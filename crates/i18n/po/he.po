@@ -28436,6 +28436,12 @@ msgstr "לשרת של החשבון אין שם תקין"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "השרת של החשבון מקבל כרגע יותר מדי בקשות: יש לנסות שוב מאוחר יותר"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "השרת של החשבון סירב להוריד אותה: יש ללחוץ על שלח/קבל ולאחר מכן לנסות שוב"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

@@ -28499,6 +28499,12 @@ msgstr "serwer konta nie ma użytecznej nazwy"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "serwer konta dostaje teraz zbyt wiele żądań: spróbuj ponownie później"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "serwer konta odmówił pobrania: naciśnij Wyślij/Odbierz, a potem spróbuj ponownie"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

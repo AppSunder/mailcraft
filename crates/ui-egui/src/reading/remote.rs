@@ -66,6 +66,7 @@ pub const PATIENCE_MS: f64 = 60_000.0;
 /// doesn't say how long; and the longest it is, whatever it says.
 const BUSY_SECS: u32 = 60;
 const MAX_BUSY_SECS: u32 = 3_600;
+const MAX_BUSY_MS: f64 = MAX_BUSY_SECS as f64 * 1000.0;
 /// Most senders whose pictures are always downloaded, and most domains.
 pub const MAX_SENDERS: usize = 500;
 pub const MAX_DOMAINS: usize = 500;
@@ -118,13 +119,15 @@ enum Answer {
     Server(FromServer),
 }
 
+/// The account whose server is asked: the opening of the mailbox it is in, its id there and its session's address.
+/// What is said to one is said to no other, also at the same address: it may be about a picture one of them
+/// was sent.
+type Asked = (u64, Id, String);
+
 /// A picture an account's server was asked for (#1524), with what its refusal would be about.
 struct FromServer {
     answer: Receiver<Result<Vec<u8>, NoPicture>>,
-    account: Id,
-    /// The opening of the mailbox the account is in, and its session's address.
-    opening: u64,
-    session: String,
+    of: Asked,
     /// The secret it went with, empty for a credential the host holds. `None` when nothing it says is news:
     /// the server wasn't to be asked, or that secret is known to have been turned down already.
     secret: Option<String>,
@@ -179,8 +182,11 @@ pub struct RemotePictures {
     /// Pictures on their way from an account's server that are no longer wanted, and since when: still listened
     /// to for what the server says of the account.
     left: Vec<(FromServer, f64)>,
-    /// The sessions whose server asked to be left alone, and until when (milliseconds).
-    busy: HashMap<String, f64>,
+    /// The accounts whose server asked to be left alone, and until when (milliseconds).
+    busy: HashMap<Asked, f64>,
+    /// The accounts whose server let the session be read and then refused a picture ([`NoPicture::Denied`]): the
+    /// secret it went with, and whether a Send/Receive with that one has started since.
+    denied: HashMap<Asked, (String, bool)>,
     spent: VecDeque<(Id, Spent)>,
     /// The frame arrivals were last looked for in.
     ticked: Option<u64>,
@@ -222,10 +228,20 @@ impl RemotePictures {
             Answer::Server(server) => Some(server),
             Answer::Direct(_) => None,
         });
-        flying
-            .chain(self.left.iter_mut().map(|(server, _)| server))
-            .filter(|server| server.account == account)
-            .for_each(|server| server.secret = None);
+        flying.chain(self.left.iter_mut().map(|(server, _)| server)).filter(|server| server.of.1 == account).for_each(|server| server.secret = None);
+    }
+
+    /// A Send/Receive of the JMAP account `account` starts with `secret`: how it goes will say whether the server
+    /// takes that secret.
+    pub(crate) fn run_started(&mut self, account: Id, secret: &str) {
+        for (_, (denied, tried)) in self.denied.iter_mut().filter(|(of, _)| of.1 == account) {
+            *tried = denied.as_str() == secret;
+        }
+    }
+
+    /// And it went well: what was refused since it started is judged by the next one.
+    pub(crate) fn run_went_well(&mut self, account: Id) {
+        self.denied.retain(|of, (_, tried)| of.1 != account || !*tried);
     }
 
     #[cfg(test)]
@@ -355,45 +371,57 @@ pub fn available(app: &MailApp, m: &Message) -> bool {
 /// Ask the host for the picture at `url` of `message`, by the way its account has: the one place an
 /// address goes out from. A server that turned the account's credential down is sent nothing more until the owner
 /// gives another (a message with many pictures would be as many failed sign-ins, and lock the account), nor is one
-/// that asked to be left alone until that is over: the host only looks for what it kept.
+/// that asked to be left alone until that is over, nor one that refused the picture itself until a Send/Receive went
+/// well: the host only looks for what it kept.
 fn ask(app: &MailApp, message: Id, url: String, keep: bool, now: f64) -> Option<Answer> {
     let m = app.session.mailbox.messages.get(&message)?;
     let Some(account) = by_server(app, m) else { return Some(Answer::Direct(app.services.pictures.as_ref()?(url, keep))) };
     let (session, bearer) = account.jmap.as_ref().map(|server| (server.session.clone(), server.bearer)).unwrap_or_default();
     // (None at hand: the host may have the picture from before, and says what is missing otherwise.)
     let secret = app.jmap_secret(account.id).unwrap_or_default();
+    let of = (app.session.openings(), account.id, session.clone());
     let hold = if app.jmap_refused.contains(&account.id) {
         Some(NoPicture::Refused)
+    } else if app.remote_pictures.denied.get(&of).is_some_and(|(denied, _)| *denied == secret) {
+        Some(NoPicture::Denied)
     } else {
-        // (A clock set back since would hold it for longer than it asked.)
-        let most = now + f64::from(MAX_BUSY_SECS) * 1000.0;
-        app.remote_pictures.busy.get(&session).filter(|until| (now..=most).contains(until)).map(|_| NoPicture::Busy(None))
+        app.remote_pictures.busy.get(&of).filter(|until| still_busy(**until, now)).map(|_| NoPicture::Busy(None))
     };
     let asked = hold.is_none().then(|| secret.clone());
-    let job = JmapPictureJob { email: account.email.clone(), session: session.clone(), bearer, secret, url, keep, hold };
+    let job = JmapPictureJob { email: account.email.clone(), session, bearer, secret, url, keep, hold };
     let answer = app.services.jmap_pictures.as_ref()?(job);
-    Some(Answer::Server(FromServer { answer, account: account.id, opening: app.session.openings(), session, secret: asked }))
+    Some(Answer::Server(FromServer { answer, of, secret: asked }))
 }
 
-/// What an account's server said of it when asked for a picture: a credential turned down is so for
-/// everything the account does, as for a run ([`MailApp::jmap_secret_refused`]), unless the owner has
-/// given another since; and one that is busy is left alone.
+/// Whether a server left alone until `until` still is. (One further off than it can have asked for is of a clock that
+/// was set back since.)
+fn still_busy(until: f64, now: f64) -> bool {
+    (now..=now + MAX_BUSY_MS).contains(&until)
+}
+
+/// What an account's server said of it when asked for a picture. A credential turned down for the session is so
+/// for everything the account does, as for a run ([`MailApp::jmap_secret_refused`]), unless the owner has
+/// given another since. What it answers to the picture's own request, a sender may have had a hand in: that holds
+/// this account's pictures and nothing else.
 fn heed(app: &mut MailApp, from: FromServer, why: &NoPicture, now: f64) {
-    if from.secret.is_none() {
-        return;
-    }
+    let Some(secret) = from.secret else { return };
+    let (opening, account, _) = from.of;
+    let current = opening == app.session.openings() && app.jmap_secret(account).as_ref() == Some(&secret);
     match why {
-        NoPicture::Refused => {
-            if from.secret == app.jmap_secret(from.account) && from.opening == app.session.openings() && !app.jmap_refused.contains(&from.account) {
-                app.jmap_secret_refused(from.account);
-                app.say_turned_down(from.account);
-            }
+        NoPicture::Refused if current && !app.jmap_refused.contains(&account) => {
+            app.jmap_secret_refused(account);
+            app.say_turned_down(account);
+        }
+        NoPicture::Denied if current => {
+            let denied = &mut app.remote_pictures.denied;
+            denied.retain(|of, _| of.0 == opening);
+            denied.insert(from.of, (secret, false));
         }
         NoPicture::Busy(secs) => {
             let wait = secs.unwrap_or(BUSY_SECS).clamp(1, MAX_BUSY_SECS);
             let busy = &mut app.remote_pictures.busy;
-            busy.retain(|_, until| *until > now);
-            let until = busy.entry(from.session).or_insert(now);
+            busy.retain(|_, until| still_busy(*until, now));
+            let until = busy.entry(from.of).or_insert(now);
             *until = until.max(now + f64::from(wait) * 1000.0);
         }
         _ => {}

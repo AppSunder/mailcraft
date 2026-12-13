@@ -8,9 +8,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use mailcraft_model::FolderKind;
+use mailcraft_model::sync::JmapMailResult;
 
 use super::*;
-use crate::jmap_mail::{JmapPictureJob, NoPicture};
+use crate::jmap_mail::{JmapJob, JmapPictureJob, NoPicture};
 use crate::reading::Access;
 use crate::reading::remote::AT_A_TIME;
 
@@ -44,7 +45,8 @@ fn with_pictures(n: usize, answer: impl Fn() -> Answer + 'static) -> (Window, [u
     let sink = asked.clone();
     app.services.jmap_pictures = Some(Box::new(move |job| {
         let (tx, rx) = mpsc::channel();
-        tx.send(answer()).unwrap();
+        // (As a host does: with a job on hold, the server isn't asked.)
+        tx.send(job.hold.clone().map_or_else(&answer, Err)).unwrap();
         sink.lock().unwrap().push(job);
         rx
     }));
@@ -324,6 +326,157 @@ fn a_busy_server_is_asked_for_no_more_pictures_until_the_time_it_named_has_passe
         assert!(host.asked().is_empty());
         assert!(!harness.state().jmap_refused.contains(&account_of(&harness, id)));
     }
+}
+
+/// The Send/Receives the host was handed, for the test to answer. None starts by itself.
+type Runs = Rc<RefCell<Vec<(JmapJob, mpsc::Sender<JmapMailResult>)>>>;
+
+fn running(harness: &mut Window) -> Runs {
+    let runs = Runs::default();
+    let kept = runs.clone();
+    let app = harness.state_mut();
+    app.session.driver.set_auto_sync(false);
+    app.services.jmap = Some(Box::new(move |job| {
+        let (tx, rx) = mpsc::channel();
+        kept.borrow_mut().push((job, tx));
+        rx
+    }));
+    runs
+}
+
+/// The run under way ends, `whole` or not.
+fn end(harness: &mut Window, runs: &Runs, whole: bool) {
+    let (job, tx) = runs.borrow_mut().pop().unwrap();
+    tx.send(JmapMailResult { account: job.request.account, email: job.request.email.clone(), whole, ..Default::default() }).unwrap();
+    harness.run_steps(4);
+    assert!(!harness.state().syncing());
+}
+
+fn try_again(harness: &mut Window, id: u64) {
+    harness.state_mut().run("ui.retryPictures", json!({"message": id})).unwrap();
+    harness.run_steps(40);
+}
+
+/// A 401 to the picture's own request may be what the picture's host said, passed on: no sender signs the owner out.
+#[test]
+fn a_picture_the_server_refuses_holds_the_accounts_pictures_and_nothing_else() {
+    for by_password in [false, true] {
+        let denies = Rc::new(Cell::new(true));
+        let does = denies.clone();
+        let (mut harness, [_, id], host, asked) = with_pictures(20, move || if does.get() { Err(NoPicture::Denied) } else { Ok(png(40, 30)) });
+        let account = account_of(&harness, id);
+        let runs = running(&mut harness);
+        let app = harness.state_mut();
+        let folder = app.session.mailbox.message(id).unwrap().folder;
+        let other = web_message(3, "c@shop.example", "Another", &web_pictures("other.example", 1));
+        let other = app.session.mailbox.add_message(Message { account, folder, parts_sealed: true, ..other }).unwrap();
+        app.session.mailbox_changed();
+        open(&mut harness, id);
+        harness.run_steps(30);
+        assert_eq!((sent(&asked), shown(&harness, id).0), (AT_A_TIME, 0), "only those already on their way");
+        // Nothing more is sent for a picture with that token, of this message or another.
+        try_again(&mut harness, id);
+        open(&mut harness, other);
+        assert_eq!((sent(&asked), shown(&harness, other).0), (AT_A_TIME, 0));
+        assert!(says(&harness, "A picture couldn't be downloaded."));
+        // And the account is signed in as before.
+        let app = harness.state();
+        assert!(app.passwords.get(&account).is_some_and(|p| p == "tok-1") && app.jmap_refused.is_empty() && app.can_sync_quietly(account));
+        assert!(!app.account_problem_lines(account).iter().any(|line| line.contains("turned down the sign-in")));
+        denies.set(false);
+        if by_password {
+            harness.state_mut().adopt_password(account, "tok-2".into());
+        } else {
+            // A Send/Receive that doesn't go well settles nothing; one that does, with that token, does.
+            for (whole, then) in [(false, AT_A_TIME), (true, AT_A_TIME + 1)] {
+                harness.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+                assert_eq!(runs.borrow()[0].0.secret, "tok-1");
+                end(&mut harness, &runs, whole);
+                try_again(&mut harness, other);
+                assert_eq!(sent(&asked), then, "whole: {whole}");
+            }
+        }
+        open(&mut harness, id);
+        try_again(&mut harness, id);
+        assert_eq!(shown(&harness, id).0, 20);
+        assert!(host.asked().is_empty(), "{:?}", host.asked());
+    }
+}
+
+#[test]
+fn a_send_receive_already_under_way_says_nothing_of_a_picture_refused_since() {
+    let (mut harness, [_, id], _, _) = two_accounts(|| Ok(png(40, 30)));
+    let account = account_of(&harness, id);
+    let runs = running(&mut harness);
+    let late = answering_late(&mut harness);
+    open(&mut harness, id);
+    harness.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    late.borrow()[0].send(Err(NoPicture::Denied)).unwrap();
+    harness.run_steps(4);
+    let holds: Rc<RefCell<Vec<Option<NoPicture>>>> = Default::default();
+    let kept = holds.clone();
+    harness.state_mut().services.jmap_pictures = Some(Box::new(move |job| {
+        let (tx, rx) = mpsc::channel();
+        kept.borrow_mut().push(job.hold.clone());
+        tx.send(job.hold.map_or_else(|| Ok(png(40, 30)), Err)).unwrap();
+        rx
+    }));
+    end(&mut harness, &runs, true);
+    try_again(&mut harness, id);
+    harness.state_mut().execute("ui.sync", json!({"account": account})).unwrap();
+    end(&mut harness, &runs, true);
+    try_again(&mut harness, id);
+    assert_eq!(*holds.borrow(), [Some(NoPicture::Denied), None]);
+    assert_eq!(shown(&harness, id), (1, 0, 0));
+}
+
+#[test]
+fn what_one_account_is_told_holds_no_other_at_the_same_address() {
+    for why in [NoPicture::Busy(Some(90)), NoPicture::Denied] {
+        let (mut harness, [_, id], host, _) = two_accounts(|| Ok(png(40, 30)));
+        let app = harness.state_mut();
+        let added = app.execute("account.add", json!({"email": "bo@example.org", "kind": "jmap", "jmap": {"session": SESSION, "bearer": true}}));
+        let account = added.unwrap()["id"].as_u64().unwrap();
+        let mb = &mut app.session.mailbox;
+        mb.account_mut(account).unwrap().encrypted_bodies = true;
+        let inbox = mb.folders.iter().find(|f| f.account == account && f.kind == FolderKind::Inbox).unwrap().id;
+        let his = web_message(3, "b@shop.example", "His", &web_pictures("his.example", 1));
+        let his = mb.add_message(Message { account, folder: inbox, parts_sealed: true, ..his }).unwrap();
+        app.session.mailbox_changed();
+        // (The same token even.)
+        app.passwords.insert(account, "tok-1".into());
+        app.services.jmap_pictures = Some(Box::new(move |job| {
+            let (tx, rx) = mpsc::channel();
+            tx.send(if job.email == "ada@example.org" { Err(why.clone()) } else { job.hold.map_or_else(|| Ok(png(40, 30)), Err) }).unwrap();
+            rx
+        }));
+        open(&mut harness, id);
+        assert_eq!(shown(&harness, id).0, 0);
+        open(&mut harness, his);
+        assert_eq!(shown(&harness, his), (1, 0, 0));
+        assert!(host.asked().is_empty());
+    }
+}
+
+#[test]
+fn a_clock_set_back_neither_holds_the_pictures_for_longer_nor_lets_a_busy_server_be_asked() {
+    let busy = Rc::new(Cell::new(true));
+    let is = busy.clone();
+    let (mut harness, [_, id], _, asked) = with_pictures(20, move || if is.get() { Err(NoPicture::Busy(Some(90))) } else { Ok(png(40, 30)) });
+    open(&mut harness, id);
+    harness.run_steps(30);
+    assert_eq!(sent(&asked), AT_A_TIME);
+    // Two hours back: what was noted is further off than a server can ask for, so it is asked again,
+    harness.state_mut().remote_pictures.age(-7_200_000.0);
+    try_again(&mut harness, id);
+    assert_eq!(sent(&asked), 2 * AT_A_TIME);
+    // and what it answers now counts.
+    try_again(&mut harness, id);
+    assert_eq!(sent(&asked), 2 * AT_A_TIME);
+    busy.set(false);
+    harness.state_mut().remote_pictures.age(90_000.0);
+    try_again(&mut harness, id);
+    assert_eq!(shown(&harness, id).0, 20);
 }
 
 #[test]

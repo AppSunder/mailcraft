@@ -33,7 +33,11 @@ fn proxied() -> StandIn {
 }
 
 fn ask(proxies: &Proxies, server: &StandIn, url: &str) -> Result<Option<Vec<u8>>, Error> {
-    block_on(proxies.picture(server.clone(), SESSION, ME, Credentials::bearer(TOKEN).unwrap(), url))
+    block_on(asking(proxies, server.clone(), TOKEN, url)).map_err(|failure| failure.error().clone())
+}
+
+fn asking<H: HttpExchange>(proxies: &Proxies, http: H, token: &str, url: &str) -> impl Future<Output = Result<Option<Vec<u8>>, Failure>> {
+    proxies.picture(http, SESSION, ME, Credentials::bearer(token).unwrap(), url)
 }
 
 fn paths(server: &StandIn) -> Vec<String> {
@@ -195,8 +199,8 @@ impl HttpExchange for Slow {
 
 /// `asks` together, as a window asks for a message's first pictures: what came of each.
 fn together<'a>(
-    asks: impl IntoIterator<Item = Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, Error>> + 'a>>>,
-) -> Vec<Result<Option<Vec<u8>>, Error>> {
+    asks: impl IntoIterator<Item = Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, Failure>> + 'a>>>,
+) -> Vec<Result<Option<Vec<u8>>, Failure>> {
     let mut asks: Vec<_> = asks.into_iter().map(|ask| (ask, None)).collect();
     block_on(std::future::poll_fn(move |cx| {
         for (ask, got) in asks.iter_mut().filter(|(_, got)| got.is_none()) {
@@ -212,7 +216,7 @@ fn together<'a>(
     }))
 }
 
-fn four<'a>(proxies: &'a Proxies, server: &StandIn, tokens: [&str; 4]) -> Vec<Result<Option<Vec<u8>>, Error>> {
+fn four<'a>(proxies: &'a Proxies, server: &StandIn, tokens: [&str; 4]) -> Vec<Result<Option<Vec<u8>>, Failure>> {
     together(tokens.map(|token| -> Pin<Box<dyn Future<Output = _> + 'a>> {
         Box::pin(proxies.picture(Slow(server.clone()), SESSION, ME, Credentials::bearer(token).unwrap(), PICTURE))
     }))
@@ -230,11 +234,12 @@ fn one_read_of_the_session_serves_every_picture_that_waits_for_it() {
     assert_eq!(reads(&server), 1);
     // And a refusal: a wrong password is one failed sign-in, not four.
     let (server, proxies) = (proxied(), Proxies::default());
-    assert_eq!(four(&proxies, &server, ["wrong"; 4]), vec![Err(Error::CredentialsRefused); 4]);
+    assert_eq!(four(&proxies, &server, ["wrong"; 4]), vec![Err(Failure::Session(Error::CredentialsRefused)); 4]);
     assert_eq!(reads(&server), 1);
     // But not for who comes with other credentials, nor later.
     let got = four(&proxies, &server, ["wrong", TOKEN, "wrong", TOKEN]);
     assert_eq!(got.iter().map(Result::is_ok).collect::<Vec<_>>(), [false, true, false, true]);
+    assert_eq!(reads(&server), 3, "one more read for each of the two");
     assert!(ask(&proxies, &server, PICTURE).is_ok());
 }
 
@@ -248,6 +253,32 @@ fn a_read_that_is_dropped_halfway_leaves_nobody_waiting() {
         Poll::Ready(())
     }));
     drop(first);
-    assert_eq!(block_on(second), Err(Error::Transport(TransportError::Aborted)));
+    assert_eq!(block_on(second), Err(Failure::Session(Error::Transport(TransportError::Aborted))));
     assert!(ask(&proxies, &server, PICTURE).is_ok());
+}
+
+/// Answers every picture as a careless server does, passing on what the picture's own host said.
+struct Relaying(StandIn, u16, &'static str);
+
+impl HttpExchange for Relaying {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        if request.kind() != crate::RequestKind::Picture {
+            return self.0.exchange(request).await;
+        }
+        Ok(HttpResponse::new(self.1, self.2.as_bytes().to_vec()).with_field("Content-Type", "application/problem+json"))
+    }
+}
+
+#[test]
+fn what_is_answered_to_a_picture_is_told_apart_from_what_is_answered_to_the_account() {
+    for (status, body) in [(401, ""), (401, r#"{"status":401}"#), (403, r#"{"status":401}"#)] {
+        let got = block_on(asking(&Proxies::default(), Relaying(proxied(), status, body), TOKEN, PICTURE));
+        assert_eq!(got, Err(Failure::Picture(Error::CredentialsRefused)), "{status} {body}");
+    }
+    for status in [429, 503] {
+        let got = block_on(asking(&Proxies::default(), Relaying(proxied(), status, ""), TOKEN, PICTURE));
+        assert_eq!(got, Err(Failure::Picture(Error::Busy { retry_after: None })), "{status}");
+    }
+    let got = block_on(asking(&Proxies::default(), proxied(), "wrong", PICTURE));
+    assert_eq!(got, Err(Failure::Session(Error::CredentialsRefused)));
 }

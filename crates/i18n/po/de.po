@@ -27025,6 +27025,12 @@ msgstr "der Server des Kontos hat keinen verwendbaren Namen"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "der Server des Kontos wird gerade zu oft gefragt: Versuchen Sie es später erneut"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "der Server des Kontos hat das Herunterladen verweigert: Klicken Sie auf „Senden/Empfangen“, und versuchen Sie es dann erneut"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 msgid "the app's own code failed"

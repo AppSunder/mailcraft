@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use mailcraft_jmap::pictures::Failure;
 use mailcraft_jmap::{Error, TransportError};
 use mailcraft_model::sync::{JmapMailRequest, JmapMailResult};
 use mailcraft_ui_egui::jmap_mail::NoPicture;
@@ -81,7 +82,10 @@ fn a_picture_that_didnt_come_says_why_in_our_own_words() {
         (Error::Transport(TransportError::RedirectRefused), NoPicture::Failed),
         (Error::NotFound, NoPicture::Failed),
     ] {
-        assert_eq!(no_picture(&error), why, "{error:?}");
+        assert_eq!(no_picture(&Failure::Session(error.clone())), why, "{error:?}");
+        // What is answered to the picture itself may be its host's word: it signs nobody out.
+        let why = if why == NoPicture::Refused { NoPicture::Denied } else { why };
+        assert_eq!(no_picture(&Failure::Picture(error.clone())), why, "{error:?}");
     }
 }
 

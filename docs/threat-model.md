@@ -381,7 +381,9 @@ Gets the request for a picture the owner asked for.
   server is asked instead (`crates/jmap/src/pictures.rs`, #1524) and the picture host never sees the owner. The
   credential goes to the session's own origin alone, no redirect is followed, and no failure falls back to a
   direct download. One refusal of the credential stops them all, so a message with many pictures
-  can't lock the account.
+  can't lock the account. A server that passes on what the picture's host answered gives that host, which the
+  sender chose, no more than a hold on that account's pictures: only a refusal of the session itself signs the
+  account out.
 
 ### A reaction sent by one click
 

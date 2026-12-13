@@ -27765,6 +27765,12 @@ msgstr "le serveur du compte n'a pas de nom utilisable"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "le serveur du compte est trop sollicité en ce moment : réessayez plus tard"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "le serveur du compte a refusé de la télécharger : appuyez sur Envoyer/Recevoir, puis réessayez"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

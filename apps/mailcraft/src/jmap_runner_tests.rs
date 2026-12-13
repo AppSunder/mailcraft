@@ -572,7 +572,8 @@ fn whatever_goes_wrong_the_desktop_never_fetches_the_picture_itself() {
         got.unwrap_err()
     };
     for (status, why) in [
-        (401, NoPicture::Refused),
+        (401, NoPicture::Denied),
+        (403, NoPicture::Failed),
         (429, NoPicture::Busy(Some(5))),
         (503, NoPicture::Busy(Some(5))),
         (400, NoPicture::Failed),
@@ -606,6 +607,15 @@ fn whatever_goes_wrong_the_desktop_never_fetches_the_picture_itself() {
 }
 
 #[test]
+fn a_picture_refused_as_if_the_token_were_no_good_leaves_send_receive_as_it_was() {
+    let (server, served) = proxying(PROXY);
+    server.with(|d| d.pictures.refuse_next.push_back((401, None)));
+    assert_eq!(a_picture(&served.session, &Proxies::default(), None, TOKEN), (Err(NoPicture::Denied), 0));
+    let pieces = run(&run_request(&served.session, "ada@example.org", true), TOKEN, &Arc::new(AtomicBool::new(false)));
+    assert!(pieces.last().is_some_and(|last| last.whole) && pieces.iter().all(|piece| !piece.auth_refused));
+}
+
+#[test]
 fn only_a_server_that_says_it_fetches_none_leaves_the_picture_to_the_desktop() {
     for says in [None, Some(serde_json::json!({}))] {
         let (server, served) = proxying(PROXY);
@@ -636,7 +646,7 @@ fn a_job_on_hold_sends_nothing_and_shows_what_is_kept() {
     let (_, served) = proxying(PROXY);
     let dir = std::env::temp_dir().join(format!("mailcraft-held-picture-{}", std::process::id()));
     let cache = Cache::at(dir.clone());
-    for why in [NoPicture::Refused, NoPicture::Busy(None)] {
+    for why in [NoPicture::Refused, NoPicture::Denied, NoPicture::Busy(None)] {
         let job = JmapPictureJob {
             email: "ada@example.org".into(),
             session: served.session.clone(),
@@ -674,6 +684,16 @@ fn the_window_waits_longer_for_a_picture_than_its_exchanges_may_take_together() 
     let http = Transport::within(Stop::new(Arc::default()), Duration::ZERO);
     let credentials = credentials("ada@example.org", true, TOKEN).unwrap();
     let got = crate::block_on::block_on(Proxies::default().picture(http, &served.session, "ada@example.org", credentials, WEB));
-    assert_eq!(got, Err(Error::Transport(TransportError::TimedOut)));
+    assert_eq!(got, Err(Failure::Session(Error::Transport(TransportError::TimedOut))));
     assert_eq!(served.requests.load(Ordering::Relaxed), 0);
+}
+
+/// Whatever an exchange is held up by, a name that isn't looked up among them, it is waited for no longer.
+#[test]
+fn an_exchange_that_hangs_is_given_up_in_time() {
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let got = within(Duration::from_millis(50), move |_| held.recv().map_err(|_| TransportError::Other));
+    assert_eq!(got, Err(TransportError::TimedOut));
+    drop(release);
+    assert_eq!(within(Duration::from_secs(60), |_| Ok(7)), Ok(7));
 }

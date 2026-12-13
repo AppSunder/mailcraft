@@ -30,6 +30,7 @@
 //! Stop, and another mailbox opened, call off the exchange under way at once ([`Fetch`]). What is
 //! decided here without the browser is in `jmap_rules.rs`, tested on the host.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -253,12 +254,12 @@ async fn picture(job: &JmapPictureJob, hook: Option<&Hook>, proxies: &Proxies) -
     }
     let late = Later::ms(&web_sys::window().ok_or(NoPicture::Failed)?, PICTURE_MS);
     // (A refusal is said even when there was no time left for another credential of the page's.)
-    let refused = std::cell::Cell::new(false);
+    let refused = RefCell::new(None);
     let mut got = std::pin::pin!(picture_at_length(job, hook, proxies, &refused));
     let mut over = std::pin::pin!(JsFuture::from(late.promise.clone()));
     std::future::poll_fn(|cx| match got.as_mut().poll(cx) {
         Poll::Ready(got) => Poll::Ready(got),
-        Poll::Pending => over.as_mut().poll(cx).map(|_| Err(if refused.get() { NoPicture::Refused } else { NoPicture::Unreachable })),
+        Poll::Pending => over.as_mut().poll(cx).map(|_| Err(refused.take().unwrap_or(NoPicture::Unreachable))),
     })
     .await
 }
@@ -269,13 +270,13 @@ async fn picture_at_length(
     job: &JmapPictureJob,
     hook: Option<&Hook>,
     proxies: &Proxies,
-    refused: &std::cell::Cell<bool>,
+    refused: &RefCell<Option<NoPicture>>,
 ) -> Result<Vec<u8>, NoPicture> {
     let through = async |secret: &str| {
         let credentials = credentials(&job.email, job.bearer, secret).ok_or(NoPicture::SignIn)?;
         match proxies.picture(Fetch::new(Arc::default()), &job.session, &job.email, credentials, &job.url).await {
             Ok(picture) => picture.ok_or(NoPicture::NotOffered),
-            Err(error) => Err(no_picture(&error)),
+            Err(failure) => Err(no_picture(&failure)),
         }
     };
     if !job.secret.is_empty() {
@@ -283,10 +284,10 @@ async fn picture_at_length(
     }
     let secret = asked(hook, &job.email, &job.session).await.ok_or(NoPicture::SignIn)?;
     let got = through(&secret).await;
-    if got != Err(NoPicture::Refused) {
-        return got;
+    match &got {
+        Err(why @ (NoPicture::Refused | NoPicture::Denied)) => *refused.borrow_mut() = Some(why.clone()),
+        _ => return got,
     }
-    refused.set(true);
     match asked(hook, &job.email, &job.session).await.filter(|other| *other != secret) {
         Some(other) => through(&other).await,
         None => got,

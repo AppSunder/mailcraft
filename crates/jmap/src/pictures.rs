@@ -20,6 +20,32 @@ use mailcraft_link::WebLink;
 use crate::host::{Host, HostScope};
 use crate::{AddressError, Connection, Credentials, Error, HttpExchange, Session, TransportError, judge_response};
 
+/// Why there is no picture, and what that says of the account. Only what the server answered to the account's own
+/// request for its session is its word on the credentials: what it answers to a picture's may be the word of
+/// the picture's host, whose sender chose it, passed on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// Before the picture was asked for: its address, the credentials, the session.
+    Session(Error),
+    /// The request for the picture itself.
+    Picture(Error),
+}
+
+impl Failure {
+    /// What went wrong.
+    pub fn error(&self) -> &Error {
+        match self {
+            Failure::Session(error) | Failure::Picture(error) => error,
+        }
+    }
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Failure {
+        Failure::Session(error)
+    }
+}
+
 /// The most sessions kept.
 const MAX_KEPT: usize = 16;
 
@@ -129,8 +155,8 @@ impl Proxies {
     /// way with other credentials is nobody's but theirs: what it is refused says nothing of these.
     fn turn(&self, session: &str, email: &str, credentials: &Credentials) -> (Arc<Read>, bool) {
         let mut all = held(&self.0);
-        let found = all.iter().find(|kept| kept.session == session && kept.email == email);
-        if let Some(kept) = found.filter(|kept| kept.with.as_ref().is_none_or(|with| with.same(credentials))) {
+        let mut theirs = all.iter().filter(|kept| kept.session == session && kept.email == email);
+        if let Some(kept) = theirs.find(|kept| kept.with.as_ref().is_none_or(|with| with.same(credentials))) {
             return (kept.read.clone(), false);
         }
         let read = Arc::new(Read::default());
@@ -154,7 +180,7 @@ impl Proxies {
         email: &str,
         credentials: Credentials,
         url: &str,
-    ) -> Result<Option<Vec<u8>>, Error> {
+    ) -> Result<Option<Vec<u8>>, Failure> {
         // An address no server is asked for costs no sign-in either.
         address(url)?;
         let (read, mine) = self.turn(session, email, &credentials);
@@ -168,14 +194,14 @@ impl Proxies {
         };
         let client = connection.client();
         let Some(request) = client.picture_request(url)? else { return Ok(None) };
-        let answer = connection.http().exchange(&request).await?;
+        let answer = connection.http().exchange(&request).await.map_err(|error| Failure::Picture(error.into()))?;
         if let Err(error) = judge_response(&request, &answer, client.redactor()) {
             // The proxy may have moved: the session is read again for the next picture. (Not for a busy
             // server, which is to be left alone, nor for a picture too large.)
             if !matches!(error, Error::Busy { .. } | Error::Unusable(_)) {
                 self.forget(&read);
             }
-            return Err(error);
+            return Err(Failure::Picture(error));
         }
         Ok(Some(answer.into_body()))
     }

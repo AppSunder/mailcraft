@@ -28364,6 +28364,12 @@ msgstr "此账户的服务器没有可用名称"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "账户服务器目前收到的请求过多：请稍后重试"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "账户服务器拒绝下载该图片：请按“发送/接收”，然后重试"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

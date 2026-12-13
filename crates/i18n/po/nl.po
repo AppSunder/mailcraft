@@ -27777,6 +27777,12 @@ msgstr "de server van het account heeft geen bruikbare naam"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "de server van het account krijgt op dit moment te veel aanvragen: probeer het later opnieuw"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "de server van het account weigerde die te downloaden: druk op Verzenden/ontvangen en probeer het opnieuw"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 msgid "the app's own code failed"

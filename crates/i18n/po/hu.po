@@ -28396,6 +28396,12 @@ msgstr "a fiók kiszolgálójának nincs használható neve"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "a fiók kiszolgálója most túl sok kérést kap: próbálja újra később"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "a fiók kiszolgálója nem volt hajlandó letölteni: nyomja meg a Küldés/fogadás gombot, majd próbálja újra"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

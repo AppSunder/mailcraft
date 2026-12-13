@@ -28492,6 +28492,12 @@ msgstr "serverul contului nu are un nume utilizabil"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "serverul contului primește prea multe cereri în acest moment: încercați din nou mai târziu"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "serverul contului a refuzat să o descarce: apăsați Trimitere/primire, apoi încercați din nou"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

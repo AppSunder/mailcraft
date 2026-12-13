@@ -23589,6 +23589,11 @@ msgstr ""
 msgid "the account's server is being asked too often just now: try again later"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr ""
+
 #. what a command says
 #: crates/mobile/src/error.rs
 msgid "the app's own code failed"

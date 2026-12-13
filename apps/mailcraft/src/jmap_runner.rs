@@ -35,12 +35,12 @@
 use std::future::{Future, ready};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
 use mailcraft_jmap::connection::busy_seconds;
 use mailcraft_jmap::fetch::{failed_fetch, fetch_messages};
-use mailcraft_jmap::pictures::Proxies;
+use mailcraft_jmap::pictures::{Failure, Proxies};
 use mailcraft_jmap::{
     Connection, Credentials, Error, HttpExchange, HttpRequest, HttpResponse, RequestKind, RetryAfter, TransportError, UnixTime, Unusable, failed_run,
     sync_mail,
@@ -112,7 +112,7 @@ impl Transport {
         Transport { stop, until: None }
     }
 
-    /// One whose exchanges together take no longer than `all`.
+    /// One whose exchanges together are waited for no longer than `all`, whatever holds them up ([`within`]).
     pub(crate) fn within(stop: Stop, all: Duration) -> Transport {
         Transport { stop, until: Instant::now().checked_add(all) }
     }
@@ -121,26 +121,51 @@ impl Transport {
         if self.stop.stopped() {
             return Err(TransportError::Aborted);
         }
-        let left = self.until.map_or(Duration::MAX, |until| until.saturating_duration_since(Instant::now()));
-        if left.is_zero() {
-            return Err(TransportError::TimedOut);
-        }
-        let fields: Vec<(&str, &str)> = request.fields().collect();
-        let answer = mailcraft_net::https::send_with(
-            &mailcraft_net::https::Request {
-                method: request.method().as_str(),
-                url: request.url(),
-                fields: &fields,
-                body: request.body(),
-                max_response: request.max_response_bytes(),
-                // No certificate the owner trusts beyond the system's: a JMAP account has none.
-                trusted: "",
-            },
-            patience(request.kind()).min(left),
-        )
-        .map_err(|error| judged(&error))?;
-        Ok(response(answer, now()))
+        let patience = patience(request.kind());
+        let Some(until) = self.until else { return send(request, patience) };
+        let request = request.clone();
+        within(until.saturating_duration_since(Instant::now()), move |left| send(&request, patience.min(left)))
     }
+}
+
+/// `exchange` on a thread of its own, waited for no longer than `left`, which it is told: looking a name up,
+/// connecting and shaking hands have limits of their own, or none, beside the answer's. One that takes longer is
+/// left to finish by itself, and what it brings is dropped.
+pub(crate) fn within<T: Send + 'static>(
+    left: Duration,
+    exchange: impl FnOnce(Duration) -> Result<T, TransportError> + Send + 'static,
+) -> Result<T, TransportError> {
+    if left.is_zero() {
+        return Err(TransportError::TimedOut);
+    }
+    let (tx, rx) = sync_channel(1);
+    let spawned = std::thread::Builder::new().name("jmap picture".into()).spawn(move || {
+        let _ = tx.send(exchange(left));
+    });
+    spawned.map_err(|_| TransportError::Other)?;
+    rx.recv_timeout(left).map_err(|error| match error {
+        RecvTimeoutError::Timeout => TransportError::TimedOut,
+        RecvTimeoutError::Disconnected => TransportError::Other,
+    })?
+}
+
+/// One exchange, on this thread.
+fn send(request: &HttpRequest, patience: Duration) -> Result<HttpResponse, TransportError> {
+    let fields: Vec<(&str, &str)> = request.fields().collect();
+    let answer = mailcraft_net::https::send_with(
+        &mailcraft_net::https::Request {
+            method: request.method().as_str(),
+            url: request.url(),
+            fields: &fields,
+            body: request.body(),
+            max_response: request.max_response_bytes(),
+            // No certificate the owner trusts beyond the system's: a JMAP account has none.
+            trusted: "",
+        },
+        patience,
+    )
+    .map_err(|error| judged(&error))?;
+    Ok(response(answer, now()))
 }
 
 impl HttpExchange for Transport {
@@ -303,14 +328,16 @@ pub(crate) fn picture(
         match crate::block_on::block_on(proxies.picture(http, &job.session, &job.email, credentials, url)) {
             Ok(Some(bytes)) => Ok(bytes),
             Ok(None) => direct(url).map_err(NoPicture::Direct),
-            Err(error) => Err(no_picture(&error)),
+            Err(failure) => Err(no_picture(&failure)),
         }
     })
 }
 
 /// What a failure is to the owner. Nothing the server said goes on.
-fn no_picture(error: &Error) -> NoPicture {
+fn no_picture(failure: &Failure) -> NoPicture {
+    let error = failure.error();
     match error {
+        Error::CredentialsRefused if matches!(failure, Failure::Picture(_)) => NoPicture::Denied,
         Error::CredentialsRefused => NoPicture::Refused,
         Error::Busy { .. } => NoPicture::Busy(busy_seconds(error)),
         Error::Unusable(Unusable::BodyTooLarge) => NoPicture::TooLarge,

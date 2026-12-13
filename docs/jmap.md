@@ -77,12 +77,21 @@ to its server, and sends mail through it. The command line has no way to reach a
     before MailCraft knew of it), the pictures you ask for in that account are downloaded directly, as in
     any JMAP account, and their senders' servers see your internet address. Asking every JMAP server before each
     picture would leave an ordinary account without pictures whenever it isn't signed in. What was learnt stays through an
-    undo and a redo, and a server that can't be reached changes nothing.
-    A password or token the server turns down for a picture is turned down for the account, as in a
-    Send/Receive: it is forgotten, you are told, and no more pictures are asked for with it until you sign in again
-    with Send/Receive (the few already on their way finish). A server that says it is busy (429 or 503) is asked for no more
-    of them until the time it names has passed, an hour at the most, a minute when it names none; then Try
-    again loads them.
+    undo and a redo, and a server that can't be reached changes nothing. An account whose session address you change
+    (which you can until its mail is here) is a new account in this: its pictures are downloaded directly until
+    the new server's first Send/Receive says otherwise, unless the old server already had them come through it.
+    A password or token the server turns down **when the session is read** for a picture is turned down for the
+    account, as in a Send/Receive: it is forgotten, you are told, and no more pictures are asked for with it until you
+    sign in again with Send/Receive (the few already on their way finish). A 401 **to the picture's own request**
+    (or a 403 whose problem details say 401) holds only that account's pictures: you stay signed in, mail comes and goes
+    as before, and no more pictures are asked for with that password or token until you give another or the
+    next Send/Receive with it has gone well; then Try again loads them. An account whose server says it is busy (429 or
+    503) has no more of them asked for until the time it names has passed, an hour at the most, a minute when it
+    names none (in the browser build also when it names a date and not a number of seconds); other accounts, also at the
+    same server, go on.
+    **A server that offers this must not pass on the 401, 403, 429 or 503 of a picture's own host** as its own answer:
+    they would be about somebody else's server, and the sender chooses it. One that does has the account's pictures held as
+    above, and nothing else of the account; a plain 403 fails that one picture. 502 or 404 says what is meant.
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
   and mail gone from a mailbox small enough to be read whole in a run (no more messages than
   Messages to download per folder, nor than the server takes in one request).

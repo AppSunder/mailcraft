@@ -7,6 +7,7 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use mailcraft_jmap::connection::busy_seconds;
+use mailcraft_jmap::pictures::Failure;
 use mailcraft_jmap::{Error, TransportError, Unusable};
 use mailcraft_model::sync::{JmapMailRequest, JmapMailResult};
 use mailcraft_ui_egui::jmap_mail::NoPicture;
@@ -69,8 +70,10 @@ pub(crate) const PICTURE_MS: i32 = 50_000;
 
 /// What a picture that the account's server didn't hand over is to the owner (#1524). Nothing the server
 /// said goes on.
-pub(crate) fn no_picture(error: &Error) -> NoPicture {
+pub(crate) fn no_picture(failure: &Failure) -> NoPicture {
+    let error = failure.error();
     match error {
+        Error::CredentialsRefused if matches!(failure, Failure::Picture(_)) => NoPicture::Denied,
         Error::CredentialsRefused => NoPicture::Refused,
         Error::Busy { .. } => NoPicture::Busy(busy_seconds(error)),
         Error::Unusable(Unusable::BodyTooLarge) => NoPicture::TooLarge,

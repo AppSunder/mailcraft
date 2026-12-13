@@ -28497,6 +28497,12 @@ msgstr "server účtu nemá použitelný název"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "server účtu teď dostává příliš mnoho požadavků: zkuste to znovu později"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "server účtu odmítl obrázek stáhnout: stiskněte Odeslat/přijmout a pak to zkuste znovu"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

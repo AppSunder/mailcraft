@@ -28561,6 +28561,12 @@ msgstr "strežnik računa nima uporabnega imena"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "strežnik računa trenutno prejema preveč zahtev: poskusite znova pozneje"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "strežnik računa je zavrnil prenos: pritisnite Pošlji/prejmi in poskusite znova"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

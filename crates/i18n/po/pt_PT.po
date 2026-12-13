@@ -28433,6 +28433,12 @@ msgstr "o servidor da conta não tem nome utilizável"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "o servidor da conta está a receber demasiados pedidos neste momento: tente novamente mais tarde"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "o servidor da conta recusou-se a transferi-la: pressione Enviar/Receber e tente novamente"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

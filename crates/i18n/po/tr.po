@@ -28437,6 +28437,12 @@ msgstr "hesabın sunucusunun kullanılabilir bir adı yok"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "hesabın sunucusuna şu anda çok sık istek gönderiliyor: daha sonra yeniden deneyin"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "hesabın sunucusu indirmeyi reddetti: Gönder/Al'a basın, sonra yeniden deneyin"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy

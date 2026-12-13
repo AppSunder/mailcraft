@@ -28369,6 +28369,12 @@ msgstr "アカウントのサーバーに使える名前がありません"
 msgid "the account's server is being asked too often just now: try again later"
 msgstr "アカウントのサーバーへの要求が多すぎます。後でもう一度お試しください"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "アカウントのサーバーがダウンロードを拒否しました。送受信を押してから、もう一度お試しください"
+
 #. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy
