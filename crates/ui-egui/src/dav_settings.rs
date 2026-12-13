@@ -19,7 +19,6 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use egui::Ui;
 use mailcraft_engine::cmd::dav_account::may_have;
-use mailcraft_engine::cmd::remote::from_dav;
 use mailcraft_model::{
     Account, AccountKind, DavFindFailure, DavFindQuestion, DavFound, DavProblem, Id, OAuthProvider, is_google_host, origin_of, provider,
 };
@@ -133,7 +132,7 @@ impl DavSettings {
             contact_homes: server.map(|s| s.contact_homes.clone()).unwrap_or_default(),
             username: server.map(|s| s.username.clone()).unwrap_or_default(),
             // (Another server than the account's own has another password, unless the owner says not.)
-            separate: a.dav_own_password() || (server.is_none() && own_calendars_elsewhere(&app.session.mailbox, a).is_some()),
+            separate: a.dav_own_password() || (server.is_none() && own_calendars_elsewhere(a).is_some()),
             forced: a.mail_secret_never_to_dav(),
             password: String::new(),
             typed_for: None,
@@ -511,7 +510,8 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
         Some(DavProblem::ServerErrors) => tl!("The server answered some requests with errors. MailCraft asks again later."),
         Some(DavProblem::Full) => tl!("The mailbox holds as much from this server as it may."),
         Some(DavProblem::None | DavProblem::Limits) | None => {
-            let n = server.collections.len();
+            // (Address books only where they are read: an Exchange server's account has its contacts there.)
+            let n = server.collections.iter().filter(|c| !c.contacts || a.contacts_in_dav()).count();
             if n == 0 {
                 return None;
             }
@@ -539,7 +539,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
         ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", &who)]));
         hint(ui, t, preview());
-        let elsewhere = own_calendars_elsewhere(&app.session.mailbox, &account);
+        let elsewhere = own_calendars_elsewhere(&account);
         if let Some(line) = elsewhere {
             hint(ui, t, line);
         }
@@ -751,13 +751,12 @@ fn is_google(a: &Account) -> bool {
 /// What to say of an account whose own calendars don't come from a calendar server set up here: a
 /// Google one's can't, and a Microsoft sign-in's, an Exchange server's and a JMAP account's come
 /// another way. The calendars it is given here are on another server. `None` for any other account.
-pub(crate) fn own_calendars_elsewhere(mailbox: &mailcraft_model::Mailbox, a: &Account) -> Option<&'static str> {
+pub(crate) fn own_calendars_elsewhere(a: &Account) -> Option<&'static str> {
     if is_google(a) {
         return Some(tl!("Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."));
     }
-    let another_way = a.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft)
-        || a.kind == AccountKind::Exchange
-        || mailbox.calendars.iter().any(|c| c.origin.account == a.id && !from_dav(mailbox, c));
+    let another_way =
+        a.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft) || matches!(a.kind, AccountKind::Exchange | AccountKind::Jmap);
     another_way.then(|| tl!("This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."))
 }
 
@@ -784,7 +783,7 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
     ui.horizontal(|ui| {
         ui.add_space(36.0);
         let (line, link) = match a.dav.as_ref() {
-            None if own_calendars_elsewhere(&app.session.mailbox, a).is_some() => {
+            None if own_calendars_elsewhere(a).is_some() => {
                 // (Its contacts too, but for one whose own server keeps them.)
                 let line = if a.may_have_contacts_in_dav() {
                     tl!("Calendars and contacts from another server: not set up")

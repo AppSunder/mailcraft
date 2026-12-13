@@ -257,9 +257,9 @@ impl About {
 }
 
 /// The events of the calendar that have a `UID`, best first: the copy that the server of the
-/// message's own account keeps, a series before its changed days. A calendar server's copy
-/// (#209) comes last: a later mail is about the meeting answered here, which it can change.
-fn with_uid<'a>(s: &'a Session, uid: &str, account: Id) -> Vec<&'a Event> {
+/// message's own account keeps, a series before its changed days. With `dav` those a calendar
+/// server (#209) has, without it the others.
+fn with_uid<'a>(s: &'a Session, uid: &str, account: Id, dav: bool) -> Vec<&'a Event> {
     let uid = uid.trim();
     if uid.is_empty() {
         return Vec::new();
@@ -268,29 +268,62 @@ fn with_uid<'a>(s: &'a Session, uid: &str, account: Id) -> Vec<&'a Event> {
     // and is replaced at its next refresh.)
     let same =
         |event: &&Arc<Event>| event.uid.trim().eq_ignore_ascii_case(uid) && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed());
-    let mut found: Vec<&Event> = s.mailbox.events.values().filter(same).map(Arc::as_ref).take(1_000).collect();
-    found.sort_by_key(|event| {
-        (of_dav(s, event), event.origin.account != account, event.recurrence.is_none() && !event.origin.series.is_empty(), event.start, event.id)
-    });
+    let mut found: Vec<&Event> =
+        s.mailbox.events.values().filter(same).map(Arc::as_ref).filter(|event| of_dav(s, event) == dav).take(1_000).collect();
+    found
+        .sort_by_key(|event| (event.origin.account != account, event.recurrence.is_none() && !event.origin.series.is_empty(), event.start, event.id));
     found
 }
 
-/// The event of the calendar that a message is about: the one with its `UID`; for one occurrence
-/// of a series, the event that occurrence has become, or else the series on that day.
+/// The event of the calendar that a message is about. A calendar server's copy (#209) is it only
+/// when nothing else here has the meeting's `UID`, which a later mail can change; and for an
+/// invitation, only when it is what the mail says ([`as_invited`]). Otherwise the invitation is
+/// answered as if the copy weren't there, and the meeting may be there twice.
 fn about(s: &Session, invitation: &Invitation) -> About {
-    let found = with_uid(s, &invitation.event.uid, invitation.account);
+    let copies = |dav: bool| {
+        let uid = |uid: &str| with_uid(s, uid, invitation.account, dav);
+        (uid(&invitation.event.uid), uid(&invitation.own_uid()))
+    };
+    let (found, own) = copies(false);
+    if !found.is_empty() || !own.is_empty() {
+        return about_among(s, invitation, &found, &own);
+    }
+    let (found, own) = copies(true);
+    let about = about_among(s, invitation, &found, &own);
+    if invitation.method != "REQUEST" || as_invited(s, invitation, about) { about } else { About::Nothing }
+}
+
+/// Whether a calendar server's copy of a meeting is what the invitation says: it has the same
+/// organizer, and is at the same instants (or on the same days). For a series the same rule,
+/// days left out and zone to repeat in; for one occurrence, that one's times.
+fn as_invited(s: &Session, invitation: &Invitation, about: About) -> bool {
+    let (Some(have), event) = (about.event().and_then(|id| s.mailbox.event(id)), &invitation.event) else { return false };
+    if !same_organizer(have, event) || have.all_day != event.all_day {
+        return false;
+    }
+    let here = remote::offset_of(s);
+    if let About::Occurrence(_, day) = about {
+        return have.occurrence_times(day, &here) == (event.start, event.end);
+    }
+    let days_out = |event: &Event| event.exceptions.iter().copied().collect::<std::collections::BTreeSet<Date>>();
+    let when = if event.all_day { (have.start, have.end) == (event.start, event.end) } else { have.instants(&here) == event.instants(&here) };
+    when && have.recurrence == event.recurrence && (event.recurrence.is_none() || (have.zone() == event.zone() && days_out(have) == days_out(event)))
+}
+
+/// Of `found`, the events with the message's `UID`, and `own`, those made of its one occurrence, the
+/// one it is about: the one with its `UID`; for one occurrence of a series, the event that
+/// occurrence has become, or else the series on that day.
+fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&Event]) -> About {
     let Some((written, day)) = &invitation.instance else {
         return found.first().map_or(About::Nothing, |event| About::Event(event.id));
     };
     let series = found.iter().find(|event| event.recurrence.is_some());
-    // An event of this computer's own that the occurrence was made into before. (A calendar
-    // server's only when the series here isn't another's: that one is what can be changed.)
-    let mine = |own: &&&Event| !of_dav(s, own) || series.is_none_or(|series| of_dav(s, series));
-    if let Some(own) = with_uid(s, &invitation.own_uid(), invitation.account).first().filter(mine) {
+    // An event of its own that the occurrence was made into before.
+    if let Some(own) = own.first() {
         return About::Event(own.id);
     }
     let Some(series) = series else {
-        return shown_occurrence(s, &found, written, *day, &invitation.event).map_or(About::Nothing, About::Event);
+        return shown_occurrence(s, found, written, *day, &invitation.event).map_or(About::Nothing, About::Event);
     };
     // The day as the series here names its days: a series that repeats in a zone of its own
     // has the day written there on the day here that its first occurrence is apart; a time in
@@ -706,10 +739,13 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     };
     // (A calendar server's copy of a meeting answered here is no other meeting, whichever of its
     // occurrences the message is about.)
+    let here = remote::offset_of(s);
     let same_uid = |other: &Event| {
-        let whole = other.uid.trim().eq_ignore_ascii_case(&event.uid) && invitation.instance.is_none();
-        let copy = || of_dav(s, other) && other.uid.split('#').next().is_some_and(|uid| uid.trim().eq_ignore_ascii_case(&event.uid));
-        !event.uid.is_empty() && (whole || copy())
+        let is = |uid: &str| uid.trim().eq_ignore_ascii_case(&event.uid);
+        // (An occurrence has the series' `UID`, `#` and its `RECURRENCE-ID`; any other `#` is the `UID`'s own.)
+        let one_of = || other.uid.rsplit_once('#').is_some_and(|(uid, written)| is(uid) && instance_day(written, &here).is_some());
+        let dav = of_dav(s, other);
+        !event.uid.is_empty() && ((is(&other.uid) && (dav || invitation.instance.is_none())) || (dav && one_of()))
     };
     let listed = |o: &Occurrence| {
         let other = s.mailbox.event(o.event)?;

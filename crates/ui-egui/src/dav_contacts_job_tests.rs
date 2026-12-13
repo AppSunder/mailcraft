@@ -195,3 +195,28 @@ fn a_contacts_job_that_came_to_nothing_is_asked_again_at_once() {
         assert_eq!(jobs.lock().unwrap().iter().filter(|c| **c).count(), 2, "its thread died: {died}");
     }
 }
+
+/// An account whose jobs keep dying waits its back-off, and another's contacts are read meanwhile.
+#[test]
+fn one_accounts_dying_jobs_leave_the_others_contacts_their_turn() {
+    let (mut a, first, _) = app(CONTACTS, DavProblem::None);
+    // (Settings changed once already: an answer says under which it was asked.)
+    a.execute("account.davSet", json!({"id": first, "username": "ada"})).unwrap();
+    let second =
+        a.execute("account.add", json!({"email": "grace@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("account.davSet", json!({"id": second, "contactHomes": [format!("{CONTACTS}/grace/")]})).unwrap();
+    a.passwords.insert(second, "mail".into());
+    let answers = a.services.dav.take().unwrap();
+    let asked: Arc<Mutex<Vec<(Id, bool)>>> = Arc::default();
+    let seen = asked.clone();
+    a.services.dav = Some(Box::new(move |job: DavJob| {
+        seen.lock().unwrap().push((job.ask.account, job.ask.contacts));
+        if job.ask.account == first { std::sync::mpsc::channel().1 } else { answers(job) }
+    }));
+    for _ in 0..8 {
+        turn(&mut a);
+    }
+    let count = |what| asked.lock().unwrap().iter().filter(|j| **j == what).count();
+    assert_eq!((count((first, true)), count((second, true))), (1, 1), "{:?}", asked.lock().unwrap());
+    assert!(a.session.mailbox.contacts.values().any(|c| c.origin.account == second));
+}

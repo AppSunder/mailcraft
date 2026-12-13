@@ -150,6 +150,33 @@ fn the_status_says_nothing_before_a_read_and_names_the_trouble_after_one() {
     assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), Some("The server wouldn't sign in."));
 }
 
+/// What is read is counted: an Exchange server's account has its contacts there, so an address
+/// book of another server isn't.
+#[test]
+fn address_books_are_counted_where_they_are_read() {
+    use mailcraft_model::AccountKind::{Exchange, Imap};
+    let (mut a, id) = app();
+    let collection = |href: &str, contacts| mailcraft_model::DavCollectionState { href: href.into(), contacts, ..Default::default() };
+    let (calendar, book) = (collection("/cal/", false), collection("/card/", true));
+    let one = Some("1 calendar or address book read");
+    for (kind, collections, said) in [
+        (Imap, vec![calendar.clone(), book.clone()], Some("2 calendars and address books read")),
+        (Imap, vec![book.clone()], one),
+        (Exchange, vec![calendar, book.clone()], one),
+        (Exchange, vec![book], None),
+    ] {
+        let account = a.session.mailbox.account_mut(id).unwrap();
+        account.kind = kind;
+        account.dav = Some(mailcraft_model::DavServer {
+            collections,
+            calendar_homes: vec![format!("{CAL}/")],
+            contact_homes: vec![format!("{CARD}/")],
+            ..Default::default()
+        });
+        assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), said, "{kind:?}");
+    }
+}
+
 /// An address with no calendars at it is said to be the trouble, and Find is named; once another is
 /// saved, its first read doesn't wait for the old one's back-off (#2689).
 #[test]
@@ -1162,11 +1189,11 @@ fn the_window_says_when_a_contacts_address_is_not_read() {
 #[test]
 fn an_account_with_calendars_of_its_own_is_asked_for_another_servers() {
     let (mut a, id) = app();
-    let told = |a: &MailApp| own_calendars_elsewhere(&a.session.mailbox, a.session.mailbox.account(id).unwrap());
+    let told = |a: &MailApp| own_calendars_elsewhere(a.session.mailbox.account(id).unwrap());
     let own = |a: &MailApp| DavSettings::open(a, id).unwrap().own_password();
     assert!(told(&a).is_none() && !own(&a));
     let plain = a.session.mailbox.account(id).unwrap().clone();
-    let changes: [(&str, bool, fn(&mut mailcraft_model::Account)); 5] = [
+    let changes: [(&str, bool, fn(&mut mailcraft_model::Account)); 6] = [
         ("Google's sign-in", true, |a| {
             a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Google, ..Default::default() })
         }),
@@ -1176,6 +1203,8 @@ fn an_account_with_calendars_of_its_own_is_asked_for_another_servers() {
             a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() })
         }),
         ("an Exchange server", false, |a| a.kind = mailcraft_model::AccountKind::Exchange),
+        // (Also before its calendars were read.)
+        ("JMAP", false, |a| a.kind = mailcraft_model::AccountKind::Jmap),
     ];
     for (which, google, change) in changes {
         *a.session.mailbox.account_mut(id).unwrap() = plain.clone();
@@ -1183,16 +1212,6 @@ fn an_account_with_calendars_of_its_own_is_asked_for_another_servers() {
         assert_eq!(told(&a).map(|line| line.contains("Google")), Some(google), "{which}");
         assert!(own(&a), "{which}");
     }
-    // A JMAP account once its own server's calendars are here; a calendar server's say nothing.
-    *a.session.mailbox.account_mut(id).unwrap() = mailcraft_model::Account { kind: mailcraft_model::AccountKind::Jmap, ..plain };
-    assert!(told(&a).is_none());
-    let origin = mailcraft_model::Origin { account: id, id: format!("{CAL}/ada/"), ..Default::default() };
-    a.session.mailbox.calendars.push(mailcraft_model::Calendar { id: 900, origin, ..Default::default() });
-    let collections = vec![mailcraft_model::DavCollectionState { href: format!("{CAL}/ada/"), ..Default::default() }];
-    a.session.mailbox.account_mut(id).unwrap().dav = Some(mailcraft_model::DavServer { collections, ..Default::default() });
-    assert!(told(&a).is_none());
-    a.session.mailbox.account_mut(id).unwrap().dav = None;
-    assert!(told(&a).is_some());
 }
 
 /// Find looks for nothing from a Google account's own address, whatever password there is: only
@@ -1216,7 +1235,7 @@ fn info_offers_contacts_only_where_they_are_read() {
     let (mut a, id) = app();
     let t = crate::theme::Tokens::light();
     let plain = a.session.mailbox.account(id).unwrap().clone();
-    let changes: [(&str, &str, fn(&mut mailcraft_model::Account)); 4] = [
+    let changes: [(&str, &str, fn(&mut mailcraft_model::Account)); 5] = [
         ("an ordinary one", "Calendars and contacts: not set up", |_| {}),
         ("Gmail with an app password", "Calendars and contacts from another server: not set up", |a| {
             a.incoming.as_mut().unwrap().host = "imap.gmail.com".into()
@@ -1225,6 +1244,8 @@ fn info_offers_contacts_only_where_they_are_read() {
             a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() })
         }),
         ("an Exchange server", "Calendars from another server: not set up", |a| a.kind = mailcraft_model::AccountKind::Exchange),
+        // (None of its calendars is here yet.)
+        ("a JMAP account", "Calendars from another server: not set up", |a| a.kind = mailcraft_model::AccountKind::Jmap),
     ];
     for (which, line, change) in changes {
         let mut account = plain.clone();
@@ -1241,7 +1262,7 @@ fn info_offers_contacts_only_where_they_are_read() {
 fn the_window_says_before_save_that_it_cannot_be_undone() {
     let (mut a, id) = app();
     let t = crate::theme::Tokens::light();
-    for kind in [mailcraft_model::AccountKind::Imap, mailcraft_model::AccountKind::Exchange] {
+    for kind in [mailcraft_model::AccountKind::Imap, mailcraft_model::AccountKind::Exchange, mailcraft_model::AccountKind::Jmap] {
         a.session.mailbox.account_mut(id).unwrap().kind = kind;
         let mut d = DavSettings::open(&a, id).unwrap();
         d.contacts = format!("{CARD}/ada/");

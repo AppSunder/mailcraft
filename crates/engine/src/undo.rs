@@ -849,13 +849,12 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
             }
         }
     }
-    // A calendar server's calendar that is here again and wasn't now comes back without its events
-    // (#209): it is read from the start, not from where a read had got to.
-    let back: BTreeSet<(Id, &str)> =
-        out.calendars.iter().filter(|c| now.calendar(c.id).is_none()).map(|c| (c.origin.account, c.origin.id.as_str())).collect();
+    // A calendar server's calendar that comes back without its events (#209) is read from the start,
+    // not from where a read had got to.
+    let back: BTreeSet<(Id, String)> = dav_back(out, now).map(|(account, href)| (account, href.to_string())).collect();
     for account in &mut out.accounts {
         let id = account.id;
-        for state in account.dav.iter_mut().flat_map(|d| &mut d.collections).filter(|state| back.contains(&(id, state.href.as_str()))) {
+        for state in account.dav.iter_mut().flat_map(|d| &mut d.collections).filter(|state| back.contains(&(id, state.href.clone()))) {
             state.sync_token.clear();
             state.ctag.clear();
         }
@@ -865,6 +864,13 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     out.event_changes = by_events(then, &now.event_changes, |c| c.event, mine, |c| accounts.contains(&c.account));
     let then = std::mem::take(&mut out.event_checks);
     out.event_checks = by_events(then, &now.event_checks, |c| c.event, mine, |c| accounts.contains(&c.account));
+}
+
+/// The calendars from a calendar server (#209) that an undo (or redo) from `now` to `out` has again, by
+/// account and address: they weren't here, or were the mailbox's own by then under the same id.
+pub(crate) fn dav_back<'a>(out: &'a Mailbox, now: &'a Mailbox) -> impl Iterator<Item = (Id, &'a str)> {
+    let same = |c: &Calendar| now.calendar(c.id).is_some_and(|n| (n.origin.account, &n.origin.id) == (c.origin.account, &c.origin.id));
+    out.calendars.iter().filter(move |c| crate::cmd::remote::from_dav(out, c) && !same(c)).map(|c| (c.origin.account, c.origin.id.as_str()))
 }
 
 /// Whether an undo (or redo) to `then` of a change that did `touched` has the event `id` as `then`
