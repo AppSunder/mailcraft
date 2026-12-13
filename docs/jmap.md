@@ -26,12 +26,30 @@ to its server, and sends mail through it. The command line has no way to reach a
   `mailboxIds`, `keywords`, `size`, `receivedAt`, `sentAt`, `subject`, `from`, `to`, `messageId` and
   `references`.) The rest is in the message, which comes down whole as any other does and is opened
   as any Encrypted message is: in the desktop app, when you open it, with a key GnuPG has on
-  this computer. Then the list shows its first words and its paperclip, and its Cc and Reply-To are
-  shown; all of that is in memory only and goes when the app closes, or sooner when many others are
-  opened after it. Until then its row says neither. With no key at hand the message says that it
-  can't be opened and why, and stays as it is. What the server listed stays, also where the header
-  of the encrypted message says less. A search runs on this computer, as it does for every JMAP
-  account, and finds such a message by what the server lists of it, not by its encrypted text.
+  this computer. Then the list shows its first words and its paperclip, and the message its Cc; all
+  of that is in memory only and goes when the app closes, or sooner when many others are opened
+  after it. Until then its row says neither. With no key at hand the message says that it
+  can't be opened and why, and stays as it is; the browser build has no keys, so there the bar above
+  every such message says so. What the server listed stays, also where the header
+  of the encrypted message says less.
+  - **A reply goes to who the server lists.** A Cc or a Reply-To known only from inside the
+    encryption is not put into a reply, as a draft is saved and an agent may read it: the window the
+    reply is written in says that people were left out, without naming them, while the message has
+    been open in this run of the app. (A draft closed and opened again doesn't say it.)
+  - **What the server can't say is never taken for "no".** Whether such a message has files, what its
+    text and header say, whether it is a meeting request or an automatic reply, its sensitivity and who
+    its Cc names are not known, downloaded or not. A rule with a condition or an exception on an
+    attachment, on words in the body, on a header, on a meeting request, on an automatic reply or on
+    sensitivity does nothing to these messages. The same goes for "sent only to me", "my name is in the
+    Cc box" and "in the To or Cc box", and for people or words in the recipients unless the To has them;
+    and for importance, unless it is known to be high or low. (Words in the subject or the body are
+    found in the subject; as an exception, not finding them there settles nothing.) Rules on the sender,
+    the subject, the To alone ("not sent to me" too), the date and the size work; the size is that of the
+    encrypted message.
+  - **A search** runs on this computer, as it does for every JMAP account, and finds such a message by
+    what the server lists of it, not by its encrypted text. Neither `hasattachment:yes` nor
+    `-hasattachment:yes` finds it, the list's filter for attachments leaves it out, and Arrange By
+    Attachments puts it with the messages that show none.
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
   and mail gone from a mailbox small enough to be read whole in a run (no more messages than
   Messages to download per folder, nor than the server takes in one request).
