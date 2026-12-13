@@ -442,6 +442,46 @@ fn a_signers_certificate_is_framed() {
     assert!(bare.is_empty(), "{bare:?}");
 }
 
+/// The titles of meetings whose answers are given up with a calendar server's settings are an
+/// organizer's words.
+#[test]
+fn the_meetings_a_server_change_leaves_unanswered_are_framed() {
+    use mailcraft_engine::model::{self, remote};
+    for (command, homes) in [("account.davOff", None), ("account.davSet", Some("https://other.example.org/cal/"))] {
+        let mut f = fixture();
+        let home = "https://dav.example.org/cal/ada/";
+        f.session.switch_dav(Some("1"));
+        let account = f.session.mailbox.account_mut(f.account).unwrap();
+        account.kind = model::AccountKind::Imap;
+        account.dav = Some(model::DavServer {
+            calendar_homes: vec![home.into()],
+            collections: vec![model::DavCollectionState { href: format!("{home}work/"), ..Default::default() }],
+            ..Default::default()
+        });
+        f.session.mailbox.event_changes.push(remote::EventChange {
+            account: f.account,
+            kind: remote::EventChangeKind::Respond,
+            remote: format!("{home}work/m.ics"),
+            base: Some(Box::new(model::Event { title: marked("title"), ..Default::default() })),
+            ..Default::default()
+        });
+        let mut params = json!({"id": f.account});
+        if let Some(home) = homes {
+            params["calendarHomes"] = json!([home]);
+        }
+        let mut h = Headless::new(f.session, mailcraft_engine::agent::Class::ALL.to_vec());
+        let r = call_tool(&mut h, &Policy::default(), "execute", &json!({"command": command, "params": params}));
+        let text = r.content[0]["text"].as_str().unwrap();
+        assert!(!r.is_error, "{command}: {text}");
+        let said: Value = serde_json::from_str(text).unwrap();
+        let title = said["unanswered"][0].as_str().unwrap();
+        assert!(title.starts_with(UNTRUSTED_OPEN) && title.ends_with(UNTRUSTED_CLOSE), "{command}: {title}");
+        let mut bare = Vec::new();
+        bare_marks(&said, "", &mut bare);
+        assert!(bare.is_empty() && said["untrusted"] == json!(true), "{command}: {bare:?}");
+    }
+}
+
 /// A host that answers every method with `answer`, a window and all.
 struct Answering(Value);
 
@@ -965,6 +1005,9 @@ const WRITTEN_PARAMS: &[&str] = &[
     // `compose.sign`'s answer: the label of the key the account signs with (#30). The key itself
     // is chosen only in the window (`account.setSigning` is never an agent's).
     "key",
+    // The titles of meetings whose answers go with a calendar server's settings (`account.davSet`,
+    // `account.davOff`): an organizer wrote them, so they are framed, and nothing takes them back.
+    "unanswered",
 ];
 
 #[test]
