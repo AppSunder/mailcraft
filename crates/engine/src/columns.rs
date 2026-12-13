@@ -206,7 +206,12 @@ pub fn sorts_with_files(m: &mailcraft_model::Message) -> bool {
 /// What the message's server last said of whether it has attachments (or, once some were removed
 /// here, what its parts said then), while that speaks for it: not for a draft, which is written
 /// here and goes up later, so that the server's answer lags behind its files.
+/// None to show for one whose server can't say ([`mailcraft_model::Message::parts_sealed`], #1520): its parts
+/// are the encrypted message, and say nothing of its files.
 fn server_answer(m: &mailcraft_model::Message) -> Option<bool> {
+    if m.parts_sealed {
+        return Some(false);
+    }
     m.attachments_changed_here.or(m.server_attachments).filter(|_| !m.draft)
 }
 

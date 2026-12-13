@@ -306,6 +306,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             None => {
                 let mut message = new_message(folder, &page.folder, there);
                 message.server_attachments = message.server_attachments.filter(|_| answers);
+                message.parts_sealed = mb.account(account).is_some_and(|a| a.encrypted_bodies);
                 // New to this mailbox and in Sent Items, it was sent: Exchange files the copy of a
                 // message sent as MIME (`sendMail`, how a message never saved as a draft goes;
                 // #611) under an id this mailbox has never seen, with `isDraft` still true, and it
@@ -871,7 +872,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     let keeps_header = mb.message(here).is_some_and(|m| mb.keeps_header_as_it_came(m.account));
     // What a server that stores messages encrypted lists of one is what it was told of it; the header of
     // the encrypted bytes may say less ("..." for the subject), so what was listed stays (#1520).
-    let keeps_listed = mb.message(here).and_then(|m| mb.account(m.account)).is_some_and(|a| a.encrypted_bodies);
+    let keeps_listed = mb.account(account).is_some_and(|a| a.encrypted_bodies);
     let m = mb.message_mut(here).ok()?;
     // Check again asked for the bytes it came as alone (#30), or a move asked the copy it came
     // from for them: nothing else of it changes. Unless the server has had another version of it
@@ -895,9 +896,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // them the download doesn't give, which stays as the listing said (#566).
     let listed =
         (read.to.is_empty() && !m.to.is_empty()) || (read.cc.is_empty() && !m.cc.is_empty()) || (read.subject.is_empty() && !m.subject.is_empty());
-    // (A server that stores messages encrypted lists no Cc, and its header may name none either: who else
-    // it went to is then known only once it is open, so a rule still can't tell.)
-    let listing_cut = m.headers_cut && (listed || (keeps_listed && read.cc.is_empty()));
+    let listing_cut = m.headers_cut && listed;
     if keeps_listed {
         if !m.message_id.is_empty() {
             read.message_id.clone_from(&m.message_id);
@@ -916,6 +915,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
             read.date = m.date;
         }
     }
+    m.parts_sealed = keeps_listed;
     m.message_id = read.message_id;
     m.in_reply_to = read.in_reply_to;
     m.references = read.references;

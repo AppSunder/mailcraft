@@ -30,7 +30,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use mailcraft_model::digital_signature::{DigitalSignature, SignatureFormat};
-use mailcraft_model::{Id, Message};
+use mailcraft_model::{Address, Id, Message};
 use zeroize::Zeroizing;
 
 use crate::{Part, Session};
@@ -435,13 +435,18 @@ impl Session {
     /// message that isn't one, or has been asked for already (a failed one is asked for again
     /// only after [`Session::forget_decryption`]).
     pub fn begin_decrypt(&mut self, id: Id) -> Option<DecryptJob> {
+        self.begin_decrypt_in(id, cfg!(target_arch = "wasm32"))
+    }
+
+    /// [`Session::begin_decrypt`] in the browser, or not.
+    pub(crate) fn begin_decrypt_in(&mut self, id: Id, browser: bool) -> Option<DecryptJob> {
         let Decryption::Waiting(format) = self.decryption(id) else { return None };
         let m = self.mailbox.messages.get(&id)?;
         let basis = self.decryptions.basis_of(m);
         // Never in the browser: there the bytes of a message aren't hashed, so other bytes of the
         // same size couldn't be told from those that were opened (see `Decryptions::basis_of`). No
         // key is at hand there either, which is what its bar then says.
-        if cfg!(target_arch = "wasm32") {
+        if browser {
             self.decryptions.note(id, Entry::Failed(format, Failure::Unavailable, basis));
             return None;
         }
@@ -525,7 +530,9 @@ impl Session {
         view.hidden_text = d.hidden_text.clone();
         view.attachments = d.outside_files.iter().chain(d.attachments.iter()).cloned().collect();
         view.body = d.body.clone();
-        if self.stored_encrypted_by_server(stored) {
+        if stored.parts_sealed {
+            // (What it has is known, once it is open.)
+            view.parts_sealed = false;
             for (shown, inside) in [(&mut view.cc, &d.cc), (&mut view.bcc, &d.bcc), (&mut view.reply_to, &d.reply_to)] {
                 if shown.is_empty() {
                     shown.clone_from(inside);
@@ -537,22 +544,41 @@ impl Session {
         Some(view)
     }
 
-    /// Whether `m` is of an account whose server stores every message encrypted (#1520).
-    fn stored_encrypted_by_server(&self, m: &Message) -> bool {
-        self.mailbox.account(m.account).is_some_and(|a| a.encrypted_bodies)
-    }
-
     /// What the window's list says of the text and files of `m`, when its server stores every message
     /// encrypted and can't say: what `m` opened to, while it is open. `None` for any other message, and
-    /// for one that isn't open ([`Session::row_sealed`]).
+    /// for one that isn't open, whose row says neither ([`Message::parts_sealed`]).
     pub fn row_view(&self, m: &Message) -> Option<Arc<Message>> {
-        self.stored_encrypted_by_server(m).then(|| self.decrypted_message(m.id)).flatten()
+        m.parts_sealed.then(|| self.decrypted_message(m.id)).flatten()
     }
 
-    /// Whether the files here of `m` are the encrypted message itself, and none of its own, as every
-    /// message of a server that stores them encrypted has: its row wears no paperclip for them.
-    pub fn row_sealed(&self, m: &Message) -> bool {
-        self.stored_encrypted_by_server(m) && looks_encrypted(m)
+    /// Note on every reply being written whether the message it answers names people only inside its
+    /// encryption whom the reply leaves out ([`crate::Compose::names_left_out`], #1520): they aren't put in
+    /// it, since a draft is saved and an agent may read it. Asked by the window once a frame; what was
+    /// noted stays when the message is let go of meanwhile, and goes when they were added.
+    pub fn note_names_left_out(&mut self) {
+        let noted: Vec<(u64, bool)> = self.all_composing().filter_map(|c| Some((c.id, self.leaves_names_out(c)?))).collect();
+        for c in self.compose.iter_mut().chain(self.composing.iter_mut()) {
+            if let Some((_, left_out)) = noted.iter().find(|(id, _)| *id == c.id) {
+                c.names_left_out = *left_out;
+            }
+        }
+    }
+
+    /// Whether the reply `c` leaves out somebody its message names only inside its encryption, in
+    /// Reply-To or, for a reply to all, in Cc; `None` when the message isn't open.
+    fn leaves_names_out(&self, c: &crate::Compose) -> Option<bool> {
+        let all = match c.mode {
+            crate::ComposeMode::Reply => false,
+            crate::ComposeMode::ReplyAll => true,
+            _ => return None,
+        };
+        let stored = self.mailbox.message(c.source?)?;
+        let view = self.row_view(stored)?;
+        let written: Vec<Address> = [&c.to, &c.cc, &c.bcc].into_iter().flat_map(|line| Address::parse_list(line)).collect();
+        let in_reply = |a: &Address| stored.reply_to.iter().chain(&stored.cc).chain(&written).any(|x| x.same_mailbox(a));
+        let mut inside = view.reply_to.iter().chain(view.cc.iter().filter(|_| all));
+        // (Nor the owner, whom a reply leaves out as ever.)
+        Some(inside.any(|a| !in_reply(a) && !crate::cmd::compose::answers_as(self, stored.account, &a.email)))
     }
 
     /// Whether what message `id` opened to may fetch anything from the web: only an encryption

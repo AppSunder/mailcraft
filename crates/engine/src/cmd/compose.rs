@@ -290,7 +290,7 @@ fn is_owners(s: &Session, email: &str) -> bool {
 /// account's own and its sender addresses, and for a shared mailbox and the account it is opened
 /// through, each other's. Reply All leaves these out and keeps the owner's other accounts as any
 /// other recipient, as Outlook does (#1874). Mail of an account that is gone: any of the owner's.
-fn answers_as(s: &Session, account: Id, email: &str) -> bool {
+pub(crate) fn answers_as(s: &Session, account: Id, email: &str) -> bool {
     let Some(a) = s.mailbox.account(account) else { return is_owners(s, email) };
     let sign_in = a.shared_of.unwrap_or(a.id);
     s.mailbox.accounts.iter().any(|a| (a.id == sign_in || a.shared_of == Some(sign_in)) && a.sends_as(email))

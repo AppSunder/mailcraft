@@ -752,9 +752,7 @@ fn the_row_of_an_opened_message_shows_its_words_only_where_the_server_cant_say()
     for by_server in [true, false] {
         let (mut app, ids, _) = app_with(1);
         app.overlay_scroll_bars = false;
-        for a in &mut app.session.mailbox.accounts {
-            a.encrypted_bodies = by_server;
-        }
+        app.session.mailbox.message_mut(ids[0]).unwrap().parts_sealed = by_server;
         app.session.mailbox_changed();
         let mut harness = egui_kittest::Harness::builder()
             .with_accessibility_check(false)

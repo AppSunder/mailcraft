@@ -194,9 +194,9 @@ impl Fields {
 }
 
 impl Fields {
-    /// The fields `server` parsed for the client (RFC 8621 §4.1.2). Recipients and a subject it doesn't
-    /// serve are left out (`cut`), as ones past what is kept are: they are in the message, and a rule that
-    /// reads them can't tell before it is here.
+    /// The fields `server` parsed for the client (RFC 8621 §4.1.2). A To and a subject it doesn't
+    /// serve are left out (`cut`), as ones past what is kept are. Not the Cc, which the engine knows such a
+    /// server doesn't list (`mailcraft_model::Message::parts_sealed`).
     fn parsed(entry: &Value, server: &EncryptedBodies) -> Fields {
         let list = |property: &str| entry.get(property).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
         fn text(value: Option<&Value>) -> &str {
@@ -214,7 +214,7 @@ impl Fields {
             to: people("to"),
             cc: people("cc"),
             date: Some(text(entry.get("sentAt"))).filter(|date| date.len() <= MAX_DATE).and_then(|date| mailcraft_time::iso_to_timestamp(date, 0)),
-            cut: ["subject", "to", "cc"].iter().any(|property| !server.serves(property))
+            cut: ["subject", "to"].iter().any(|property| !server.serves(property))
                 || [list("to"), list("cc")].iter().any(|people| people.len() > MAX_PEOPLE)
                 || longer_than(subject, MAX_TEXT),
         }

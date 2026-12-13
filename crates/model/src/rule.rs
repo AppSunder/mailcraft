@@ -265,7 +265,8 @@ pub struct RuleClock {
 /// ([`Message::shown_text`]), never a text part the owner isn't shown.
 /// Worked out once for all the rules ([`Matching::shown`]) when it is given.
 fn own_text<'a>(m: &'a Message, how: &Matching<'a>) -> std::borrow::Cow<'a, str> {
-    if m.not_downloaded > 0 || m.kept.as_deref().is_some_and(|k| k.failed) {
+    // (Nor is the text beside an encrypted message its own, [`Message::parts_sealed`].)
+    if m.parts_sealed || m.not_downloaded > 0 || m.kept.as_deref().is_some_and(|k| k.failed) {
         "".into()
     } else {
         how.shown.map_or_else(|| m.shown_text(), std::borrow::Cow::Borrowed)
@@ -438,7 +439,8 @@ impl Condition {
         // me" of a Cc that was cut too.)
         !m.stale
             && self.matches_in(m, how)
-            && !(matches!(self, Condition::Sensitivity(_) | Condition::NotToMe | Condition::SentOnlyToMe) && self.unread_in(m))
+            && !(matches!(self, Condition::Sensitivity(_) | Condition::Importance(_) | Condition::NotToMe | Condition::SentOnlyToMe)
+                && self.unread_in(m))
     }
 
     /// Whether it can't be told of `m` yet: it reads what isn't here, of a message only part of
@@ -447,6 +449,27 @@ impl Condition {
     pub fn unread_in(&self, m: &Message) -> bool {
         if m.stale {
             return true;
+        }
+        // Nor what is inside its encryption, however much of it is here: its server couldn't say, and the
+        // parts and the header it comes as are the encrypted message's (#1520). (A word or a person
+        // found in what is readable holds all the same, [`Condition::holds_in`].)
+        if m.parts_sealed {
+            match self {
+                Condition::HasAttachment
+                | Condition::BodyContains(_)
+                | Condition::SubjectOrBodyContains(_)
+                | Condition::HeaderContains(_)
+                | Condition::MeetingRequest
+                | Condition::AutomaticReply
+                | Condition::Sensitivity(_) => return true,
+                Condition::Importance(_) if m.importance == Importance::Normal => return true,
+                Condition::ToContains(_) | Condition::SentTo(_) | Condition::SentOnlyToMe | Condition::CcMe | Condition::ToOrCcMe
+                    if m.cc.is_empty() =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
         }
         match self {
             // A server's list says whether there are attachments; the headers of a message too

@@ -174,8 +174,9 @@ fn a_message_is_listed_by_the_fields_the_server_keeps_readable() {
     assert_eq!(encrypted.to.iter().map(|a| a.email.as_str()).collect::<Vec<_>>(), [ME, "bo@example.org"]);
     assert_eq!((encrypted.sent, encrypted.received, encrypted.server.read), (plain.sent, plain.received, Some(true)));
     assert_eq!((&encrypted.server.thread, encrypted.server.size), (&plain.server.thread, plain.server.size));
-    // Nothing is guessed of the rest: no preview, no word on attachments, and recipients not told in full.
-    assert_eq!((encrypted.preview.as_str(), encrypted.has_attachments, encrypted.cc.len(), encrypted.cut), ("", None, 0, true));
+    // Nothing is guessed of the rest: no preview, no word on attachments, and its Cc (a rule that reads the Cc can't
+    // tell: `mailcraft_model::Message::parts_sealed`). Its To and its subject are whole.
+    assert_eq!((encrypted.preview.as_str(), encrypted.has_attachments, encrypted.cc.len(), encrypted.cut), ("", None, 0, false));
     assert_eq!((plain.has_attachments, plain.cc.len(), plain.cut), (Some(false), 1, false));
 }
 
@@ -234,7 +235,7 @@ proptest! {
             let m = message::whole("E1", "M1", &entry, Marks::default(), server);
             prop_assert!(m.subject.chars().count() <= 998 && !m.subject.contains(['\r', '\n']));
             prop_assert!(m.message_id.chars().count() <= 998 && !m.message_id.contains(char::is_whitespace));
-            prop_assert!(m.to.len() <= 500 && m.cut);
+            prop_assert!(m.to.len() <= 500);
         }
     }
 }

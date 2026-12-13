@@ -874,6 +874,11 @@ pub struct Compose {
     /// `Some(false)` it couldn't be taken out here, and it is still there, in Drafts. Not kept.
     #[serde(skip)]
     pub clear_copy_deleted: Option<bool>,
+    /// The message it answers names people only inside its encryption whom this reply leaves out
+    /// ([`Session::note_names_left_out`], #1520): the window says so, without their names. Not kept,
+    /// and told to no command.
+    #[serde(skip)]
+    pub names_left_out: bool,
     /// Delay Delivery (#950, `compose.delay`): the message is not sent before this time (seconds
     /// since 1970). A time that has passed by the time of Send is no delay.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5738,6 +5743,7 @@ fn changes_owners_message(before: Option<&Compose>, now: Option<&Compose>) -> bo
     (saved.dirty, saved.draft, saved.autosaved) = (now.dirty, now.draft, now.autosaved);
     // (What a save kept of it, and of a copy a server had, is the save's, not the owner's edit.)
     (saved.draft_sealed, saved.clear_copy_deleted) = (now.draft_sealed, now.clear_copy_deleted);
+    saved.names_left_out = now.names_left_out;
     saved != *now && !as_it_was(&saved, now)
 }
 

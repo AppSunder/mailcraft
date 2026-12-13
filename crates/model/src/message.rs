@@ -508,6 +508,12 @@ pub struct Message {
     /// finds it; once it is fetched its own attachments say.
     #[serde(skip_serializing_if = "is_false")]
     pub attachments_on_server: bool,
+    /// Its server stores it encrypted to the owner and lists neither its text, its files nor its Cc
+    /// (#1520): the parts it comes as are the encrypted message, not its own. So what its files and
+    /// text are is not known here, fetched or not: never taken for "none". Goes with the message
+    /// wherever it is moved or copied; a draft written here, or saved here again, says what it has.
+    #[serde(skip_serializing_if = "is_false")]
+    pub parts_sealed: bool,
     /// What a Microsoft account's server last said of whether it has attachments (Graph's
     /// `hasAttachments`), kept once it is fetched: a meeting invitation's own calendar part isn't
     /// one, a calendar file attached to it is, as the target's Arrange By Attachments has it
@@ -858,8 +864,10 @@ impl Message {
 
     /// Whether the attachment list has something, or, for a message not fetched yet, the server
     /// said it will ([`Message::attachments_on_server`]).
+    /// `false` too for one whose server can't say ([`Message::parts_sealed`]): it shows no paperclip, but a
+    /// rule or a search must not take that for "has none".
     pub fn has_attachments(&self) -> bool {
-        (self.unfetched && self.attachments_on_server) || self.listed_attachments().next().is_some()
+        !self.parts_sealed && ((self.unfetched && self.attachments_on_server) || self.listed_attachments().next().is_some())
     }
 
     /// The attachments the attachment list shows, with their index: everything except pictures

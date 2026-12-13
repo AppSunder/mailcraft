@@ -4,9 +4,9 @@
 //! what it listed, what the window's list says of a message once it is open, and that none of it is
 //! written, searched or given to an agent. The host that holds the keys is played by the tests.
 
-use mailcraft_model::Message;
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::sync::{GraphFetched, GraphMessage};
+use mailcraft_model::{Action, Address, Condition, Importance, Message, Rule, Sensitivity};
 use serde_json::json;
 use zeroize::Zeroizing;
 
@@ -74,7 +74,7 @@ fn what_the_server_listed_stays_when_the_message_comes_down() {
     let m = s.mailbox.message(id).unwrap();
     assert_eq!((m.subject.as_str(), m.from.email.as_str(), m.to[0].email.as_str()), ("Minutes", "zoe@example.org", ME));
     assert_eq!((m.message_id.as_str(), m.date), ("E1@example.org", 1_791_993_600 - 60));
-    assert!(!m.unfetched && m.headers_cut && m.has_original());
+    assert!(!m.unfetched && !m.headers_cut && m.parts_sealed && m.has_original());
     // Any other server's message is what its bytes say, as before.
     let (s, _, id) = with_message(false, blob());
     let m = s.mailbox.message(id).unwrap();
@@ -85,7 +85,7 @@ fn what_the_server_listed_stays_when_the_message_comes_down() {
 fn the_row_of_an_opened_message_says_what_it_opened_to_in_memory_only() {
     let (mut s, _, id) = with_message(true, blob());
     let stored = s.mailbox.message(id).unwrap().clone();
-    assert!(row(&s, id).is_none() && s.row_sealed(&stored), "not open: no line, and no paperclip for its encrypted part");
+    assert!(row(&s, id).is_none() && !crate::columns::has_files(&stored), "not open: no line, and no paperclip for its encrypted part");
     let before = crate::io::write_mailbox(&s.mailbox).unwrap();
     let steps = s.history.len();
     finish(&mut s, id, Ok(inside()));
@@ -100,7 +100,7 @@ fn the_row_of_an_opened_message_says_what_it_opened_to_in_memory_only() {
     assert_eq!(crate::io::write_mailbox(&s.mailbox).unwrap(), before);
     assert_eq!(s.history.len(), steps);
     for (command, params) in [("mail.get", json!({"id": id})), ("mail.list", json!({})), ("mail.viewSource", json!({"id": id}))] {
-        let out = s.run(command, &params).map(|v| v.to_string()).unwrap_or_default();
+        let out = s.run(command, &params).unwrap().to_string();
         assert!(!out.contains("4417") && !out.contains("plan.pdf") && !out.contains("cy@example.org"), "{command}: {out}");
     }
     // Let go of, the row says nothing again.
@@ -111,7 +111,7 @@ fn the_row_of_an_opened_message_says_what_it_opened_to_in_memory_only() {
 #[test]
 fn a_message_of_any_other_server_has_the_row_it_had() {
     let (mut s, _, id) = with_message(false, blob());
-    assert!(!s.row_sealed(s.mailbox.message(id).unwrap()));
+    assert!(!s.mailbox.message(id).unwrap().parts_sealed);
     finish(&mut s, id, Ok(inside()));
     assert!(row(&s, id).is_none());
     let view = s.decrypted_message(id).unwrap();
@@ -125,7 +125,7 @@ fn a_message_no_key_opens_or_that_is_garbled_stays_as_it_is_and_can_be_tried_aga
         let before = s.mailbox.message(id).unwrap().clone();
         finish(&mut s, id, Err(why.clone()));
         assert_eq!(s.decryption(id), Decryption::Failed(SignatureFormat::OpenPgp, why));
-        assert!(row(&s, id).is_none() && s.row_sealed(&before));
+        assert!(row(&s, id).is_none() && !crate::columns::has_files(&before));
         assert_eq!(*s.mailbox.message(id).unwrap(), before);
         s.forget_decryption(id);
         finish(&mut s, id, Ok(inside()));
@@ -151,4 +151,179 @@ fn a_search_of_the_text_is_done_here_without_a_word_of_the_server() {
         let found = s.run("mail.list", &json!({"query": query})).unwrap();
         assert_eq!(found["messages"].as_array().map(Vec::len), Some(0), "{query}: what it opened to isn't searched");
     }
+}
+
+/// Mail of such an account, or of another whose server says it has no file, with `rule` there before it:
+/// as it was listed, then with its message here, then after Run Rules Now. Whether the rule acted by then.
+fn acted(encrypted: bool, mime: Vec<u8>, conditions: Vec<Condition>, exceptions: Vec<Condition>) -> [bool; 3] {
+    let (mut s, account) = session();
+    apply_jmap_mail(&mut s, JmapMailResult { encrypted_bodies: Some(encrypted), ..piece(account) }).unwrap();
+    s.mailbox.rules.push(Rule {
+        id: 1,
+        name: "R".into(),
+        enabled: true,
+        conditions,
+        exceptions,
+        actions: vec![Action::Delete],
+        ..Default::default()
+    });
+    let says = (!encrypted).then_some(false);
+    let listed = GraphMessage {
+        preview: String::new(),
+        has_attachments: says,
+        to: vec![Address::new("", "team@example.org")],
+        ..email("E1", "Minutes", 1_791_993_600)
+    };
+    run(&mut s, account, vec![window("M1", vec![listed], true)], true);
+    // (No run of a JMAP account runs the rules on what it brings yet, only Run Rules Now does. What they do to
+    // mail as it arrives, and once it is here, is asked of the mailbox itself, as any other account's run asks.)
+    let (clock, id) = (s.rule_clock(), here(&s, account, "E1").unwrap().id);
+    s.mailbox.apply_rules(id, &clock);
+    let inbox = s.mailbox.folder_by_server(account, "M1").unwrap();
+    let gone = |s: &Session| here(s, account, "E1").is_none_or(|m| m.folder != inbox);
+    let arrived = gone(&s);
+    let fetched = vec![GraphFetched { id: "E1".into(), mime }];
+    apply_jmap_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();
+    let whole = gone(&s);
+    s.run("rules.run", &json!({"folder": inbox})).unwrap();
+    [arrived, whole, gone(&s)]
+}
+
+fn from_zoe() -> Condition {
+    Condition::From(vec!["zoe@example.org".into()])
+}
+
+#[test]
+fn a_rule_that_turns_on_what_the_server_cant_say_does_nothing() {
+    let words = || vec!["vault".to_string()];
+    for what in [
+        Condition::HasAttachment,
+        Condition::BodyContains(words()),
+        Condition::SubjectOrBodyContains(words()),
+        Condition::HeaderContains(words()),
+        Condition::MeetingRequest,
+        Condition::AutomaticReply,
+        Condition::Sensitivity(Sensitivity::Normal),
+        Condition::Sensitivity(Sensitivity::Private),
+        Condition::Importance(Importance::Normal),
+        Condition::Importance(Importance::High),
+        Condition::SentTo(vec!["cy@example.org".into()]),
+        Condition::ToContains(vec!["cy@".into()]),
+        Condition::CcMe,
+        Condition::ToOrCcMe,
+    ] {
+        assert_eq!(acted(true, blob(), vec![from_zoe()], vec![what.clone()]), [false; 3], "except if {what:?}");
+        assert_eq!(acted(true, blob(), vec![from_zoe(), what.clone()], vec![]), [false; 3], "when {what:?}");
+    }
+    // (What a server did say is gone by, and what doesn't turn on it acts.)
+    assert_eq!(
+        acted(false, b"From: zoe@example.org\r\nSubject: Minutes\r\n\r\nHello.\r\n".to_vec(), vec![from_zoe()], vec![Condition::HasAttachment]),
+        [true; 3]
+    );
+    assert_eq!(acted(true, blob(), vec![from_zoe()], vec![]), [true; 3]);
+}
+
+#[test]
+fn a_rule_that_reads_to_alone_goes_by_the_to_the_server_lists() {
+    assert_eq!(acted(true, blob(), vec![Condition::NotToMe], vec![]), [true; 3]);
+    assert_eq!(acted(true, blob(), vec![from_zoe()], vec![Condition::ToMe]), [true; 3]);
+    assert_eq!(acted(true, blob(), vec![Condition::ToMe], vec![]), [false; 3]);
+    // Sent only to me needs the Cc too, which isn't listed.
+    let (s, _, id) = with_message(true, blob());
+    let m = s.mailbox.message(id).unwrap();
+    let how = mailcraft_model::Matching { me: ME, ..Default::default() };
+    assert!(Condition::SentOnlyToMe.untold_in(m, &how) && !Condition::SentOnlyToMe.holds_in(m, &how));
+}
+
+#[test]
+fn nothing_says_such_a_message_has_files_nor_that_it_has_none() {
+    let check = |s: &mut Session, account: Id, what: &str| {
+        s.run("folder.select", &json!({"id": s.mailbox.folder_by_server(account, "M1").unwrap()})).unwrap();
+        for query in ["hasattachment:yes", "-has:attachment"] {
+            let found = s.run("mail.list", &json!({"query": query})).unwrap();
+            assert_eq!(found["messages"].as_array().map(Vec::len), Some(0), "{what}: {query}");
+        }
+        let m = here(s, account, "E1").unwrap();
+        assert!(!crate::columns::has_files(m) && !crate::columns::sorts_with_files(m) && !m.has_attachments(), "{what}: it wears no paperclip");
+        assert!(Condition::HasAttachment.unread_in(m), "{what}");
+    };
+    let (mut s, account, id) = with_message(true, blob());
+    check(&mut s, account, "whole");
+    // Back to its headers, as Mail to keep offline leaves an older one.
+    super::super::graph_down::thin_message(s.mailbox.message_mut(id).unwrap(), String::new());
+    check(&mut s, account, "thinned");
+    // Through the mailbox file too.
+    let kept = crate::io::write_mailbox(&s.mailbox).unwrap();
+    let mut s = Session::new(crate::io::read_mailbox(&kept).unwrap());
+    check(&mut s, account, "opened again");
+    // On its arrival, before any of it is here.
+    let (mut s, account) = session();
+    apply_jmap_mail(&mut s, JmapMailResult { encrypted_bodies: Some(true), ..piece(account) }).unwrap();
+    run(&mut s, account, vec![window("M1", vec![GraphMessage { has_attachments: None, ..email("E1", "Minutes", 1_791_993_600) }], true)], true);
+    check(&mut s, account, "listed");
+}
+
+#[test]
+fn a_reply_that_leaves_out_people_named_inside_says_so_and_names_them_nowhere() {
+    // The Reply-To and the Cc are inside: a reply lacks the first, a reply to all both.
+    for command in ["mail.reply", "mail.replyAll"] {
+        let (mut s, _, id) = with_message(true, blob());
+        finish(&mut s, id, Ok(inside()));
+        let answer = s.run(command, &json!({"id": id})).unwrap().to_string();
+        s.note_names_left_out();
+        let c = s.compose.clone().unwrap();
+        assert!(c.names_left_out, "{command}: the owner isn't told");
+        // Not in the message being written, what is kept of it, its draft, or what a command answers.
+        let mut told = vec![answer, format!("{c:?}"), serde_json::to_string(&c).unwrap()];
+        told.push(s.run("compose.saveDraft", &json!({})).unwrap().to_string());
+        told.push(String::from_utf8_lossy(&crate::io::write_mailbox(&s.mailbox).unwrap()).into_owned());
+        told.push(s.run("mail.list", &json!({})).unwrap().to_string());
+        for told in &told {
+            assert!(!told.contains("cy@example.org") && !told.contains("desk@example.org"), "{command}: {told}");
+        }
+        let kept = serde_json::to_string(&c).unwrap();
+        assert!(!kept.contains("namesLeftOut") && !kept.contains("names_left_out"), "{command}: an agent is told nothing of it");
+        // It still says so once the message is let go of, and no more once they are all added.
+        s.forget_decryption(id);
+        s.note_names_left_out();
+        assert!(s.compose.as_ref().unwrap().names_left_out);
+        finish(&mut s, id, Ok(inside()));
+        s.compose.as_mut().unwrap().cc = "Cy <cy@example.org>; desk@example.org".into();
+        s.note_names_left_out();
+        assert!(!s.compose.as_ref().unwrap().names_left_out, "{command}: they were added");
+    }
+}
+
+#[test]
+fn a_reply_that_leaves_nobody_out_says_nothing() {
+    let told = |encrypted: bool, entity: &str, command: &str| {
+        let (mut s, _, id) = with_message(encrypted, blob());
+        let plain = Plain { data: Zeroizing::new(format!("{entity}Content-Type: text/plain\r\n\r\nHi\r\n").into_bytes()), ..inside() };
+        finish(&mut s, id, Ok(plain));
+        s.run(command, &json!({"id": id})).unwrap();
+        s.note_names_left_out();
+        s.compose.as_ref().unwrap().names_left_out
+    };
+    assert!(told(true, "Cc: cy@example.org\r\n", "mail.replyAll"));
+    // A reply to the sender alone leaves the Cc out as it always does; a forward answers nobody.
+    assert!(!told(true, "Cc: cy@example.org\r\n", "mail.reply"));
+    assert!(!told(true, "Cc: cy@example.org\r\nReply-To: desk@example.org\r\n", "mail.forward"));
+    // The owner, and the sender, who are in it or never are.
+    assert!(!told(true, &format!("Cc: {ME}\r\nReply-To: ZOE@example.org\r\n"), "mail.replyAll"));
+    assert!(!told(true, "", "mail.replyAll"));
+    // Any other server's says who it went to itself.
+    assert!(!told(false, "Cc: cy@example.org\r\n", "mail.replyAll"));
+}
+
+#[test]
+fn in_the_browser_no_key_is_at_hand_and_the_message_says_so_and_stays() {
+    let (mut s, _, id) = with_message(true, blob());
+    let before = s.mailbox.message(id).unwrap().clone();
+    assert!(s.begin_decrypt_in(id, true).is_none());
+    assert_eq!(s.decryption(id), Decryption::Failed(SignatureFormat::OpenPgp, Failure::Unavailable));
+    assert_eq!(*s.mailbox.message(id).unwrap(), before);
+    // A message that isn't encrypted has nothing to say.
+    let (mut s, _, id) = with_message(false, b"Subject: Hi\r\n\r\nHello.\r\n".to_vec());
+    assert!(s.begin_decrypt_in(id, true).is_none());
+    assert_eq!(s.decryption(id), Decryption::NotEncrypted);
 }
