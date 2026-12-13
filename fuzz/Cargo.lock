@@ -1881,6 +1881,7 @@ version = "0.18.0"
 dependencies = [
  "log",
  "mailcraft-jmap-types",
+ "mailcraft-link",
  "mailcraft-mime-model",
  "mailcraft-model",
  "mailcraft-time",
