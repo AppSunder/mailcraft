@@ -1326,7 +1326,7 @@ pub enum Queued {
 #[serde(default, rename_all = "camelCase")]
 pub struct DraftCopy {
     /// The mailbox it lay in: a copy a newer one took the place of goes only from there. Empty when
-    /// the owner deleted the draft, which goes wherever it lies, as long as it is a draft.
+    /// the owner deleted the draft, which goes wherever it lies but in Sent, as long as it is a draft.
     pub mailbox: String,
     /// The draft here that takes its place, in another account: until that is stored there (it
     /// waits to go up no longer, or is gone), this one stays.

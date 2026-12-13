@@ -24,15 +24,17 @@ const IMPORT_BYTES: usize = 1 << 20;
 /// Why a draft whose import was asked for and never answered is not asked for again by itself.
 pub(super) const DRAFT_LOST: &str = "the connection was lost while it was being saved, so the server may have it or not";
 
-/// Why a draft wasn't saved, and whether that is for want of encrypting it: nothing of it went up then.
+/// Why a draft wasn't saved, and whether that is for want of encrypting it (nothing of it went up then), or
+/// because the server failed at it.
 struct NotSaved {
     why: String,
     unsealed: bool,
+    again: bool,
 }
 
 impl From<String> for NotSaved {
     fn from(why: String) -> NotSaved {
-        NotSaved { why, unsealed: false }
+        NotSaved { why, unsealed: false, again: false }
     }
 }
 
@@ -51,7 +53,7 @@ impl<H: HttpExchange> Run<'_, H> {
                 let mut done = JmapDraftDone { message: draft.message, saves: draft.saves, mailbox: draft.mailbox.clone(), ..Default::default() };
                 match outcome {
                     Ok(id) => done.id = id,
-                    Err(NotSaved { why, unsealed }) => (done.why, done.unsealed) = (why, unsealed),
+                    Err(NotSaved { why, unsealed, again }) => (done.why, done.unsealed, done.again) = (why, unsealed, again),
                 }
                 emit(self.piece(JmapMailResult { drafts: vec![done], partial: true, ..Default::default() }));
             }
@@ -74,7 +76,7 @@ impl<H: HttpExchange> Run<'_, H> {
         // (Who is in Bcc is kept in it: it is the owner's alone to read, and `header` doesn't name them.)
         let Sealed { octets, header } = match sealed(server, self.seal, &self.request.email, &written_as(&draft.mime, true)) {
             Ok(sealed) => sealed,
-            Err(why) => return (Some(Err(NotSaved { why: self.said(&why), unsealed: true })), None),
+            Err(why) => return (Some(Err(NotSaved { why: self.said(&why), unsealed: true, again: false })), None),
         };
         if u64::try_from(octets.len()).unwrap_or(u64::MAX) > self.connection.client().limits().max_size_upload() {
             return (Some(Err(TOO_LARGE.to_string().into())), None);
@@ -125,7 +127,7 @@ impl<H: HttpExchange> Run<'_, H> {
 
     /// What a request for a draft that failed as a whole means, read as it is for a message being sent. One the
     /// server failed at (an HTTP status of 500 and up that isn't a busy server's) is this draft's trouble: it is
-    /// said, and the drafts after it go up.
+    /// said, the drafts after it go up, and it is worth another try later.
     fn not_saved(&self, (outcome, stop): super::send::Fate) -> (Option<Result<String, NotSaved>>, Option<Stop>) {
         let why = outcome.map(|outcome| match outcome {
             SendOutcome::Held { lost: false, why } => why,
@@ -133,7 +135,7 @@ impl<H: HttpExchange> Run<'_, H> {
         });
         match stop {
             Some(Stop::Down(Failure::Request(error @ Error::Http { status: 500..=599, .. }))) => {
-                (Some(Err(why.unwrap_or_else(|| self.said(&error)).into())), None)
+                (Some(Err(NotSaved { why: why.unwrap_or_else(|| self.said(&error)), unsealed: false, again: true })), None)
             }
             stop => (why.map(|why| Err(why.into())), stop),
         }

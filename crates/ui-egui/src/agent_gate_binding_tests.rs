@@ -739,3 +739,27 @@ fn a_yes_that_clears_the_user_name_does_not_reach_another_address() {
     assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
     assert_eq!(a.session.mailbox.account(account).unwrap().dav.as_ref().unwrap().username, "bo");
 }
+
+#[test]
+fn send_again_that_lets_a_server_keep_readable_mail_is_asked_whatever_allow_says() {
+    let send_again = |held: &str| {
+        let mut a = app();
+        let i = ids(&a);
+        a.session.mailbox.account_mut(i.account).unwrap().encrypted_ended = true;
+        a.session.mailbox.message_mut(i.message).unwrap().held = held.to_string();
+        let (req, rx) = ControlRequest::new("engine.execute", json!({"command": "mail.sendAgain", "params": {"id": i.message}}));
+        let out = crate::control::handle(&mut a, &egui::Context::default(), &req.from_agent(vec![agent::Class::Send]));
+        (a, i, rx, matches!(out, Outcome::Done(v) if v["ok"] == true))
+    };
+    for yes in [false, true] {
+        let (mut a, i, rx, ran) = send_again(mailcraft_engine::cmd::graph_send::READABLE_COPY_HELD);
+        assert!(!ran && a.asking.len() == 1 && a.session.mailbox.account(i.account).unwrap().encrypted_ended);
+        answer(&mut a, yes);
+        assert_eq!(rx.try_recv().unwrap()["ok"], yes);
+        let (m, account) = (a.session.mailbox.message(i.message).unwrap(), a.session.mailbox.account(i.account).unwrap());
+        assert_eq!((m.held.is_empty(), account.encrypted_ended), (yes, !yes));
+    }
+    // Held for anything else, `--allow send` covers it, and agrees to nothing.
+    let (a, i, _, ran) = send_again("the server was full");
+    assert!(ran && a.asking.is_empty() && a.session.mailbox.account(i.account).unwrap().encrypted_ended);
+}

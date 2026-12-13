@@ -40,7 +40,7 @@ fn deletions(s: &Session, account: Id) -> Vec<String> {
         .into_iter()
         .filter_map(|change| match change {
             // (None named: the owner deleted the draft itself.)
-            JmapChange::DestroyDraft { id, mailbox } if mailbox == "M3" || mailbox.is_empty() => Some(id),
+            JmapChange::DestroyDraft { id, mailbox, sent } if sent == "M2" && (mailbox == "M3" || mailbox.is_empty()) => Some(id),
             JmapChange::Destroy { .. } | JmapChange::DestroyDraft { .. } => panic!("{change:?}"),
             _ => None,
         })
@@ -48,7 +48,15 @@ fn deletions(s: &Session, account: Id) -> Vec<String> {
 }
 
 fn answer(s: &mut Session, account: Id, message: Id, saves: u32, id: &str, why: &str) -> Value {
-    let done = JmapDraftDone { message, saves, mailbox: "M3".into(), id: id.into(), why: why.into(), unsealed: why.contains("no key") };
+    let done = JmapDraftDone {
+        message,
+        saves,
+        mailbox: "M3".into(),
+        id: id.into(),
+        why: why.into(),
+        unsealed: why.contains("no key"),
+        again: why.contains("HTTP"),
+    };
     apply_jmap_mail(s, JmapMailResult { drafts: vec![done], ..piece(account) }).unwrap()
 }
 
@@ -151,7 +159,7 @@ fn what_the_server_lists_of_the_draft_never_replaces_what_is_written_here() {
     assert!(m.subject == "Lunch" && m.body.text.contains("Half a thought") && !m.unfetched && !m.parts_sealed && m.to.len() == 1);
     // Its marks agree: nothing but the deletion waits.
     let changes = jmap_mail_request(&s, account, true).unwrap().changes;
-    assert_eq!(changes, [JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M3".into() }]);
+    assert_eq!(changes, [JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M3".into(), sent: "M2".into() }]);
     // Deleted on another device, it stays here, as any draft does.
     run(&mut s, account, vec![window("M3", vec![], true)], true);
     assert!(draft(&s, id).server.is_none() && deletions(&s, account) == ["D1"]);
@@ -262,7 +270,7 @@ fn an_older_copy_that_was_sent_elsewhere_is_no_longer_deleted_and_is_shown() {
     assert!(deletions(&s, account).is_empty() && as_written(&s, id) && here(&s, account, "D1").is_some());
     // Or the server's answer to the deletion does.
     let (mut s, account, id) = replaced();
-    let change = JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M3".into() };
+    let change = JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M3".into(), sent: "M2".into() };
     let done = JmapChangeDone { change, outcome: JmapOutcome::Gone };
     let said = apply_jmap_mail(&mut s, JmapMailResult { changes: vec![done], ..piece(account) }).unwrap();
     assert!(lines(&said).is_empty() && deletions(&s, account).is_empty() && as_written(&s, id));
@@ -345,7 +353,7 @@ fn a_draft_moved_to_another_account_goes_from_the_first_once_it_is_stored_in_the
         account: to,
         email: "ada@other.example.org".into(),
         partial: true,
-        drafts: vec![JmapDraftDone { message: id, saves: 1, mailbox: "M3".into(), id: stored.into(), why: why.into(), unsealed: false }],
+        drafts: vec![JmapDraftDone { message: id, saves: 1, mailbox: "M3".into(), id: stored.into(), why: why.into(), ..Default::default() }],
         ..Default::default()
     };
     apply_jmap_mail(&mut s, done("the account is over its quota", "")).unwrap();
@@ -526,4 +534,73 @@ fn the_answer_to_the_draft_as_it_is_now_is_never_late() {
     answer(&mut s, account, id, 6, "D6", "");
     assert_eq!(draft(&s, id).server.as_ref().unwrap().id, "D9");
     assert_eq!(deletions(&s, account).last().unwrap(), "D6");
+}
+
+/// The deletions the next run would ask for, whole.
+fn deletes(s: &Session, account: Id) -> Vec<JmapChange> {
+    jmap_mail_request(s, account, true).unwrap().changes
+}
+
+#[test]
+fn a_draft_that_went_up_encrypted_is_looked_at_before_it_is_deleted_though_the_server_stopped() {
+    for command in ["compose.send", "compose.discard"] {
+        let (mut s, account, id) = with_draft(true);
+        answer(&mut s, account, id, 1, "D1", "");
+        says(&mut s, account, false);
+        // (Another program sends D1 now: the server is asked to delete it only if it is a draft still.)
+        s.run(command, &json!({})).unwrap();
+        let asked = JmapChange::DestroyDraft { id: "D1".into(), mailbox: String::new(), sent: "M2".into() };
+        assert_eq!(deletes(&s, account), [asked.clone()], "{command}");
+        // It is none: the message sent stays, and is shown.
+        apply_jmap_mail(&mut s, JmapMailResult { changes: vec![JmapChangeDone { change: asked, outcome: JmapOutcome::Gone }], ..piece(account) })
+            .unwrap();
+        run(&mut s, account, vec![window("M2", vec![there("D1", false)], true)], true);
+        assert!(deletes(&s, account).is_empty() && here(&s, account, "D1").is_some(), "{command}");
+    }
+}
+
+#[test]
+fn a_deleted_draft_that_lies_in_sent_is_left_there_unless_it_was_deleted_from_there() {
+    let (mut s, account, id) = with_draft(true);
+    answer(&mut s, account, id, 1, "D1", "");
+    s.run("compose.discard", &json!({})).unwrap();
+    assert_eq!(deletions(&s, account), ["D1"]);
+    // Another program filed it in Sent and left its mark on.
+    run(&mut s, account, vec![window("M2", vec![there("D1", true)], true)], true);
+    assert!(deletes(&s, account).is_empty());
+    let left = here(&s, account, "D1").unwrap().id;
+    // Seen there and deleted for good there, it goes, as long as it is there.
+    s.run("mail.deletePermanently", &json!({"id": left})).unwrap();
+    assert_eq!(deletes(&s, account), [JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M2".into(), sent: "M2".into() }]);
+    run(&mut s, account, vec![window("M2", vec![there("D1", true)], true)], true);
+    assert_eq!(deletes(&s, account).len(), 1);
+}
+
+#[test]
+fn a_draft_the_server_failed_at_goes_again_later_and_after_the_others() {
+    let (mut s, account, first) = with_draft(true);
+    let start = s.now();
+    let at = |s: &mut Session, minutes: i64| s.clock.now = Some(start + minutes * 60);
+    let offered = |s: &Session| up(s, account).iter().map(|d| d.message).collect::<Vec<_>>();
+    at(&mut s, 0);
+    s.run("compose.close", &json!({})).unwrap();
+    answer(&mut s, account, first, 1, "", "HTTP 502");
+    assert!(offered(&s).is_empty(), "not at every run");
+    at(&mut s, 14);
+    assert!(offered(&s).is_empty());
+    // A draft saved since goes before it.
+    s.run("mail.new", &json!({"account": account, "subject": "Supper"})).unwrap();
+    let second = save(&mut s);
+    at(&mut s, 15);
+    assert_eq!(offered(&s), [second, first]);
+    // It fails again: twice as long, and it isn't said again.
+    assert!(lines(&answer(&mut s, account, first, 1, "", "HTTP 502")).is_empty());
+    at(&mut s, 44);
+    assert_eq!(offered(&s), [second]);
+    at(&mut s, 45);
+    assert_eq!(offered(&s), [second, first]);
+    // A refusal isn't a failure of the server's: it waits as it did.
+    answer(&mut s, account, first, 1, "", "the account is over its quota");
+    at(&mut s, 100_000);
+    assert_eq!(offered(&s), [second]);
 }

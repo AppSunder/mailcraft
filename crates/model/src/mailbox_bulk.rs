@@ -215,9 +215,16 @@ impl Mailbox {
         let Some(m) = self.message(id) else { return };
         let mut deletes = Vec::new();
         if let Some(server) = m.server.as_ref().filter(|s| own && !s.gone && self.queues_deletions(m.account)) {
-            // (A draft another program may have sent meanwhile is looked at first, #1523.)
-            let encrypted = m.draft && self.account(m.account).is_some_and(|a| a.encrypted_bodies);
-            let draft = encrypted.then(DraftCopy::default);
+            // (A draft another program may have sent meanwhile is looked at first, #1523: on a server that
+            // stores every message encrypted, and one that went up to it when it did. One that was seen in
+            // Sent, and isn't written here, is deleted from there.)
+            let own = self.is_own_jmap_draft(m);
+            let encrypted = own || (m.draft && self.account(m.account).is_some_and(|a| a.encrypted_bodies));
+            let draft = encrypted.then(|| {
+                let sent = self.folder_of_kind(m.account, FolderKind::Sent).and_then(|id| self.folder(id));
+                let in_sent = !own && sent.and_then(|f| Mailbox::jmap_mailbox_of(f, m.account)) == Some(server.folder.as_str());
+                DraftCopy { mailbox: if in_sent { server.folder.clone() } else { String::new() }, after: None }
+            });
             deletes.push((m.account, server.id.clone(), draft));
         }
         if let Some(out) = &m.moving_out {

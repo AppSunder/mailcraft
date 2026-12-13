@@ -90,6 +90,7 @@ fn result() -> JmapMailResult {
             id: "E6".into(),
             why: format!("{ME} is full"),
             unsealed: true,
+            again: true,
         }],
         listing: Some(FolderListing {
             folders: vec![GraphFolder { id: "M1".into(), name: ME.into(), kind: FolderKind::Inbox, total: 4, unread: 1, ..Default::default() }],

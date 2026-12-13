@@ -8,7 +8,8 @@
 //! answer names the new one**, with the next run, and only while it is a draft still, where it was: another
 //! program may have sent it. A draft that couldn't go up, or whose answer was lost, waits: it goes again when it is
 //! saved again or at the next start (and one that couldn't be encrypted, when the owner's keys were looked at
-//! anew), not at every run, and nothing is deleted for it: the server may have it twice, never not at all.
+//! anew; one the server failed at, after a while, [`AGAIN_AFTER`]), not at every run, and nothing is deleted
+//! for it: the server may have it twice, never not at all.
 //!
 //! What is here stays the draft as it was written: the server's copy of it is never read back over it.
 
@@ -18,7 +19,12 @@ use mailcraft_model::{DraftCopy, FolderKind, Id, Mailbox, Message, Queued};
 use super::graph_down::ServerIndex;
 use crate::Session;
 
-/// The drafts of `account` that wait to go up, the oldest first, [`MAX_JMAP_DRAFTS`] at the most.
+/// How long a draft the server failed at waits before it goes up again by itself, in seconds: twice as long
+/// after each failure, up to 64 times (16 hours), as each try may leave a copy on the server.
+const AGAIN_AFTER: i64 = 15 * 60;
+
+/// The drafts of `account` that wait to go up, the oldest first and those the server failed at last,
+/// [`MAX_JMAP_DRAFTS`] at the most.
 pub(super) fn waiting(s: &Session, account: Id) -> Vec<JmapDraftUp> {
     let mb = &s.mailbox;
     if !mb.account(account).is_some_and(|a| a.encrypted_bodies) {
@@ -28,11 +34,13 @@ pub(super) fn waiting(s: &Session, account: Id) -> Vec<JmapDraftUp> {
     let Some((folder, mailbox)) = drafts.and_then(|f| Some((f.id, Mailbox::jmap_mailbox_of(f, account)?.to_string()))) else { return Vec::new() };
     let failed = |m: &Message| {
         let failed = s.jmap_draft_tries.get(&m.id).and_then(|tries| tries.failed);
-        failed.is_some_and(|(saves, _)| m.server_draft.as_ref().is_some_and(|sd| sd.saves == saves))
+        failed.filter(|failed| m.server_draft.as_ref().is_some_and(|sd| sd.saves == failed.saves))
     };
+    let now = s.now();
+    let stays = |m: &Message| failed(m).is_some_and(|failed| failed.again.is_none_or(|at| now < at));
     let mut waiting: Vec<&Message> =
-        mb.messages.values().map(AsRef::as_ref).filter(|m| m.account == account && m.folder == folder && goes_up(m) && !failed(m)).collect();
-    waiting.sort_by_key(|m| m.id);
+        mb.messages.values().map(AsRef::as_ref).filter(|m| m.account == account && m.folder == folder && goes_up(m) && !stays(m)).collect();
+    waiting.sort_by_key(|m| (failed(m).is_some(), m.id));
     waiting
         .into_iter()
         // (Read whole, its files with it; one that can't be read waits.)
@@ -61,15 +69,27 @@ fn goes_up(m: &Message) -> bool {
 pub(crate) struct DraftTries {
     /// The save its server was last known to have stored.
     stored: u32,
-    /// The save that couldn't go up, which isn't tried again at every run; and whether that was for want of
-    /// encrypting it.
-    failed: Option<(u32, bool)>,
+    /// The save that couldn't go up, which isn't tried again at every run.
+    failed: Option<Failed>,
+    /// How often the server failed at it since it was last stored.
+    failures: u32,
     /// Why, as it was last said: once, not at each save.
     why: String,
 }
 
+/// A save that couldn't go up.
+#[derive(Clone, Copy, Debug)]
+struct Failed {
+    saves: u32,
+    /// For want of encrypting it: worth another try once there is a key.
+    unsealed: bool,
+    /// When it goes up again by itself, as the server failed at it.
+    again: Option<i64>,
+}
+
 /// Take in what became of a draft of `account` that went up: whether anything changed here.
 pub(super) fn done(s: &mut Session, account: Id, done: &JmapDraftDone, said: &mut Vec<String>) -> bool {
+    let now = s.now();
     let Some(m) = s.mailbox.message(done.message) else {
         // (Sent or discarded meanwhile, or not this mailbox's: nothing here says the server's copy may go.)
         s.jmap_draft_tries.remove(&done.message);
@@ -89,7 +109,9 @@ pub(super) fn done(s: &mut Session, account: Id, done: &JmapDraftDone, said: &mu
     if done.id.is_empty() {
         let why = done.why.trim_end_matches('.');
         if done.saves > tries.stored || saved == Some((done.saves, true)) {
-            tries.failed = Some((done.saves, done.unsealed));
+            let again = done.again.then(|| now.saturating_add(AGAIN_AFTER << tries.failures.min(6)));
+            tries.failures = tries.failures.saturating_add(u32::from(done.again));
+            tries.failed = Some(Failed { saves: done.saves, unsealed: done.unsealed, again });
             if tries.why != why {
                 tries.why = why.to_string();
                 let subject = super::graph_up::shown(&m.subject);
@@ -130,7 +152,7 @@ impl Session {
     /// with the next run.
     pub fn own_keys_changed(&mut self) {
         for tries in self.jmap_draft_tries.values_mut() {
-            tries.failed = tries.failed.filter(|(_, unsealed)| !unsealed);
+            tries.failed = tries.failed.filter(|failed| !failed.unsealed);
         }
     }
 }
@@ -152,10 +174,13 @@ pub(super) fn delete_there(mb: &mut Mailbox, account: Id, id: String, copy: Draf
 ///   `$draft`, it stays the draft it is, until its copy turns up in Sent, a draft no more: another program
 ///   sent it. Saved again since, what is here isn't what was sent: it stays a draft, of which the server has
 ///   nothing.
-/// - An older copy that waits to be deleted, and is no draft any more or lies elsewhere, isn't deleted.
+/// - A copy that waits to be deleted, and is no draft any more, or lies elsewhere than an older one did or in
+///   Sent, isn't deleted.
 pub(super) fn before_window(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, mailbox: &str, window: &mut [GraphMessage]) {
+    let in_sent = mb.folder_by_server(account, mailbox).and_then(|f| mb.folder(f)).is_some_and(|f| f.kind == FolderKind::Sent);
     if mb.queued.iter().any(|q| matches!(q, Queued::DeleteMessage { account: a, draft: Some(_), .. } if *a == account)) {
-        let other = |there: &GraphMessage, copy: &DraftCopy| there.draft == Some(false) || (!copy.mailbox.is_empty() && copy.mailbox != mailbox);
+        let elsewhere = |copy: &DraftCopy| if copy.mailbox.is_empty() { in_sent } else { copy.mailbox != mailbox };
+        let other = |there: &GraphMessage, copy: &DraftCopy| there.draft == Some(false) || elsewhere(copy);
         mb.queued.retain(|q| match q {
             Queued::DeleteMessage { account: a, id, draft: Some(copy), .. } if *a == account => {
                 !window.iter().any(|there| there.server.id == *id && other(there, copy))
@@ -163,7 +188,6 @@ pub(super) fn before_window(mb: &mut Mailbox, index: &mut ServerIndex, account: 
             _ => true,
         });
     }
-    let in_sent = mb.folder_by_server(account, mailbox).and_then(|f| mb.folder(f)).is_some_and(|f| f.kind == FolderKind::Sent);
     for there in window {
         let Some(id) = index.find(mb, account, &there.server.id) else { continue };
         let Some(m) = mb.message(id).filter(|m| mb.is_own_jmap_draft(m)) else { continue };

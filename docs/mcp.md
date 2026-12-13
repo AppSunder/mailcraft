@@ -64,7 +64,9 @@ attachment opener refuses or asks about first: programs and scripts, web pages (
 **`--allow`.** `--allow send`, `delete`, `accounts`, `mailbox`, `settings` or `input`, repeated
 or separated by commas, lets the agent do that class without asking. There is no way to allow
 everything at once. Headless, it is the only way to let an agent do the owner's things; bridged,
-it skips the question for that class. `input` (raw clicks and keys in the window, with which an
+it skips the question for that class. Send Again (`mail.sendAgain`) of a message held because its
+account's server stopped encrypting what it stores is asked every time, `--allow send` or not, and
+refused headless: the yes lets that server keep readable copies from then on (#1523). `input` (raw clicks and keys in the window, with which an
 agent could press anything, Send too) is never asked about: without `--allow input`, `click` and
 `key` are refused.
 

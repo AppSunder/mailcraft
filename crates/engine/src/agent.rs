@@ -1009,6 +1009,8 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         // A message that was to go Digitally signed going without: the owner says so in the
         // window, every time, whatever `--allow` says (turning Sign on is the agent's to do).
         "compose.sign" if sign_turns_off(s, params) => Access::Asked(Class::Send),
+        // Agreeing that the account's server keeps mail it can read, from now on (#1523): as above.
+        "mail.sendAgain" if agrees_to_readable_copies(s, params) => Access::Asked(Class::Send),
         "mail.unsubscribe" if sends => Access::Owner(Class::Send),
         // A command that closes the message being written, or puts another in its place, saves
         // what isn't saved of it first (#442). Letting that go instead (`discard`) is throwing it
@@ -3050,6 +3052,12 @@ fn item_text(s: &Session, item: &crate::SelectedEvent) -> String {
     }
 }
 
+/// Whether `mail.sendAgain` with `params` names a message held because the server of its account stopped
+/// encrypting what it stores (#1523): sending it agrees to that for the account.
+fn agrees_to_readable_copies(s: &Session, params: &Value) -> bool {
+    taken(params).iter().any(|id| s.mailbox.message(*id).is_some_and(|m| m.held == crate::cmd::graph_send::READABLE_COPY_HELD))
+}
+
 /// Whether `compose.sign` with `params` turns Sign off for the message being written that it names
 /// (`compose`, else the current one): it would be Digitally signed now, and `value` is false, or
 /// absent (the other way round).
@@ -3241,9 +3249,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             format!("send {emoji} as a reaction to the sender of {}", messages_text(s, &taken(params)))
         }
         // (It is the owner's yes for the account too, #1523: never asked as a plain Send Again.)
-        "mail.sendAgain"
-            if taken(params).iter().any(|id| s.mailbox.message(*id).is_some_and(|m| m.held == crate::cmd::graph_send::READABLE_COPY_HELD)) =>
-        {
+        "mail.sendAgain" if agrees_to_readable_copies(s, params) => {
             format!(
                 "send {} again, and let the server of its account keep a copy that it can read of this and of everything sent from the account after it",
                 messages_text(s, &taken(params))

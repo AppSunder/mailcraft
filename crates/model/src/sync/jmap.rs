@@ -132,6 +132,9 @@ pub struct JmapDraftDone {
     /// It couldn't be encrypted, so nothing of it went up: worth another try once there is a key.
     #[serde(skip_serializing_if = "is_false")]
     pub unsealed: bool,
+    /// The server failed at it (an HTTP status like 500): worth another try later, by itself.
+    #[serde(skip_serializing_if = "is_false")]
+    pub again: bool,
 }
 
 /// The calendars part of a JMAP run (#1072): read only, a stretch of every calendar.
@@ -271,9 +274,10 @@ pub enum JmapChange {
     /// The message was deleted for good here: the server destroys it.
     Destroy { id: String },
     /// A copy of a draft is to go (#1523): the server destroys it, as long as it is a draft still
-    /// and lies in `mailbox` alone (anywhere, when that is empty: the owner deleted it). One sent or
-    /// moved since is left, and said to be [`JmapOutcome::Gone`].
-    DestroyDraft { id: String, mailbox: String },
+    /// and lies in `mailbox` alone; or, when that is empty (the owner deleted it), anywhere but in
+    /// `sent`, the account's Sent mailbox (empty when it has none). One sent or moved since is left,
+    /// and said to be [`JmapOutcome::Gone`].
+    DestroyDraft { id: String, mailbox: String, sent: String },
 }
 
 impl JmapChange {

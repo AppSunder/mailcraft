@@ -137,11 +137,12 @@ pub(super) fn outcome_of(answer: &Value, change: &JmapChange, id: &str, secrets:
 }
 
 /// Whether the email `email` (its id, keywords and mailboxes) is a draft that lies in `mailbox` alone, or
-/// anywhere when `mailbox` is empty.
-fn is_draft_in(email: &Value, mailbox: &str) -> bool {
+/// anywhere but in `sent` when `mailbox` is empty.
+fn is_draft_in(email: &Value, mailbox: &str, sent: &str) -> bool {
     let set = |map: &str, key: &str| email.get(map).and_then(|map| map.get(key)) == Some(&Value::Bool(true));
     let elsewhere = email.get("mailboxIds").and_then(Value::as_object).is_none_or(|all| all.keys().any(|id| id != mailbox));
-    set("keywords", "$draft") && (mailbox.is_empty() || (set("mailboxIds", mailbox) && !elsewhere))
+    let there = if mailbox.is_empty() { sent.is_empty() || !set("mailboxIds", sent) } else { set("mailboxIds", mailbox) && !elsewhere };
+    set("keywords", "$draft") && there
 }
 
 impl<H: HttpExchange> Run<'_, H> {
@@ -191,10 +192,10 @@ impl<H: HttpExchange> Run<'_, H> {
         let listed = |name: &str| found.get(name).and_then(Value::as_array).into_iter().flatten().take(MAX_LISTED);
         let mut going = Vec::new();
         for (change, id) in asked {
-            let JmapChange::DestroyDraft { mailbox, .. } = change else { continue };
+            let JmapChange::DestroyDraft { mailbox, sent, .. } = change else { continue };
             let gone = listed("notFound").any(|gone| gone.as_str() == Some(id.as_str()));
             match listed("list").find(|email| email.get("id").and_then(Value::as_str) == Some(id.as_str())) {
-                Some(email) if is_draft_in(email, mailbox) => going.push((change, id)),
+                Some(email) if is_draft_in(email, mailbox, sent) => going.push((change, id)),
                 None if !gone => {}
                 _ => known.push(JmapChangeDone { change: change.clone(), outcome: JmapOutcome::Gone }),
             }

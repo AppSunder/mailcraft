@@ -79,6 +79,7 @@ pub fn changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<JmapChange>, usi
             note(&|| JmapChange::Move { message: m.id, id: server.id.clone(), from: server.folder.clone(), to: to.to_string() });
         }
     }
+    let sent = mb.folder_of_kind(account, FolderKind::Sent).and_then(|id| Mailbox::jmap_mailbox_of(mb.folder(id)?, account)).unwrap_or_default();
     for queued in mb.queued.iter().filter(|q| q.account() == account) {
         let Queued::DeleteMessage { id, draft, .. } = queued else { continue };
         match draft {
@@ -89,7 +90,7 @@ pub fn changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<JmapChange>, usi
             Some(copy) => {
                 let waits = |m: &Message| m.draft && m.server_draft.as_ref().is_some_and(|sd| sd.pending);
                 if (copy.mailbox.is_empty() || is_id(&copy.mailbox)) && !copy.after.and_then(|after| mb.message(after)).is_some_and(waits) {
-                    note(&|| JmapChange::DestroyDraft { id: id.clone(), mailbox: copy.mailbox.clone() });
+                    note(&|| JmapChange::DestroyDraft { id: id.clone(), mailbox: copy.mailbox.clone(), sent: sent.to_string() });
                 }
             }
         }
@@ -108,7 +109,7 @@ pub fn unpushed(mb: &Mailbox, account: Id) -> usize {
 fn bounded_change(done: &mut JmapChangeDone) -> bool {
     let named = match &done.change {
         JmapChange::Keywords { id, .. } | JmapChange::Destroy { id } => is_id(id),
-        JmapChange::DestroyDraft { id, mailbox } => is_id(id) && (mailbox.is_empty() || is_id(mailbox)),
+        JmapChange::DestroyDraft { id, mailbox, .. } => is_id(id) && (mailbox.is_empty() || is_id(mailbox)),
         JmapChange::Move { id, from, to, .. } => is_id(id) && is_id(from) && is_id(to),
     };
     match &mut done.outcome {

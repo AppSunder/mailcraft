@@ -59,3 +59,23 @@ fn a_headless_send_without_a_warning_goes_as_before() {
     let (failed, text) = tool(&mut s, "send_message", json!({"to": "lin.zhao@harborworks.example", "subject": "Hello", "body": "Hi"}));
     assert!(!failed, "{text}");
 }
+
+#[test]
+fn a_headless_agent_never_agrees_that_a_server_keeps_readable_mail() {
+    // (#1523: Send Again of a message held for that is the owner's yes for the whole account.)
+    let send_again = |held: &str| {
+        let mut s = Session::empty();
+        let account = s.run("account.add", &json!({"email": "avery@lumen.example"})).unwrap()["id"].as_u64().unwrap();
+        s.run("mail.new", &json!({"to": "lin.zhao@harborworks.example", "subject": "Hello"})).unwrap();
+        s.run("compose.send", &json!({})).unwrap();
+        s.mailbox.account_mut(account).unwrap().encrypted_ended = true;
+        let id = s.mailbox.messages.values().find(|m| m.subject == "Hello").unwrap().id;
+        s.mailbox.message_mut(id).unwrap().held = held.to_string();
+        let mut s = Server::new(Box::new(Headless::new(s, vec![Class::Send])));
+        tool(&mut s, "execute", json!({"command": "mail.sendAgain", "params": {"id": id}}))
+    };
+    let (failed, text) = send_again(mailcraft_engine::cmd::graph_send::READABLE_COPY_HELD);
+    assert!(failed && text.contains("no `--allow` lets an agent do it") && text.contains("a copy that it can read"), "{text}");
+    let (failed, text) = send_again("the server was full");
+    assert!(!failed, "{text}");
+}
