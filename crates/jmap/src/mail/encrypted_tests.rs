@@ -183,7 +183,8 @@ fn a_message_is_listed_by_the_fields_the_server_keeps_readable() {
 /// `entry` as a server that lists these properties, besides those every client needs, has it read.
 fn read(properties: &[&str], entry: &Value) -> GraphMessage {
     let needed = ["id", "blobId", "mailboxIds", "keywords", "size", "receivedAt"];
-    let (stand_in, _) = world(Some(json!({"emailProperties": [&needed[..], properties].concat()})));
+    let listed = [&needed[..], properties].concat();
+    let (stand_in, _) = world(Some(json!({"emailProperties": listed})));
     let client = block_on(Connection::connect(stand_in, SESSION, Credentials::bearer(TOKEN).unwrap())).unwrap();
     message::whole("E1", "M1", entry, Marks::default(), client.client().session().encrypted_bodies())
 }
