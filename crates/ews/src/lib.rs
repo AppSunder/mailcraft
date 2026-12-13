@@ -147,6 +147,8 @@ mod delete_check_tests;
 #[cfg(test)]
 mod exchange2010_tests;
 #[cfg(test)]
+mod folder_exists_tests;
+#[cfg(test)]
 mod hostile_tests;
 #[cfg(test)]
 mod items_tests;
