@@ -81,7 +81,7 @@ fn busy() -> (Mailbox, Vec<Id>) {
     let graph = graph_mail(&mut mb, graph_deleted, 300, 3);
     // One the server is already deleting (queued earlier), and a copy waiting to be made of another.
     let copy = mb.copy_message(graph[1], graph_inbox).unwrap();
-    mb.queued.push(Queued::DeleteMessage { account: microsoft, id: "graph-300".into(), kept: None });
+    mb.queued.push(Queued::DeleteMessage { account: microsoft, id: "graph-300".into(), kept: None, draft: None });
     ids.extend(graph);
     ids.push(copy);
     ids.extend(graph_mail(&mut mb, graph_inbox, 400, 2));

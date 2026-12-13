@@ -21935,6 +21935,12 @@ msgstr[0] "Serverul contului {account} anunță {n} persoană invitată, ca să 
 msgstr[1] "Serverul contului {account} anunță cele {n} persoane invitate, ca să știe că s-a anulat."
 msgstr[2] "Serverul contului {account} anunță cele {n} de persoane invitate, ca să știe că s-a anulat."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
+msgstr "Serverul contului {name} nu mai declară că păstrează doar e-mailuri criptate: din ce trimiteți de acum înainte păstrează o copie pe care o poate citi"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy

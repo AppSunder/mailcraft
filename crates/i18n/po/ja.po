@@ -21863,6 +21863,12 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "{account}のサーバーが、招待された {n} 人にキャンセルされたことを通知します。"
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
+msgstr "{name} のサーバーは、暗号化されたメールだけを保存するとは示さなくなりました。今後送信するメールは、サーバーが読めるコピーとして保存されます"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy

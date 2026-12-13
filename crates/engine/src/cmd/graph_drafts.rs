@@ -359,7 +359,7 @@ fn clear_copy_of_one_sent(mb: &mut Mailbox, account: Id, done: &DraftDone, lang:
     if queued {
         return false;
     }
-    mb.queued.push(Queued::DeleteMessage { account, id: done.id.clone(), kept: None });
+    mb.queued.push(Queued::DeleteMessage { account, id: done.id.clone(), kept: None, draft: None });
     let what = lang.t("the copy saved on the server before, not Encrypted, is being deleted there, and may stay among its deleted items for a while");
     said.push(format!("'{subject}': {what}"));
     true
@@ -377,7 +377,7 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
     // there as a discarded draft is (#30 part 7).
     if m.local_only && !done.id.is_empty() {
         let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
-        let there = Queued::DeleteMessage { account, id: done.id.clone(), kept: None };
+        let there = Queued::DeleteMessage { account, id: done.id.clone(), kept: None, draft: None };
         // (The owner is told, once, as for the copy of one sent: CodeRabbit on #1116.)
         if !mb.queued.iter().any(|q| matches!(q, Queued::DeleteMessage { account: a, id, .. } if *a == account && *id == done.id)) {
             mb.queued.push(there);

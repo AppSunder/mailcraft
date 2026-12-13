@@ -207,7 +207,7 @@ fn a_kept_copy_read_back_from_a_file_is_fetched_again_rather_than_believed() {
     // files written into the file at every save only to be let go of.
     let mut whole = Message { subject: "Invoice 42".into(), body: Body { text: text(), html: Some("<p>Pay</p>".into()) }, ..Default::default() };
     whole.attachments.push(Attachment::new("plan.txt", "text/plain", plan()));
-    let q = Queued::DeleteMessage { account: 3, id: "AAkA1".into(), kept: Some(Box::new(whole)) };
+    let q = Queued::DeleteMessage { account: 3, id: "AAkA1".into(), kept: Some(Box::new(whole)), draft: None };
     let written = serde_json::to_value(&q).unwrap();
     let kept = &written["deleteMessage"]["kept"];
     assert_eq!((kept["unfetched"].clone(), kept["attachments"].clone()), (json!(true), serde_json::Value::Null), "{kept}");
@@ -229,7 +229,7 @@ fn a_kept_copy_read_back_from_a_file_is_fetched_again_rather_than_believed() {
     assert_eq!(m.body.text, "");
     // A queue entry without a copy still reads as one.
     let q: Queued = serde_json::from_str(r#"{"deleteMessage": {"account": 3, "id": "AAkA1"}}"#).unwrap();
-    assert_eq!(q, Queued::DeleteMessage { account: 3, id: "AAkA1".into(), kept: None });
+    assert_eq!(q, Queued::DeleteMessage { account: 3, id: "AAkA1".into(), kept: None, draft: None });
 }
 
 #[test]

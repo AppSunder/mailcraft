@@ -21937,6 +21937,12 @@ msgstr[0] "Server účtu {account} informuje {n} pozvanou osobu, aby věděla, �
 msgstr[1] "Server účtu {account} informuje {n} pozvané osoby, aby věděly, že je zrušena."
 msgstr[2] "Server účtu {account} informuje {n} pozvaných osob, aby věděly, že je zrušena."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
+msgstr "Server účtu {name} už neuvádí, že uchovává jen šifrovanou poštu: u všeho, co odteď odešlete, si ponechá kopii, kterou může číst"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy

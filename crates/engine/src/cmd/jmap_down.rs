@@ -326,6 +326,7 @@ fn more_than_marks(there: &GraphMessage) -> bool {
 pub(crate) fn take_window(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &MessagePage, first: bool, down: &mut Down) {
     let mut window = page.clone();
     window.afresh &= first;
+    super::jmap_drafts::before_window(mb, index, account, &page.folder, &mut window.messages);
     let going: HashSet<String> = mb
         .queued
         .iter()

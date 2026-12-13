@@ -317,7 +317,7 @@ pub fn send_done_at(
             // takeaway goes up with the next run as any other delete, and the send is never made
             // again (E8).
             if !done.draft_left.is_empty() {
-                let queued = Queued::DeleteMessage { account, id: done.draft_left.clone(), kept: None };
+                let queued = Queued::DeleteMessage { account, id: done.draft_left.clone(), kept: None, draft: None };
                 if !mb.queued.contains(&queued) {
                     mb.queued.push(queued);
                 }
@@ -334,7 +334,7 @@ pub fn send_done_at(
                     mb.message(done.message).and_then(|m| m.server.as_ref()).filter(|s| !s.gone && !s.id.is_empty()).map(|s| s.id.clone())
                 && done.draft_left != copy
             {
-                let queued = Queued::DeleteMessage { account, id: copy, kept: None };
+                let queued = Queued::DeleteMessage { account, id: copy, kept: None, draft: None };
                 if !mb.queued.contains(&queued) {
                     mb.queued.push(queued);
                 }

@@ -80,10 +80,18 @@ pub fn changes(mb: &Mailbox, account: Id, limit: usize) -> (Vec<JmapChange>, usi
         }
     }
     for queued in mb.queued.iter().filter(|q| q.account() == account) {
-        if let Queued::DeleteMessage { id, .. } = queued
-            && is_id(id)
-        {
-            note(&|| JmapChange::Destroy { id: id.clone() });
+        let Queued::DeleteMessage { id, draft, .. } = queued else { continue };
+        match draft {
+            _ if !is_id(id) => {}
+            None => note(&|| JmapChange::Destroy { id: id.clone() }),
+            // (Of a draft that is in another account now, not before it is stored there. One whose mailbox
+            // isn't known can't be told to be a draft still: it stays.)
+            Some(copy) => {
+                let waits = |m: &Message| m.draft && m.server_draft.as_ref().is_some_and(|sd| sd.pending);
+                if is_id(&copy.mailbox) && !copy.after.and_then(|after| mb.message(after)).is_some_and(waits) {
+                    note(&|| JmapChange::DestroyDraft { id: id.clone(), mailbox: copy.mailbox.clone() });
+                }
+            }
         }
     }
     (changes, count)
@@ -100,6 +108,7 @@ pub fn unpushed(mb: &Mailbox, account: Id) -> usize {
 fn bounded_change(done: &mut JmapChangeDone) -> bool {
     let named = match &done.change {
         JmapChange::Keywords { id, .. } | JmapChange::Destroy { id } => is_id(id),
+        JmapChange::DestroyDraft { id, mailbox } => is_id(id) && is_id(mailbox),
         JmapChange::Move { id, from, to, .. } => is_id(id) && is_id(from) && is_id(to),
     };
     match &mut done.outcome {
@@ -209,11 +218,14 @@ fn moved_while_deleted(mb: &mut Mailbox, account: Id, id: &str, to: &str, outcom
     let JmapOutcome::Done { id: now } = outcome else { return false };
     let mut changed = false;
     for queued in &mut mb.queued {
-        let Queued::DeleteMessage { account: a, id: waiting, kept } = queued else { continue };
+        let Queued::DeleteMessage { account: a, id: waiting, kept, draft } = queued else { continue };
         if *a != account || waiting != id {
             continue;
         }
         changed = true;
+        if let Some(copy) = draft {
+            copy.mailbox = to.to_string();
+        }
         if let Some(server) = kept.as_mut().and_then(|kept| kept.server.as_mut()) {
             server.folder = to.to_string();
             if !now.is_empty() {
@@ -329,11 +341,11 @@ pub(crate) fn change_done(mb: &mut Mailbox, account: Id, done: &JmapChangeDone, 
                 }
             }
         }
-        JmapChange::Destroy { id } => {
+        JmapChange::Destroy { id } | JmapChange::DestroyDraft { id, .. } => {
             let mut kept = None;
             let before = mb.queued.len();
             mb.queued.retain(|q| match q {
-                Queued::DeleteMessage { account: a, id: queued, kept: was } if *a == account && queued == id => {
+                Queued::DeleteMessage { account: a, id: queued, kept: was, .. } if *a == account && queued == id => {
                     kept = kept.take().or_else(|| was.clone());
                     false
                 }

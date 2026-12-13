@@ -21980,6 +21980,12 @@ msgstr[1] "Strežnik računa {account} obvesti {n} povabljeni osebi, da vesta, d
 msgstr[2] "Strežnik računa {account} obvesti {n} povabljene osebe, da vedo, da je preklicano."
 msgstr[3] "Strežnik računa {account} obvesti {n} povabljenih oseb, da vedo, da je preklicano."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
+msgstr "Strežnik računa {name} ne navaja več, da hrani samo šifrirano pošto: od vsega, kar pošljete odslej, obdrži kopijo, ki jo lahko bere"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy

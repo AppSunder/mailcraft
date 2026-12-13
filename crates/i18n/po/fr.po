@@ -21290,6 +21290,12 @@ msgid_plural "The server of {account} tells the {n} people invited, so that they
 msgstr[0] "Le serveur de {account} prévient la {n} personne invitée, pour qu'elle sache que c'est annulé."
 msgstr[1] "Le serveur de {account} prévient les {n} personnes invitées, pour qu'elles sachent que c'est annulé."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
+msgstr "Le serveur de {name} n’indique plus qu’il ne conserve que du courrier chiffré : il garde une copie qu’il peut lire de ce que vous envoyez désormais"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy

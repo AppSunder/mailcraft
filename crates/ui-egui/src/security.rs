@@ -208,7 +208,10 @@ pub(crate) fn tick(app: &mut MailApp, focused: bool) {
         }
     }
     match take(&mut app.security.listing_rx) {
-        Taken::Answer(OwnKeysAnswer::Listed(listing)) => app.security.listing = Some(listing),
+        Taken::Answer(OwnKeysAnswer::Listed(listing)) => {
+            app.security.listing = Some(listing);
+            app.session.own_keys_changed();
+        }
         // (A listing, so that the page shows the trouble and doesn't ask again every frame.)
         Taken::Gone => {
             let mut listing = app.security.listing.take().unwrap_or_default();
@@ -221,6 +224,8 @@ pub(crate) fn tick(app: &mut MailApp, focused: bool) {
     match take(&mut app.security.gnupg_rx) {
         Taken::Answer(OwnKeysAnswer::GnupgValid(Ok(pairs))) => {
             app.session.set_gnupg_valid(pairs);
+            // (A key may have been added in GnuPG meanwhile: drafts that had none to be encrypted to go again.)
+            app.session.own_keys_changed();
             app.security.gnupg_read = Some(app.session.now());
         }
         Taken::Answer(OwnKeysAnswer::GnupgValid(Err(why))) => log::info!("GnuPG's valid keys couldn't be read: {why}"),

@@ -81,6 +81,10 @@ pub struct JmapMailRequest {
     /// (#1523): each goes whole, and only encrypted to the owner.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub drafts: Vec<JmapDraftUp>,
+    /// The server said at the last run that it stores every message encrypted (#1523): should it not
+    /// say so now, nothing is sent through it, since what it would keep then is readable.
+    #[serde(skip_serializing_if = "is_false")]
+    pub encrypted: bool,
     /// Nobody is waiting for this run: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
@@ -125,6 +129,9 @@ pub struct JmapDraftDone {
     /// Why it wasn't, in plain words.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub why: String,
+    /// It couldn't be encrypted, so nothing of it went up: worth another try once there is a key.
+    #[serde(skip_serializing_if = "is_false")]
+    pub unsealed: bool,
 }
 
 /// The calendars part of a JMAP run (#1072): read only, a stretch of every calendar.
@@ -263,13 +270,17 @@ pub enum JmapChange {
     Move { message: Id, id: String, from: String, to: String },
     /// The message was deleted for good here: the server destroys it.
     Destroy { id: String },
+    /// A copy of a draft is to go (#1523): the server destroys it, as long as it is a draft still
+    /// and lies in `mailbox` alone. One sent or moved since is left, and said to be
+    /// [`JmapOutcome::Gone`].
+    DestroyDraft { id: String, mailbox: String },
 }
 
 impl JmapChange {
     /// The server id of the message it is about.
     pub fn id(&self) -> &str {
         match self {
-            JmapChange::Keywords { id, .. } | JmapChange::Move { id, .. } | JmapChange::Destroy { id } => id,
+            JmapChange::Keywords { id, .. } | JmapChange::Move { id, .. } | JmapChange::Destroy { id } | JmapChange::DestroyDraft { id, .. } => id,
         }
     }
 }

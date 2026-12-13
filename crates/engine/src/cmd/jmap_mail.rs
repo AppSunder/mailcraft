@@ -153,6 +153,7 @@ pub fn jmap_mail_request(s: &Session, account: Id, light: bool) -> Result<JmapMa
         changes: jmap_up::changes(mb, account, MAX_JMAP_CHANGES).0,
         sends: super::graph_send::sends(s, account),
         drafts: super::jmap_drafts::waiting(s, account),
+        encrypted: a.encrypted_bodies,
         // The thread ids of mail listed before they were asked for, in a run of every mailbox (#795).
         threads: if light { Vec::new() } else { super::thread_ids::to_ask(mb, account) },
         contacts: Some(contacts_request(s, account)?),
@@ -320,6 +321,7 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     let name = receiving(&s.mailbox, account, &result.email, &result.session)?;
     let result = jmap_down::bounded(result);
     // What its server says it stores (#1520), before any of its mail is taken in.
+    let encrypted_before = s.mailbox.account(account).is_some_and(|a| a.encrypted_bodies);
     if let Some(encrypted) = result.encrypted_bodies
         && let Some(a) = s.mailbox.account_mut(account).ok().filter(|a| a.encrypted_bodies != encrypted)
     {
@@ -350,6 +352,14 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         }
     }
     let mut refused = told.lines();
+    // Never changed in silence (#1523): what is sent from now on is kept there as it can be read.
+    if encrypted_before && result.encrypted_bodies == Some(false) {
+        refused.push(mailcraft_i18n::fmt(
+            s.interface_language
+                .t("The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"),
+            &[("name", &name)],
+        ));
+    }
     // What was sent: gone from the Outbox, or held there with what happened.
     // A delivery-receipt notice is said with the refusals and is not one of them: the send went.
     let mut notices = Vec::new();

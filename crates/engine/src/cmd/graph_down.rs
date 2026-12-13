@@ -330,7 +330,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                     // The copy of one kept here as sent that the owner deleted for good before it
                     // was listed: deleted there too, never brought back (#2211).
                     if !message.message_id.is_empty() && mb.take_sent_copy_unwanted(account, &message.message_id, down.clock.map(|c| c.now)) {
-                        let queued = mailcraft_model::Queued::DeleteMessage { account, id: there.server.id.clone(), kept: None };
+                        let queued = mailcraft_model::Queued::DeleteMessage { account, id: there.server.id.clone(), kept: None, draft: None };
                         if !mb.queued.contains(&queued) {
                             mb.queued.push(queued);
                         }

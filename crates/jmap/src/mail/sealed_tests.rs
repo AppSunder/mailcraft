@@ -16,7 +16,7 @@ use serde_json::json;
 
 use super::changes_tests::{ID, ME, calls_of, is_upload, last, sent_of, status_reply};
 use super::sealed::{CANT_SEAL, CANT_TAKE};
-use super::send::{COPY_LOST, NOT_SIGNED, TOO_LARGE, written};
+use super::send::{COPY_LOST, NO_LONGER_ENCRYPTED, NOT_SIGNED, TOO_LARGE, written};
 use super::*;
 use crate::standin::{ENCRYPTED_PROPERTIES, SESSION, StandIn, TOKEN};
 use crate::{CAPABILITY_CORE, CAPABILITY_ENCRYPTED_BODIES, CAPABILITY_SUBMISSION, Credentials, HttpRequest, HttpResponse, Method, block_on};
@@ -139,10 +139,15 @@ pub(super) fn run(wire: &Wire, seal: Option<&Seal<'_>>, sends: Vec<SendUp>) -> V
 
 /// A run of what `asked` has to go up.
 pub(super) fn run_of(wire: &Wire, seal: Option<&Seal<'_>>, asked: JmapMailRequest) -> Vec<JmapMailResult> {
+    run_until(wire, seal, asked, &AtomicBool::new(false))
+}
+
+/// [`run_of`], until `cancel` is set.
+fn run_until(wire: &Wire, seal: Option<&Seal<'_>>, asked: JmapMailRequest, cancel: &AtomicBool) -> Vec<JmapMailResult> {
     let connection = block_on(Connection::connect(wire.clone(), SESSION, Credentials::bearer(TOKEN).unwrap())).unwrap();
     let request = JmapMailRequest { account: ID, email: ME.into(), session: SESSION.into(), bearer: true, window: 50, list_folders: true, ..asked };
     let mut pieces = Vec::new();
-    block_on(sync_mail_sealing(&connection, &request, seal, &AtomicBool::new(false), &mut |piece| pieces.push(piece)));
+    block_on(sync_mail_sealing(&connection, &request, seal, cancel, &mut |piece| pieces.push(piece)));
     pieces
 }
 
@@ -434,4 +439,58 @@ fn a_message_to_be_signed_goes_as_the_signed_one_or_not_at_all() {
     let raw = stand_in.with(|d| d.submitted[0].raw.clone());
     assert!(String::from_utf8_lossy(&raw).contains("BEGIN PGP SIGNATURE"));
     assert_eq!((raw.clone(), opened(&wire.uploads()[0])), (written(&signed), raw));
+}
+
+#[test]
+fn a_server_that_no_longer_says_it_stores_messages_encrypted_is_sent_nothing_until_that_is_known_here() {
+    let stand_in = world(says());
+    stand_in.with(|d| d.encrypted_bodies = None);
+    let wire = Wire::over(&stand_in, |_| Way::Through);
+    let asked = |sends| JmapMailRequest { encrypted: true, sends, ..Default::default() };
+    let pieces = run_of(&wire, Some(&seal), asked(vec![outbox(41, message()), outbox(42, message())]));
+    let sent = sent_of(&pieces);
+    assert_eq!((sent.len(), why_of(&sent[..1]), why_of(&sent[1..])), (2, NO_LONGER_ENCRYPTED, NO_LONGER_ENCRYPTED));
+    assert!(wire.uploads().is_empty() && wire.args_of("Email/import").is_empty());
+    // That run says nothing of what the server stores, so that no later send is one nobody was told of; a
+    // run that sends nothing does.
+    assert!(pieces.iter().all(|piece| piece.encrypted_bodies.is_none()));
+    assert!(run_of(&wire, Some(&seal), asked(Vec::new())).iter().all(|piece| piece.encrypted_bodies == Some(false)));
+}
+
+#[test]
+fn with_one_call_a_request_a_submission_turned_away_leaves_no_copy_in_sent() {
+    for (status, wait, seconds) in [(429, Some(600), 600), (503, None, 30)] {
+        let stand_in = world(says());
+        stand_in.with(|d| d.max_calls = 1);
+        // (0 the identities, 1 the roles, 2 the copy, 3 the message, 4 the import, 5 the submission.)
+        let wire = Wire::over(&stand_in, move |n| if n == 5 { Way::Busy(status, wait) } else { Way::Through });
+        let pieces = run(&wire, Some(&seal), vec![outbox(41, message())]);
+        assert!(sent_of(&pieces).is_empty() && last(&pieces).busy_for == Some(seconds));
+        assert_eq!(stand_in.with(|d| (d.emails.len(), d.submitted.len())), (0, 0), "{status}");
+        let (_, sent) = send(&stand_in, message());
+        assert!(matches!(&sent[..], [SendDone { outcome: SendOutcome::Sent, .. }]), "{sent:?}");
+        assert_eq!(stand_in.with(|d| (d.emails.len(), d.submitted.len())), (1, 1), "{status}");
+    }
+    // Turned away at the tidying too: the wait asked for first stands.
+    let stand_in = world(says());
+    stand_in.with(|d| d.max_calls = 1);
+    let wire = Wire::over(&stand_in, |n| if n >= 5 { Way::Busy(429, (n == 5).then_some(600)) } else { Way::Through });
+    assert_eq!(last(&run(&wire, Some(&seal), vec![outbox(41, message())])).busy_for, Some(600));
+}
+
+#[test]
+fn a_run_stopped_between_the_two_uploads_imports_and_sends_nothing() {
+    let stand_in = world(says());
+    let cancel = std::sync::Arc::new(AtomicBool::new(false));
+    let stop = cancel.clone();
+    let wire = Wire::over(&stand_in, move |n| {
+        stop.store(n >= 2, Ordering::Relaxed);
+        Way::Through
+    });
+    let asked = JmapMailRequest { sends: vec![outbox(41, message())], ..Default::default() };
+    let pieces = run_until(&wire, Some(&seal), asked, &cancel);
+    assert!(last(&pieces).stopped && sent_of(&pieces).is_empty());
+    assert_eq!((wire.uploads().len(), wire.posts().len(), stand_in.with(|d| (d.emails.len(), d.submitted.len()))), (1, 3, (0, 0)));
+    let (_, sent) = send(&stand_in, message());
+    assert!(matches!(&sent[..], [SendDone { outcome: SendOutcome::Sent, .. }]), "{sent:?}");
 }

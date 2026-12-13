@@ -1633,6 +1633,16 @@ fn merge(
             if !t.message_id.is_empty() && sent.iter().any(|m| m.account == t.account && m.message_id == t.message_id) {
                 return None;
             }
+            // A draft written here that its server has only encrypted (#1523): the draft itself was here, and
+            // goes up again as a new one.
+            if now.is_own_jmap_draft(t) && t.moving_out.is_none() {
+                let mut m = t.clone();
+                m.server = None;
+                if let Some(sd) = m.server_draft.as_mut() {
+                    (sd.pending, sd.saves) = (true, sd.saves.saturating_add(1));
+                }
+                return Some(Arc::new(m));
+            }
             // Deleted for good by the change: the server's copy is gone, or going.
             if t.server.as_ref().is_some_and(|s| !s.gone) || t.moving_out.is_some() {
                 said.deleted.push(t.subject.clone());
@@ -1720,7 +1730,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 stored: false,
             });
             if first {
-                said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
+                said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None, draft: None });
             } else {
                 m.moving_out = Some(MovingOut {
                     account: c.account,
@@ -1739,7 +1749,7 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
             };
             // A copy made already in the mailbox it went to goes again there (#70).
             if let Some(placed) = placed {
-                said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
+                said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None, draft: None });
             }
             m.server = t.server.clone().filter(|s| s.id == out.id).or_else(|| {
                 // No server record to go back to: what the move-out remembered the server saying

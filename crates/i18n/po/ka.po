@@ -21899,6 +21899,12 @@ msgid_plural "The server of {account} tells the {n} people invited, so that they
 msgstr[0] "ანგარიშის {account} სერვერი მოწვეულ ადამიანებს ({n}) ატყობინებს, რომ შეხვედრა გაუქმდა."
 msgstr[1] "ანგარიშის {account} სერვერი მოწვეულ ადამიანებს ({n}) ატყობინებს, რომ შეხვედრა გაუქმდა."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
+msgstr "{name}-ის სერვერი აღარ აცხადებს, რომ მხოლოდ დაშიფრულ ფოსტას ინახავს: ამიერიდან გაგზავნილის ასლს ისე შეინახავს, რომ მისი წაკითხვა შეეძლება"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy

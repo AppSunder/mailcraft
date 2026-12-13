@@ -35,6 +35,7 @@ fn request() -> JmapMailRequest {
         ],
         drafts: vec![super::JmapDraftUp { message: 8, saves: 2, mailbox: "M3".into(), mime: Box::new(to_bob.clone()) }],
         sends: vec![SendUp { message: 7, draft: None, mime: Some(Box::new(to_bob)), discard: String::new(), ..Default::default() }],
+        encrypted: true,
         background: true,
         threads: vec!["E5".into()],
         contacts: Some(super::JmapContactsRequest {
@@ -82,7 +83,14 @@ fn result() -> JmapMailResult {
             draft_left: String::new(),
             blind_sent: Vec::new(),
         }],
-        drafts: vec![super::JmapDraftDone { message: 8, saves: 2, mailbox: "M3".into(), id: "E6".into(), why: format!("{ME} is full") }],
+        drafts: vec![super::JmapDraftDone {
+            message: 8,
+            saves: 2,
+            mailbox: "M3".into(),
+            id: "E6".into(),
+            why: format!("{ME} is full"),
+            unsealed: true,
+        }],
         listing: Some(FolderListing {
             folders: vec![GraphFolder { id: "M1".into(), name: ME.into(), kind: FolderKind::Inbox, total: 4, unread: 1, ..Default::default() }],
             complete: true,

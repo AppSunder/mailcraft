@@ -27,8 +27,12 @@
 //! doesn't say it takes both arguments), the message is held and nothing of it goes up. An upload the server lost
 //! before its use (`blobNotFound`) is made once more, both of them, when the answer says nothing was sent.
 //! (No two encrypted copies are alike, so one a first run left is never found again: an import of one by itself
-//! whose answer is lost holds the message. One left by a run that ended between the import and the
-//! submission, on a server that takes one call to a request, stays in Sent with its draft mark.)
+//! whose answer is lost holds the message. On a server that takes one call to a request, the copy is destroyed
+//! again when the submission is turned away with nothing sent. One that can't be, or whose run ended or was
+//! stopped between the import and the submission, stays in Sent with its draft mark.)
+//! An account whose server said at the last run that it stores every message encrypted, and doesn't now, is sent
+//! nothing: each message is held with why, and the run says nothing of the change, which a run that sends
+//! nothing brings to the engine, and the engine to the owner.
 //!
 //! **The message** is written by the program's own writer, without a `Bcc` field: who is named there is in
 //! the envelope only. Every recipient is checked before anything is asked (an address with a space, a line
@@ -123,6 +127,7 @@ pub(super) const NO_SUBMISSION: &str = "this server does not send mail for the a
 pub(super) const NO_IDENTITY: &str = "the server has no sending identity for this account's address";
 pub(super) const NO_MAILBOX: &str = "the server has no Sent or Drafts mailbox to file the message in";
 pub(super) const BAD_SENDER: &str = "this account's address isn't one mail can be sent from";
+pub(super) const NO_LONGER_ENCRYPTED: &str = "this server kept only encrypted mail until now and no longer says that it does, so nothing was sent: Send Again after the next Send/Receive sends it, and the server then keeps a copy it can read";
 pub(super) const NOTHING: &str = "the message has nothing to send";
 /// Why a message that was to be Digitally signed and wasn't goes nowhere (#30).
 pub(super) const NOT_SIGNED: &str = "it was to be Digitally signed and wasn't, so it wasn't sent";
@@ -525,6 +530,12 @@ impl<H: HttpExchange> Run<'_, H> {
             hold_all(NO_SUBMISSION);
             return Ok(());
         }
+        // What such a server kept encrypted it would keep readable from now on: never without the owner's knowing.
+        if self.request.encrypted && self.encrypted.is_none() {
+            log::info!("jmap mail: the server no longer says that it stores messages encrypted; what waits in the Outbox is held");
+            hold_all(NO_LONGER_ENCRYPTED);
+            return Ok(());
+        }
         if !is_address(&self.request.email) {
             hold_all(BAD_SENDER);
             return Ok(());
@@ -670,7 +681,12 @@ impl<H: HttpExchange> Run<'_, H> {
             Some(tidy) if self.check().is_ok() => self.tidy(tidy).await,
             _ => None,
         };
-        (outcome, tidied.or(stop))
+        // (A busy server said how long to wait at the first; it may not say so again.)
+        let stop = match stop {
+            Some(Stop::Busy(..)) => stop,
+            stop => tidied.or(stop),
+        };
+        (outcome, stop)
     }
 
     /// Tidy up after a message, once: whatever comes of it, the message is reported as it is. A sign-in it
@@ -868,7 +884,11 @@ impl<H: HttpExchange> Run<'_, H> {
             Ok(answers) => answers,
             Err(error) => {
                 let (outcome, stop) = self.after_asking(error);
-                return (outcome, stop, None);
+                // Turned away with nothing sent: the next try couldn't tell this encrypted copy for the
+                // message's, and would leave another beside it.
+                let sent_nothing = !matches!(outcome, Some(SendOutcome::Held { lost: true, .. })) && !matches!(stop, Some(Stop::Auth));
+                let tidy = (ours && going.beside.is_some() && sent_nothing).then(|| Tidy::Destroy(email.to_string()));
+                return (outcome, stop, tidy);
             }
         };
         let (submitted, rest, after) = answers.take_named_before_error(&call, "EmailSubmission/set");

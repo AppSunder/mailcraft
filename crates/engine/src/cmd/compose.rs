@@ -2663,6 +2663,11 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         _ => false,
     };
     let earlier_copy = away_from_server.then_some(replaced);
+    // From another account now: the copy the first one's server has goes once this one is stored (#1523).
+    let left_behind = old
+        .as_ref()
+        .filter(|o| o.account != m.account && !away_from_server && s.mailbox.is_own_jmap_draft(o))
+        .and_then(|o| o.server.as_ref().filter(|server| !server.gone).map(|server| (o.account, server.id.clone(), server.folder.clone())));
     let id = match old.as_ref().map(|o| o.id) {
         Some(d) if !replaced && !away_from_server => {
             m.id = d;
@@ -2671,6 +2676,13 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         }
         _ => s.mailbox.add_message(m)?,
     };
+    if old.as_ref().is_some_and(|o| s.mailbox.message(id).is_some_and(|m| m.account != o.account)) {
+        // (Its saves are counted afresh in the account it is in now.)
+        s.jmap_draft_tries.remove(&id);
+    }
+    if let Some((account, there, mailbox)) = left_behind {
+        super::jmap_drafts::delete_there(&mut s.mailbox, account, there, mailcraft_model::DraftCopy { mailbox, after: Some(id) });
+    }
     let now = u64::try_from(s.now()).unwrap_or_default();
     let tag = s.mailbox.draft_tag();
     if graph

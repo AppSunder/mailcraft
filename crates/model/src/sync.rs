@@ -2223,12 +2223,12 @@ mod tests {
         // A kind of change from a later version is left out; the rest is kept.
         let later = r#"{"version": 1, "queued": [{"somethingNew": {"x": 1}}, {"deleteMessage": {"account": 1, "id": "AAkB"}}]}"#;
         let mb: crate::Mailbox = serde_json::from_str(later).unwrap();
-        assert_eq!(mb.queued, [crate::Queued::DeleteMessage { account: 1, id: "AAkB".into(), kept: None }]);
+        assert_eq!(mb.queued, [crate::Queued::DeleteMessage { account: 1, id: "AAkB".into(), kept: None, draft: None }]);
 
         let mut mb = crate::Mailbox::default();
         mb.queued = vec![
             crate::Queued::CopyMessage { account: 1, id: "AAkA".into(), to: "F2".into(), copy: 12, marker: "mc-0f3a".into() },
-            crate::Queued::DeleteMessage { account: 1, id: "AAkB".into(), kept: None },
+            crate::Queued::DeleteMessage { account: 1, id: "AAkB".into(), kept: None, draft: None },
         ];
         let json = serde_json::to_string(&mb).unwrap();
         assert!(json.contains(r#"{"copyMessage":{"account":1,"id":"AAkA","to":"F2","copy":12,"marker":"mc-0f3a"}}"#), "{json}");

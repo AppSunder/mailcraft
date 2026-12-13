@@ -21904,6 +21904,12 @@ msgid_plural "The server of {account} tells the {n} people invited, so that they
 msgstr[0] "{account} sunucusu davet edilen {n} kişiye iptal edildiğini bildirir."
 msgstr[1] "{account} sunucusu davet edilen {n} kişiye iptal edildiğini bildirir."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
+msgstr "{name} sunucusu artık yalnızca şifreli posta sakladığını belirtmiyor: bundan sonra gönderdiklerinizin okuyabileceği bir kopyasını saklar"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy

@@ -441,7 +441,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                             m.server = Some(ServerMessage { id: made.clone(), folder, gone: false, refused_move: None, ..base });
                         }
                         // Gone here meanwhile (or moved out of the account): the server's copy goes too.
-                        _ => mb.queued.push(Queued::DeleteMessage { account, id: made.clone(), kept: None }),
+                        _ => mb.queued.push(Queued::DeleteMessage { account, id: made.clone(), kept: None, draft: None }),
                     }
                 }
                 MessageOutcome::Done { .. } => {}
@@ -462,7 +462,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
         MessageChange::Delete { id } => {
             let mut kept = None;
             mb.queued.retain(|q| match q {
-                Queued::DeleteMessage { account: a, id: queued, kept: was } if *a == account && queued == id => {
+                Queued::DeleteMessage { account: a, id: queued, kept: was, .. } if *a == account && queued == id => {
                     kept = kept.take().or_else(|| was.clone());
                     false
                 }

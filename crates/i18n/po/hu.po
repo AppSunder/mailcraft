@@ -21867,6 +21867,12 @@ msgid_plural "The server of {account} tells the {n} people invited, so that they
 msgstr[0] "A(z) {account} kiszolgálója értesíti a(z) {n} meghívott személyt, hogy tudják, le van mondva."
 msgstr[1] "A(z) {account} kiszolgálója értesíti a(z) {n} meghívott személyt, hogy tudják, le van mondva."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
+msgstr "A(z) {name} kiszolgálója már nem jelzi, hogy csak titkosított leveleket tárol: mostantól az elküldött levelekről olyan másolatot tart meg, amelyet el tud olvasni"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy

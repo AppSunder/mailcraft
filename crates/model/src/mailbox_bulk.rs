@@ -14,7 +14,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use super::{MailIdentity, Mailbox, ONLY_SERVER_FOLDERS, Pending, Queued, Waits, awaits_its_copy, invalid, kept_for_put_back, not_found};
+use super::{DraftCopy, MailIdentity, Mailbox, ONLY_SERVER_FOLDERS, Pending, Queued, Waits, awaits_its_copy, invalid, kept_for_put_back, not_found};
 use crate::{FolderKind, Id, Message, ModelError};
 
 // How many times `Mailbox::move_each` was called on this thread: for the tests of what moves
@@ -215,10 +215,13 @@ impl Mailbox {
         let Some(m) = self.message(id) else { return };
         let mut deletes = Vec::new();
         if let Some(server) = m.server.as_ref().filter(|s| own && !s.gone && self.queues_deletions(m.account)) {
-            deletes.push((m.account, server.id.clone()));
+            // (A draft another program may have sent meanwhile is looked at first, #1523.)
+            let encrypted = m.draft && self.account(m.account).is_some_and(|a| a.encrypted_bodies);
+            let draft = encrypted.then(|| DraftCopy { mailbox: server.folder.clone(), after: None });
+            deletes.push((m.account, server.id.clone(), draft));
         }
         if let Some(out) = &m.moving_out {
-            deletes.push((out.account, out.id.clone()));
+            deletes.push((out.account, out.id.clone(), None));
         }
         r.unplaced.insert(id);
         if deletes.is_empty() {
@@ -235,9 +238,9 @@ impl Mailbox {
                 })
                 .collect()
         });
-        for (account, server_id) in deletes {
+        for (account, server_id, draft) in deletes {
             if known.insert((account, server_id.clone())) {
-                self.queued.push(Queued::DeleteMessage { account, id: server_id, kept: Some(Box::new(kept.clone())) });
+                self.queued.push(Queued::DeleteMessage { account, id: server_id, kept: Some(Box::new(kept.clone())), draft });
             }
         }
     }

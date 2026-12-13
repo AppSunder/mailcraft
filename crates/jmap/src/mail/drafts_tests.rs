@@ -4,7 +4,7 @@
 //! what is said when it doesn't. (How the engine takes the answers in: its `jmap_drafts_tests`.)
 
 use mailcraft_model::Message;
-use mailcraft_model::sync::{JmapDraftDone, JmapDraftUp, JmapMailRequest, JmapMailResult};
+use mailcraft_model::sync::{JmapChange, JmapChangeDone, JmapDraftDone, JmapDraftUp, JmapMailRequest, JmapMailResult, JmapOutcome};
 use serde_json::{Value, json};
 
 use super::Seal;
@@ -37,7 +37,7 @@ fn a_draft_is_saved_encrypted_and_its_words_never_go_up() {
     let wire = through(&stand_in);
     let (pieces, done) = saved(&wire, Some(&seal));
     assert!(last(&pieces).whole, "{:?}", last(&pieces).errors);
-    let [JmapDraftDone { message: 41, saves: 3, mailbox, id, why }] = &done[..] else { panic!("{done:?}") };
+    let [JmapDraftDone { message: 41, saves: 3, mailbox, id, why, unsealed: false }] = &done[..] else { panic!("{done:?}") };
     assert!(why.is_empty() && *mailbox == wire_drafts(&wire));
     stand_in.with(|d| {
         assert_eq!((d.emails.len(), d.submitted.len(), d.emails[0].id == *id), (1, 0, true));
@@ -62,6 +62,7 @@ fn a_draft_that_cant_be_encrypted_stays_here_and_says_why() {
     let wire = through(&stand_in);
     let (_, done) = saved(&wire, Some(&no_key));
     assert!(done.len() == 1 && done[0].id.is_empty() && done[0].why.ends_with("no key of yours was found"), "{done:?}");
+    assert!(done[0].unsealed, "worth another try once there is a key");
     assert!(wire.uploads().is_empty() && wire.args_of("Email/import").is_empty());
     // A host that encrypts nothing, a server that doesn't say it takes one, a server of another kind: as ever.
     let never = |_: &str, _: &[u8]| -> Result<Vec<u8>, String> { panic!("nothing is encrypted") };
@@ -84,11 +85,15 @@ fn a_draft_the_server_refuses_says_why_and_one_it_may_have_is_said_to_be_lost() 
         let (_, done) = saved(&through(&stand_in), Some(&seal));
         assert_eq!((done[0].id.as_str(), done[0].why.as_str()), ("", why));
     }
-    // An upload gone before its use: nothing is said, and the next run brings it up.
-    let stand_in = world(says());
-    stand_in.with(|d| d.lose_uploads = 1);
-    assert!(saved(&through(&stand_in), Some(&seal)).1.is_empty());
-    assert_eq!(saved(&through(&stand_in), Some(&seal)).1.len(), 1);
+    // An upload gone before its use is made once more; gone again, it is said, and no third time.
+    for (lost, stored, uploads) in [(1, true, 2), (100, false, 2)] {
+        let stand_in = world(says());
+        stand_in.with(|d| d.lose_uploads = lost);
+        let wire = through(&stand_in);
+        let (_, done) = saved(&wire, Some(&seal));
+        assert_eq!((done.len(), done[0].id.is_empty(), wire.uploads().len(), done[0].unsealed), (1, !stored, uploads, false));
+        assert_eq!(done[0].why.is_empty(), stored);
+    }
 
     // Cut at the upload (0) and at the import (1): waiting, unless the server may have it.
     for step in [0, 1] {
@@ -106,4 +111,65 @@ fn a_draft_the_server_refuses_says_why_and_one_it_may_have_is_said_to_be_lost() 
             }
         }
     }
+}
+
+/// What a run that takes the deletion of the draft `id` up answers.
+fn deleted(wire: &Wire, id: &str) -> (Vec<JmapMailResult>, Vec<JmapChangeDone>) {
+    let changes = vec![JmapChange::DestroyDraft { id: id.into(), mailbox: wire_drafts(wire) }];
+    let pieces = run_of(wire, Some(&seal), JmapMailRequest { changes, ..Default::default() });
+    let done = pieces.iter().flat_map(|piece| piece.changes.clone()).collect();
+    (pieces, done)
+}
+
+#[test]
+fn an_older_copy_is_destroyed_only_while_it_is_a_draft_that_lies_in_drafts_alone() {
+    let stored = || {
+        let stand_in = world(says());
+        let id = saved(&through(&stand_in), Some(&seal)).1[0].id.clone();
+        (stand_in, id)
+    };
+    let (stand_in, id) = stored();
+    let (pieces, done) = deleted(&through(&stand_in), &id);
+    assert!(last(&pieces).whole && matches!(&done[..], [JmapChangeDone { outcome: JmapOutcome::Done { .. }, .. }]), "{done:?}");
+    assert!(stand_in.with(|d| d.emails.is_empty()));
+    // Gone already: that is all there is to it.
+    assert_eq!(deleted(&through(&stand_in), &id).1[0].outcome, JmapOutcome::Gone);
+
+    // Another program sent it, moved it, or filed it elsewhere too: it is left, and no longer asked for.
+    for (undrafted, moved) in [(true, true), (true, false), (false, true)] {
+        let (stand_in, id) = stored();
+        stand_in.with(|d| {
+            let sent = d.mailbox_named("Sent").unwrap().to_string();
+            let email = d.emails.iter_mut().find(|email| email.id == id).unwrap();
+            if undrafted {
+                email.keywords.remove("$draft");
+            }
+            if moved {
+                email.mailboxes = [sent].into();
+            }
+        });
+        let wire = through(&stand_in);
+        let (pieces, done) = deleted(&wire, &id);
+        assert!(last(&pieces).whole && done.len() == 1 && done[0].outcome == JmapOutcome::Gone, "{done:?}");
+        assert!(stand_in.with(|d| d.emails.len()) == 1 && wire.args_of("Email/set").is_empty());
+    }
+
+    // Sent between the look and the deletion: the server's state is another, and nothing is destroyed.
+    let (stand_in, id) = stored();
+    let (other, sent) = (stand_in.clone(), id.clone());
+    let wire = Wire::over(&stand_in, move |n| {
+        if n == 1 {
+            other.with(|d| {
+                let drafts = d.mailbox_named("Drafts").unwrap().to_string();
+                let inbox = d.mailbox_named("Inbox").unwrap().to_string();
+                d.emails.iter_mut().find(|email| email.id == sent).unwrap().keywords.remove("$draft");
+                assert!(d.add_to_mailbox(&sent, &inbox) && drafts != inbox);
+            });
+        }
+        Way::Through
+    });
+    let (pieces, done) = deleted(&wire, &id);
+    assert!(done.is_empty() && last(&pieces).whole && stand_in.with(|d| d.emails.len()) == 1, "{done:?}");
+    // The next run looks again, and finds it sent.
+    assert_eq!(deleted(&through(&stand_in), &id).1[0].outcome, JmapOutcome::Gone);
 }

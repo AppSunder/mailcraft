@@ -147,7 +147,7 @@ pub mod item_from_message;
 #[cfg(test)]
 mod item_from_message_tests;
 mod jmap_down;
-mod jmap_drafts;
+pub(crate) mod jmap_drafts;
 pub mod jmap_mail;
 #[cfg(test)]
 mod jmap_sending_tests;

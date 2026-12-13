@@ -21939,6 +21939,12 @@ msgstr[0] "Serwer {account} powiadamia {n} zaproszoną osobę, aby wiedziała, �
 msgstr[1] "Serwer {account} powiadamia {n} zaproszone osoby, aby wiedziały, że spotkanie jest odwołane."
 msgstr[2] "Serwer {account} powiadamia {n} zaproszonych osób, aby wiedziały, że spotkanie jest odwołane."
 
+#. what a command says
+#: crates/engine/src/cmd/jmap_mail.rs
+#, fuzzy
+msgid "The server of {name} no longer says that it keeps only encrypted mail: it keeps a copy it can read of what you send from now on"
+msgstr "Serwer konta {name} nie podaje już, że przechowuje tylko zaszyfrowaną pocztę: od teraz zachowuje kopię wysyłanych wiadomości, którą może odczytać"
+
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy

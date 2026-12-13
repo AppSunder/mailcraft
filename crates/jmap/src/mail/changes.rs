@@ -16,6 +16,11 @@
 //!   know instead of saying `notFound`), and anything else is left unanswered. A change left unanswered is not
 //!   reported, and neither is any change of a call that failed as a whole: the engine works those out again.
 //!   A change that names an id no server hands out is refused here, without asking.
+//! - **An older copy of a draft** (`DestroyDraft`, #1523) is destroyed only while it is one: in the same step,
+//!   `Email/get` says that it still has `$draft` and lies in the mailbox it was in and in no other, and
+//!   the `Email/set` that destroys it names the state that was said in (`ifInState`), so that a server where
+//!   anything changed in between destroys nothing and is asked again at the next run. One that is
+//!   no such draft any more (another program sent it, or moved it) is left, and is done with.
 //! - **Order within a run.** When a move gives an email a new id, the later changes of the run name it by
 //!   that one. After a change of an email was refused or went unanswered, the later changes of that email
 //!   wait for the next run, and after a call failed as a whole all the rest do.
@@ -26,7 +31,7 @@ use mailcraft_model::sync::{JmapChange, JmapChangeDone, JmapMailResult, JmapOutc
 use serde_json::{Map, Value};
 
 use super::{Outcome, Run, Stop, arguments, get, refusal};
-use crate::{HttpExchange, Id, Redactor};
+use crate::{CallFailure, Failure, HttpExchange, Id, MethodErrorKind, Redactor};
 
 /// Most changes one run takes up; the rest are not answered, and come with the next request.
 pub(super) const MAX_CHANGES: usize = 500;
@@ -56,6 +61,7 @@ fn plan(change: &JmapChange, renamed: &HashMap<String, String>) -> Plan {
     }
     match change {
         JmapChange::Move { from, to, .. } if Id::new(from).is_err() || Id::new(to).is_err() => return Plan::Refuse(NOT_A_MAILBOX),
+        JmapChange::DestroyDraft { mailbox, .. } if Id::new(mailbox).is_err() => return Plan::Refuse(NOT_A_MAILBOX),
         JmapChange::Keywords { read: None, flagged: None, answered: None, forwarded: None, .. } => return Plan::Nothing,
         _ => {}
     }
@@ -77,7 +83,7 @@ fn patch(change: &JmapChange) -> Option<Map<String, Value>> {
             patch.insert(format!("mailboxIds/{from}"), Value::Null);
             patch.insert(format!("mailboxIds/{to}"), Value::Bool(true));
         }
-        JmapChange::Destroy { .. } => return None,
+        JmapChange::Destroy { .. } | JmapChange::DestroyDraft { .. } => return None,
     }
     Some(patch)
 }
@@ -108,7 +114,7 @@ pub(super) fn set_arguments(account: &str, chunk: &[(&JmapChange, String)]) -> M
 /// What the answer to an `Email/set` says of `change`, whose email went by `id`: `None` when it says nothing
 /// of it. Whatever the answer is, this reads it without trusting it: only this id is looked up.
 pub(super) fn outcome_of(answer: &Value, change: &JmapChange, id: &str, secrets: &Redactor) -> Option<JmapOutcome> {
-    let destroys = matches!(change, JmapChange::Destroy { .. });
+    let destroys = matches!(change, JmapChange::Destroy { .. } | JmapChange::DestroyDraft { .. });
     let done = if destroys {
         let destroyed = answer.get("destroyed").and_then(Value::as_array);
         destroyed.is_some_and(|ids| ids.iter().take(MAX_LISTED).any(|gone| gone.as_str() == Some(id))).then(String::new)
@@ -129,12 +135,89 @@ pub(super) fn outcome_of(answer: &Value, change: &JmapChange, id: &str, secrets:
     })
 }
 
+/// Whether the email `email` (its id, keywords and mailboxes) is a draft that lies in `mailbox` alone.
+fn is_draft_in(email: &Value, mailbox: &str) -> bool {
+    let set = |map: &str, key: &str| email.get(map).and_then(|map| map.get(key)) == Some(&Value::Bool(true));
+    let elsewhere = email.get("mailboxIds").and_then(Value::as_object).is_none_or(|all| all.keys().any(|id| id != mailbox));
+    set("keywords", "$draft") && set("mailboxIds", mailbox) && !elsewhere
+}
+
 impl<H: HttpExchange> Run<'_, H> {
+    /// Destroy the older copies of drafts in `changes`, each only while it is a draft still (see the module
+    /// documentation), a piece for the answers. An error is what ends the run, as for [`Run::changes`].
+    async fn older_drafts(&self, changes: &[&JmapChange], out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
+        let limits = self.connection.client().limits();
+        let at_once = usize::try_from(limits.max_objects_in_set().min(limits.max_objects_in_get())).unwrap_or(usize::MAX).clamp(1, MAX_CHANGES);
+        for chunk in changes.chunks(at_once) {
+            let mut known = Vec::new();
+            let ended = self.older_drafts_of(chunk, &mut known).await;
+            if !known.is_empty() {
+                emit(self.piece(JmapMailResult { changes: known, partial: true, ..Default::default() }));
+            }
+            match ended {
+                Ok(()) => {}
+                // Something changed there since the look: they are looked at again at the next run.
+                Err(Stop::Failed(Failure::Call(CallFailure::Method(error)))) if *error.kind() == MethodErrorKind::StateMismatch => {
+                    log::debug!("jmap mail: the server changed while older drafts were looked at; they wait for the next run");
+                }
+                Err(Stop::Failed(error) | Stop::Down(error)) => {
+                    out.changes.get_or_insert_with(|| self.said(&error));
+                    return Ok(());
+                }
+                Err(stop) => return Err(stop),
+            }
+        }
+        Ok(())
+    }
+
+    /// One call's worth of [`Run::older_drafts`]: what is known of each goes into `known`.
+    async fn older_drafts_of(&self, chunk: &[&JmapChange], known: &mut Vec<JmapChangeDone>) -> Result<(), Stop> {
+        let mut asked = Vec::new();
+        for change in chunk.iter().copied() {
+            match plan(change, &HashMap::new()) {
+                Plan::Ask(id) => asked.push((change, id)),
+                Plan::Nothing => {}
+                Plan::Refuse(why) => known.push(JmapChangeDone { change: change.clone(), outcome: JmapOutcome::Refused { why: why.into() } }),
+            }
+        }
+        if asked.is_empty() {
+            return Ok(());
+        }
+        self.check()?;
+        let ids: Vec<&str> = asked.iter().map(|(_, id)| id.as_str()).collect();
+        let found = self.one_call("Email/get", arguments(&get(self.account(), Some(&ids), &["id", "keywords", "mailboxIds"]))?, SET_BYTES).await?;
+        let listed = |name: &str| found.get(name).and_then(Value::as_array).into_iter().flatten().take(MAX_LISTED);
+        let mut going = Vec::new();
+        for (change, id) in asked {
+            let JmapChange::DestroyDraft { mailbox, .. } = change else { continue };
+            let gone = listed("notFound").any(|gone| gone.as_str() == Some(id.as_str()));
+            match listed("list").find(|email| email.get("id").and_then(Value::as_str) == Some(id.as_str())) {
+                Some(email) if is_draft_in(email, mailbox) => going.push((change, id)),
+                None if !gone => {}
+                _ => known.push(JmapChangeDone { change: change.clone(), outcome: JmapOutcome::Gone }),
+            }
+        }
+        // (Every answer to a `get` says its state, RFC 8620 §5.1; without one nothing is destroyed.)
+        let Some(state) = found.get("state").and_then(Value::as_str).filter(|_| !going.is_empty()) else { return Ok(()) };
+        self.check()?;
+        let mut args = set_arguments(self.account(), &going);
+        args.insert("ifInState".into(), Value::String(state.to_string()));
+        let answer = self.one_call("Email/set", args, SET_BYTES).await?;
+        for (change, id) in going {
+            if let Some(outcome) = outcome_of(&answer, change, &id, &self.secrets) {
+                known.push(JmapChangeDone { change: change.clone(), outcome });
+            }
+        }
+        Ok(())
+    }
+
     /// Take the request's changes up, a piece for the answers of each call. An error is what ends the run
     /// (stopped, the sign-in refused, the server busy); a call that failed otherwise is a line, and the run
     /// goes on to read.
     pub(super) async fn changes(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
-        let changes = &self.request.changes;
+        let all = self.request.changes.iter().take(MAX_CHANGES);
+        let (drafts, changes): (Vec<&JmapChange>, Vec<&JmapChange>) = all.partition(|change| matches!(change, JmapChange::DestroyDraft { .. }));
+        self.older_drafts(&drafts, out, emit).await?;
         if changes.is_empty() {
             return Ok(());
         }
@@ -143,7 +226,7 @@ impl<H: HttpExchange> Run<'_, H> {
         // Emails a move gave a new id in this run, and emails whose later changes wait for the next.
         let mut renamed: HashMap<String, String> = HashMap::new();
         let mut waiting: HashSet<String> = HashSet::new();
-        let mut rest = changes.iter().take(MAX_CHANGES).peekable();
+        let mut rest = changes.iter().copied().peekable();
         let (mut answered, mut asked) = (0usize, 0usize);
         loop {
             // The next call's changes, and what is known of the others without asking.

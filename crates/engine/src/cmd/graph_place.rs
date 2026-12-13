@@ -184,7 +184,7 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
     let Some(entry) = entry else {
         // Called off meanwhile (moved on, deleted, undone): a copy made all the same goes again.
         if let Some(made) = made {
-            mb.queued.push(Queued::DeleteMessage { account, id: made, kept: None });
+            mb.queued.push(Queued::DeleteMessage { account, id: made, kept: None, draft: None });
             return true;
         }
         return false;
@@ -291,7 +291,7 @@ pub(crate) fn settle_moves_into(s: &mut Session, going: &HashSet<Id>) {
         }
         let original = s.mailbox.message(id).and_then(|m| m.moving_out.clone()).filter(|out| !out.left && !going.contains(&out.account));
         if let Some(out) = original {
-            s.mailbox.queued.push(Queued::DeleteMessage { account: out.account, id: out.id, kept: None });
+            s.mailbox.queued.push(Queued::DeleteMessage { account: out.account, id: out.id, kept: None, draft: None });
         }
         super::account::original_goes(&mut s.mailbox, id, true);
     }
