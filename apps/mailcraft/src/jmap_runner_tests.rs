@@ -91,6 +91,9 @@ fn answer(server: &StandIn, stream: TcpStream) -> std::io::Result<()> {
     if let Some(after) = answer.retry_after() {
         head.push_str(&format!("Retry-After: {after}\r\n"));
     }
+    if let Some(target) = answer.location() {
+        head.push_str(&format!("Location: {target}\r\n"));
+    }
     stream.write_all(head.as_bytes())?;
     stream.write_all(b"\r\n")?;
     stream.write_all(out)
@@ -508,4 +511,109 @@ fn a_retry_date_is_no_answer_while_the_clock_is_not_set() {
     assert_eq!(after("Wed, 14 Oct 2026 16:02:00 GMT").retry_after(), None);
     // Seconds need no clock.
     assert_eq!(after("45").retry_after(), Some("45"));
+}
+
+/// The picture at [`WEB`] as the desktop's host gets it, with `proxies` and `cache`; and how often it went to the web
+/// itself for it.
+fn a_picture(session: &str, proxies: &Proxies, cache: Option<&Arc<Cache>>, secret: &str) -> (Result<Vec<u8>, String>, usize) {
+    let direct = std::cell::Cell::new(0);
+    let job =
+        JmapPictureJob { email: "ada@example.org".into(), session: session.into(), bearer: true, secret: secret.into(), url: WEB.into(), keep: true };
+    let got = picture(&job, proxies, cache, |url| {
+        assert_eq!(url, WEB);
+        direct.set(direct.get() + 1);
+        Ok(b"direct".to_vec())
+    });
+    (got, direct.get())
+}
+
+const WEB: &str = "https://news.example/p.png?to=ada";
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nproxied";
+const PROXY: &str = "/jmap/picture?url={url}";
+
+/// A server that fetches pictures (#1524), its session saying so as `template`.
+fn proxying(template: &str) -> (StandIn, Served) {
+    let (server, _) = filled();
+    server.with(|d| {
+        d.encrypted_bodies = Some(serde_json::json!({"imageProxyUrl": template}));
+        d.pictures.web.insert(WEB.into(), PNG.to_vec());
+    });
+    let served = serve(&server);
+    (server, served)
+}
+
+#[test]
+fn a_picture_comes_through_the_accounts_server_over_http() {
+    let (server, served) = proxying(PROXY);
+    let proxies = Proxies::default();
+    for _ in 0..2 {
+        assert_eq!(a_picture(&served.session, &proxies, None, TOKEN), (Ok(PNG.to_vec()), 0));
+    }
+    assert_eq!(server.with(|d| d.pictures.asked.clone()), [WEB, WEB]);
+    assert_eq!(served.requests.load(Ordering::Relaxed), 3, "the session is read once");
+}
+
+#[test]
+fn whatever_goes_wrong_the_desktop_never_fetches_the_picture_itself() {
+    let failed = |served: &Served, secret: &str| {
+        let (got, direct) = a_picture(&served.session, &Proxies::default(), None, secret);
+        assert_eq!(direct, 0, "{got:?}");
+        got.unwrap_err()
+    };
+    for (status, why) in [
+        (401, NoPicture::SignIn),
+        (429, NoPicture::Busy),
+        (503, NoPicture::Busy),
+        (400, NoPicture::Failed),
+        (404, NoPicture::Failed),
+        (500, NoPicture::Failed),
+    ] {
+        let (server, served) = proxying(PROXY);
+        server.with(|d| d.pictures.refuse_next.push_back((status, Some(5))));
+        assert_eq!(failed(&served, TOKEN), why.words(), "{status}");
+    }
+    let (server, served) = proxying(PROXY);
+    server.with(|d| d.pictures.web.insert(WEB.into(), vec![0; mailcraft_net::pictures::MAX_BYTES + 1]));
+    assert_eq!(failed(&served, TOKEN), NoPicture::TooLarge.words());
+    // Sent on elsewhere: to the picture itself, or to another server on this computer, which hears nothing.
+    let (_, other) = proxying(PROXY);
+    for target in [WEB.to_string(), other.session.clone()] {
+        server.with(|d| d.pictures.moved = Some(target));
+        assert_eq!(failed(&served, TOKEN), NoPicture::Failed.words());
+    }
+    assert_eq!(other.requests.load(Ordering::Relaxed), 0);
+    // An address for pictures that can't be used; no password or token, or one turned down; no session.
+    for template in ["/jmap/picture", "https://elsewhere.example/p?url={url}", "http://127.0.0.1:1/p?url={url}"] {
+        assert_eq!(failed(&proxying(template).1, TOKEN), NoPicture::Failed.words(), "{template}");
+    }
+    assert_eq!(failed(&served, ""), NoPicture::SignIn.words());
+    assert_eq!(failed(&served, "not-the-token"), NoPicture::SignIn.words());
+    for (nowhere, why) in [("http://127.0.0.1:1/jmap/session", NoPicture::Unreachable), ("", NoPicture::Failed)] {
+        let (got, direct) = a_picture(nowhere, &Proxies::default(), None, TOKEN);
+        assert_eq!((got, direct), (Err(why.words()), 0));
+    }
+}
+
+#[test]
+fn only_a_server_that_says_it_fetches_none_leaves_the_picture_to_the_desktop() {
+    for says in [None, Some(serde_json::json!({}))] {
+        let (server, served) = proxying(PROXY);
+        server.with(|d| d.encrypted_bodies = says);
+        assert_eq!(a_picture(&served.session, &Proxies::default(), None, TOKEN), (Ok(b"direct".to_vec()), 1));
+        assert!(server.with(|d| d.pictures.asked.is_empty()));
+    }
+}
+
+#[test]
+fn a_picture_kept_from_before_is_asked_of_nobody() {
+    let (_, served) = proxying(PROXY);
+    let dir = std::env::temp_dir().join(format!("mailcraft-proxied-picture-{}", std::process::id()));
+    let cache = Cache::at(dir.clone());
+    assert_eq!(a_picture(&served.session, &Proxies::default(), Some(&cache), TOKEN), (Ok(PNG.to_vec()), 0));
+    let asked = served.requests.load(Ordering::Relaxed);
+    // After a restart too, with nothing typed yet.
+    assert_eq!(a_picture(&served.session, &Proxies::default(), Some(&Cache::at(dir.clone())), ""), (Ok(PNG.to_vec()), 0));
+    assert_eq!(served.requests.load(Ordering::Relaxed), asked);
+    cache.stop();
+    let _ = std::fs::remove_dir_all(dir);
 }

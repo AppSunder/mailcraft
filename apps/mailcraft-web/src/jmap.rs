@@ -36,17 +36,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 
 use mailcraft_jmap::fetch::{failed_fetch, fetch_messages};
+use mailcraft_jmap::pictures::Proxies;
 use mailcraft_jmap::{Connection, Credentials, Error, TransportError, failed_run, sync_mail};
 use mailcraft_model::sync::{GraphFetchResult, JmapMailRequest, JmapMailResult};
 use mailcraft_model::{Account, AccountKind};
-use mailcraft_ui_egui::jmap_mail::{JmapFetchJob, JmapJob};
+use mailcraft_ui_egui::jmap_mail::{JmapFetchJob, JmapJob, JmapPictureJob, NoPicture};
 use mailcraft_ui_egui::{MailApp, Services};
 use serde_json::json;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
 use crate::fetch::Fetch;
-use crate::jmap_rules::{Next, PageAccount, again, named, redirect_line, stopped};
+use crate::jmap_rules::{Next, PageAccount, again, named, no_picture, redirect_line, stopped};
 use crate::push::Later;
 
 /// The most accounts a page may name.
@@ -153,6 +154,16 @@ pub(crate) fn install(services: &mut Services, ctx: &egui::Context, hook: Option
         wasm_bindgen_futures::spawn_local(fetch_whole(job, hook_fetch.clone(), ctx_fetch.clone(), tx));
         rx
     }));
+    let (ctx_pictures, hook_pictures, proxies) = (ctx.clone(), hook.clone(), Rc::new(Proxies::default()));
+    services.jmap_pictures = Some(Box::new(move |job: JmapPictureJob| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (ctx, hook, proxies) = (ctx_pictures.clone(), hook_pictures.clone(), proxies.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = tx.send(picture(&job, hook.as_deref(), &proxies).await.map_err(NoPicture::words));
+            ctx.request_repaint();
+        });
+        rx
+    }));
     if let Some(hook) = hook.filter(|hook| hook.secret.is_some()) {
         services.jmap_host_credentials = Some(Box::new(move |a: &Account| hook.holds(a)));
     }
@@ -229,6 +240,17 @@ async fn one_run(request: &JmapMailRequest, secret: &str, cancel: &Arc<AtomicBoo
             said_in_a_browser(&mut failed.errors, &error, false);
             failed
         }
+    }
+}
+
+/// A picture of a message, through the account's server or not at all (#1524): a page can't fetch one from
+/// elsewhere. The window decodes the bytes itself; nothing of it becomes an address of the page (`blob:`).
+async fn picture(job: &JmapPictureJob, hook: Option<&Hook>, proxies: &Proxies) -> Result<Vec<u8>, NoPicture> {
+    let secret = if job.secret.is_empty() { asked(hook, &job.email, &job.session).await } else { Some(job.secret.clone()) };
+    let credentials = secret.and_then(|secret| credentials(&job.email, job.bearer, &secret)).ok_or(NoPicture::SignIn)?;
+    match proxies.picture(Fetch::new(Arc::default()), &job.session, &job.email, credentials, &job.url).await {
+        Ok(picture) => picture.ok_or(NoPicture::NotOffered),
+        Err(error) => Err(no_picture(&error)),
     }
 }
 

@@ -3,6 +3,7 @@
 
 use mailcraft_jmap::{Error, TransportError};
 use mailcraft_model::sync::{JmapMailRequest, JmapMailResult};
+use mailcraft_ui_egui::jmap_mail::NoPicture;
 
 use crate::jmap_rules::*;
 
@@ -66,5 +67,19 @@ fn a_redirect_the_browser_does_not_follow_says_which_address_to_give() {
     assert!(redirect_line(&redirect, true).unwrap().starts_with("Couldn't download"));
     for other in [Error::Transport(TransportError::Unreachable), Error::Transport(TransportError::Aborted), Error::CredentialsRefused] {
         assert_eq!(redirect_line(&other, false), None, "{other:?}");
+    }
+}
+
+#[test]
+fn a_picture_that_didnt_come_says_why_in_our_own_words() {
+    for (error, why) in [
+        (Error::CredentialsRefused, NoPicture::SignIn),
+        (Error::Busy { retry_after: None }, NoPicture::Busy),
+        (Error::from(TransportError::BodyTooLarge), NoPicture::TooLarge),
+        (Error::Transport(TransportError::Unreachable), NoPicture::Unreachable),
+        (Error::Transport(TransportError::RedirectRefused), NoPicture::Failed),
+        (Error::NotFound, NoPicture::Failed),
+    ] {
+        assert_eq!(no_picture(&error), why, "{error:?}");
     }
 }

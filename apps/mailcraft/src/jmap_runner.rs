@@ -39,12 +39,16 @@ use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::Duration;
 
 use mailcraft_jmap::fetch::{failed_fetch, fetch_messages};
+use mailcraft_jmap::pictures::Proxies;
 use mailcraft_jmap::{
-    Connection, Credentials, Error, HttpExchange, HttpRequest, HttpResponse, RequestKind, RetryAfter, TransportError, UnixTime, failed_run, sync_mail,
+    Connection, Credentials, Error, HttpExchange, HttpRequest, HttpResponse, RequestKind, RetryAfter, TransportError, UnixTime, Unusable, failed_run,
+    sync_mail,
 };
 use mailcraft_model::sync::{GraphFetchResult, JmapFetchRequest, JmapMailRequest, JmapMailResult};
 use mailcraft_net::NetError;
-use mailcraft_ui_egui::jmap_mail::{JmapFetchJob, JmapJob};
+use mailcraft_ui_egui::jmap_mail::{JmapFetchJob, JmapJob, JmapPictureJob, NoPicture};
+
+use crate::picture_cache::{self, Cache};
 
 /// A job's own stop: the window's flag (Stop, another mailbox opened), which is shared and set back
 /// for the next run, latched into one that is the job's alone.
@@ -260,6 +264,39 @@ pub(crate) fn run_fetch_with(request: &JmapFetchRequest, secret: &str, stop: &St
             Err(error) => failed_fetch(request, &error),
         }
     })
+}
+
+/// A picture of a message in an account whose server stores every message encrypted (#1524), on this
+/// thread: one kept in `cache` (it may have come for another account: nobody is asked for it), else through the
+/// account's server, else with `direct`, and that **only when the server's own session says it fetches none**. Every
+/// failure is why there is no picture, and nothing else is tried.
+pub(crate) fn picture(
+    job: &JmapPictureJob,
+    proxies: &Proxies,
+    cache: Option<&Arc<Cache>>,
+    direct: impl FnOnce(&str) -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
+    picture_cache::picture_with(&job.url, cache, job.keep, |url| {
+        let credentials = credentials(&job.email, job.bearer, &job.secret).ok_or_else(|| NoPicture::SignIn.words())?;
+        // (A picture has no Stop of its own: the window just stops waiting, as for a direct one.)
+        let http = Transport::new(Stop::new(Arc::default()));
+        match crate::block_on::block_on(proxies.picture(http, &job.session, &job.email, credentials, url)) {
+            Ok(Some(bytes)) => Ok(bytes),
+            Ok(None) => direct(url),
+            Err(error) => Err(no_picture(&error).words()),
+        }
+    })
+}
+
+/// What a failure is to the owner. Nothing the server said goes on.
+fn no_picture(error: &Error) -> NoPicture {
+    match error {
+        Error::CredentialsRefused => NoPicture::SignIn,
+        Error::Busy { .. } => NoPicture::Busy,
+        Error::Unusable(Unusable::BodyTooLarge) => NoPicture::TooLarge,
+        Error::Transport(_) => NoPicture::Unreachable,
+        _ => NoPicture::Failed,
+    }
 }
 
 #[cfg(test)]

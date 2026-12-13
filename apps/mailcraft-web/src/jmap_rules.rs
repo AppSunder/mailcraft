@@ -6,8 +6,9 @@
 //! the host.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
-use mailcraft_jmap::{Error, TransportError};
+use mailcraft_jmap::{Error, TransportError, Unusable};
 use mailcraft_model::sync::{JmapMailRequest, JmapMailResult};
+use mailcraft_ui_egui::jmap_mail::NoPicture;
 
 /// An account the page named.
 pub(crate) struct PageAccount {
@@ -59,6 +60,19 @@ pub(crate) fn again(last: &JmapMailResult, held: bool, tried_again: bool) -> boo
 /// credential, or while signing in (the exchange called off).
 pub(crate) fn stopped(request: &JmapMailRequest) -> JmapMailResult {
     JmapMailResult { account: request.account, email: request.email.clone(), session: request.session.clone(), stopped: true, ..Default::default() }
+}
+
+/// What a picture that the account's server didn't hand over is to the owner (#1524). Nothing the server
+/// said goes on.
+pub(crate) fn no_picture(error: &Error) -> NoPicture {
+    match error {
+        Error::CredentialsRefused => NoPicture::SignIn,
+        Error::Busy { .. } => NoPicture::Busy,
+        Error::Unusable(Unusable::BodyTooLarge) => NoPicture::TooLarge,
+        Error::Transport(TransportError::RedirectRefused) => NoPicture::Failed,
+        Error::Transport(_) => NoPicture::Unreachable,
+        _ => NoPicture::Failed,
+    }
 }
 
 /// What is said, in place of the client's line, of a connection that failed because the server
