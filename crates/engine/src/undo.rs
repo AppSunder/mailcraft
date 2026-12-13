@@ -1798,7 +1798,8 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
             }
         }
     }
-    back!(subject, from, reply_to, to, cc, bcc, date, attachments, in_reply_to, references);
+    // (With its parts, whether they are its own, #1520.)
+    back!(subject, from, reply_to, to, cc, bcc, date, attachments, parts_sealed, in_reply_to, references);
     // The body goes back as one with where it is kept and what the sender hid (#688): a body only
     // brought in from disk while the change ran differs from the one there before, which named
     // its text on disk; put back without that name, it would be no text at all.

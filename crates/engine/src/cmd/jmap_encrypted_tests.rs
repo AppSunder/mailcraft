@@ -327,3 +327,63 @@ fn in_the_browser_no_key_is_at_hand_and_the_message_says_so_and_stays() {
     assert!(s.begin_decrypt_in(id, true).is_none());
     assert_eq!(s.decryption(id), Decryption::NotEncrypted);
 }
+
+const PLAIN: &[u8] = b"From: zoe@example.org\r\nTo: team@example.org\r\nCc: cy@example.org\r\nSubject: Minutes\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n--m\r\nContent-Type: text/plain\r\n\r\nHello.\r\n--m\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=plan.pdf\r\n\r\n%PDF\r\n--m--\r\n";
+
+#[test]
+fn a_plain_message_of_such_a_server_keeps_its_own_text_and_files() {
+    let (s, _, id) = with_message(true, PLAIN.to_vec());
+    let m = s.mailbox.message(id).unwrap();
+    assert!(!m.parts_sealed && m.has_attachments() && crate::columns::has_files(m) && m.body.text.contains("Hello."));
+    let words = Condition::BodyContains(vec!["vault".into()]);
+    assert!(!Condition::HasAttachment.unread_in(m) && !words.unread_in(m) && !Condition::CcMe.unread_in(m));
+}
+
+#[test]
+fn a_sealed_message_moved_to_an_ordinary_account_stays_sealed() {
+    let (mut s, _, id) = with_message(true, blob());
+    let local = s.mailbox.local_account();
+    let inbox = s.mailbox.folder_of_kind(local, mailcraft_model::FolderKind::Inbox).unwrap();
+    let m = s.mailbox.message_mut(id).unwrap();
+    (m.account, m.folder, m.server) = (local, inbox, None);
+    let take = |s: &mut Session, mime: &[u8]| {
+        super::super::graph_down::take_mime(&mut s.mailbox, id, local, mime, false).unwrap();
+        s.mailbox.message(id).unwrap().clone()
+    };
+    let m = take(&mut s, &blob());
+    assert!(m.parts_sealed && !m.has_attachments());
+    assert_eq!(m.subject, "Minutes", "what it was listed by stays with it");
+    // Its bytes plain there: it says what it has, and a message that never was sealed stays so.
+    assert!(!take(&mut s, PLAIN).parts_sealed && !take(&mut s, &blob()).parts_sealed);
+}
+
+#[test]
+fn a_sealed_message_downloaded_once_the_server_says_no_more_that_it_encrypts_stays_sealed() {
+    let (mut s, account, id) = with_message(true, blob());
+    super::super::graph_down::thin_message(s.mailbox.message_mut(id).unwrap(), String::new());
+    apply_jmap_mail(&mut s, JmapMailResult { encrypted_bodies: Some(false), ..piece(account) }).unwrap();
+    assert!(s.mailbox.message(id).unwrap().parts_sealed, "not here: as it was");
+    let fetched = vec![GraphFetched { id: "E1".into(), mime: blob() }];
+    apply_jmap_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();
+    let m = s.mailbox.message(id).unwrap();
+    assert!(!m.unfetched && m.parts_sealed && m.subject == "Minutes");
+}
+
+#[test]
+fn undo_of_a_draft_saved_over_a_sealed_one_seals_it_again() {
+    let (mut s, account) = session();
+    apply_jmap_mail(&mut s, JmapMailResult { encrypted_bodies: Some(true), ..piece(account) }).unwrap();
+    let listed = GraphMessage { draft: Some(true), has_attachments: None, ..email("D1", "Plan", 1) };
+    run(&mut s, account, vec![window("M3", vec![listed], true)], true);
+    let id = here(&s, account, "D1").unwrap().id;
+    let fetched = vec![GraphFetched { id: "D1".into(), mime: blob() }];
+    apply_jmap_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();
+    s.run("mail.editDraft", &json!({"id": id})).unwrap();
+    s.run("compose.set", &json!({"body": "Mine"})).unwrap();
+    s.run("compose.saveDraft", &json!({})).unwrap();
+    let m = s.mailbox.message(id).unwrap();
+    assert!(!m.parts_sealed && m.body.text.contains("Mine"));
+    s.run("edit.undo", &json!({})).unwrap();
+    let m = s.mailbox.message(id).unwrap();
+    assert!(!m.body.text.contains("Mine") && m.parts_sealed);
+}

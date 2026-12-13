@@ -872,8 +872,11 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     let keeps_header = mb.message(here).is_some_and(|m| mb.keeps_header_as_it_came(m.account));
     // What a server that stores messages encrypted lists of one is what it was told of it; the header of
     // the encrypted bytes may say less ("..." for the subject), so what was listed stays (#1520).
-    let keeps_listed = mb.account(account).is_some_and(|a| a.encrypted_bodies);
+    let advertised = mb.account(account).is_some_and(|a| a.encrypted_bodies);
     let m = mb.message_mut(here).ok()?;
+    // Sealed is an encrypted message that came of such a server, or was sealed before it was moved to
+    // another account or its server stopped saying so: a plain one says itself what it has.
+    let sealed = (advertised || m.parts_sealed) && crate::decrypt::kind_of(mime).is_some();
     // Check again asked for the bytes it came as alone (#30), or a move asked the copy it came
     // from for them: nothing else of it changes. Unless the server has had another version of it
     // since ([`Message::stale`], #566): what came is then taken whole, as any fetch's answer is,
@@ -897,7 +900,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     let listed =
         (read.to.is_empty() && !m.to.is_empty()) || (read.cc.is_empty() && !m.cc.is_empty()) || (read.subject.is_empty() && !m.subject.is_empty());
     let listing_cut = m.headers_cut && listed;
-    if keeps_listed {
+    if advertised || sealed {
         if !m.message_id.is_empty() {
             read.message_id.clone_from(&m.message_id);
         }
@@ -915,7 +918,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
             read.date = m.date;
         }
     }
-    m.parts_sealed = keeps_listed;
+    m.parts_sealed = sealed;
     m.message_id = read.message_id;
     m.in_reply_to = read.in_reply_to;
     m.references = read.references;

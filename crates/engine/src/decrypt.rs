@@ -574,11 +574,14 @@ impl Session {
         };
         let stored = self.mailbox.message(c.source?)?;
         let view = self.row_view(stored)?;
+        let mut inside = view.reply_to.iter().chain(view.cc.iter().filter(|_| all)).filter(|a| {
+            // (Nor the owner, whom a reply leaves out as ever.)
+            !stored.reply_to.iter().chain(&stored.cc).any(|x| x.same_mailbox(a)) && !crate::cmd::compose::answers_as(self, stored.account, &a.email)
+        });
+        // (The reply's own lines are read only when there is somebody to look for in them.)
+        let Some(first) = inside.next() else { return Some(false) };
         let written: Vec<Address> = [&c.to, &c.cc, &c.bcc].into_iter().flat_map(|line| Address::parse_list(line)).collect();
-        let in_reply = |a: &Address| stored.reply_to.iter().chain(&stored.cc).chain(&written).any(|x| x.same_mailbox(a));
-        let mut inside = view.reply_to.iter().chain(view.cc.iter().filter(|_| all));
-        // (Nor the owner, whom a reply leaves out as ever.)
-        Some(inside.any(|a| !in_reply(a) && !crate::cmd::compose::answers_as(self, stored.account, &a.email)))
+        Some(std::iter::once(first).chain(inside).any(|a| !written.iter().any(|x| x.same_mailbox(a))))
     }
 
     /// Whether what message `id` opened to may fetch anything from the web: only an encryption
