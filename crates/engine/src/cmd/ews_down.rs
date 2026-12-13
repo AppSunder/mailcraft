@@ -341,6 +341,12 @@ fn join_archive(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Opti
             *folder = new;
         }
     };
+    let message = |m: &mut mailcraft_model::Message| {
+        moved(&mut m.folder);
+        m.snooze.iter_mut().for_each(|s| moved(&mut s.from));
+        m.rules_waiting.iter_mut().for_each(|w| moved(&mut w.folder));
+        m.server.iter_mut().filter_map(|s| s.refused_move.as_mut()).for_each(moved);
+    };
     // The mail first, so that none is in the folder when it goes.
     let held: Vec<Id> = mb
         .messages
@@ -355,10 +361,7 @@ fn join_archive(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Opti
         .collect();
     for id in held {
         let Ok(m) = mb.message_mut(id) else { continue };
-        moved(&mut m.folder);
-        m.snooze.iter_mut().for_each(|s| moved(&mut s.from));
-        m.rules_waiting.iter_mut().for_each(|w| moved(&mut w.folder));
-        m.server.iter_mut().filter_map(|s| s.refused_move.as_mut()).for_each(moved);
+        message(m);
     }
     for f in &mut mb.folders {
         if f.id == new {
@@ -386,7 +389,7 @@ fn join_archive(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDeltas) -> Opti
     for queued in &mut mb.queued {
         match queued {
             Queued::PlaceMessage { from: Some(from), .. } => moved(from),
-            Queued::DeleteMessage { kept: Some(kept), .. } => moved(&mut kept.folder),
+            Queued::DeleteMessage { kept: Some(kept), .. } => message(kept),
             _ => {}
         }
     }
