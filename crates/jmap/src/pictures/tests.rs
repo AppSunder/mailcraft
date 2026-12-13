@@ -3,6 +3,10 @@
 //! Pictures fetched by the account's server (#1524), over the stand-in: what it is asked, what comes of
 //! every way it can fail, and that only its own word lets a host fetch a picture itself.
 
+use std::future::Future;
+use std::pin::Pin;
+use std::task::Poll;
+
 use serde_json::{Value, json};
 
 use super::*;
@@ -167,4 +171,83 @@ fn no_server_is_asked_for_an_address_that_isnt_a_pictures() {
     }
     assert!(ask(&Proxies::default(), &server, &format!("https://news.example/{}", "a".repeat(9_000))).is_err());
     assert!(server.with(|d| d.pictures.asked.is_empty()));
+}
+
+/// Ends on its second poll, having waked whoever polled it: what else waits has its turn in between.
+async fn a_turn_later() {
+    let mut waited = false;
+    std::future::poll_fn(|cx| {
+        cx.waker().wake_by_ref();
+        if std::mem::replace(&mut waited, true) { Poll::Ready(()) } else { Poll::Pending }
+    })
+    .await;
+}
+
+/// Answers as the stand-in does, a turn later.
+struct Slow(StandIn);
+
+impl HttpExchange for Slow {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        a_turn_later().await;
+        self.0.exchange(request).await
+    }
+}
+
+/// `asks` together, as a window asks for a message's first pictures: what came of each.
+fn together<'a>(
+    asks: impl IntoIterator<Item = Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, Error>> + 'a>>>,
+) -> Vec<Result<Option<Vec<u8>>, Error>> {
+    let mut asks: Vec<_> = asks.into_iter().map(|ask| (ask, None)).collect();
+    block_on(std::future::poll_fn(move |cx| {
+        for (ask, got) in asks.iter_mut().filter(|(_, got)| got.is_none()) {
+            if let Poll::Ready(answer) = ask.as_mut().poll(cx) {
+                *got = Some(answer);
+            }
+        }
+        if asks.iter().any(|(_, got)| got.is_none()) {
+            Poll::Pending
+        } else {
+            Poll::Ready(asks.iter_mut().filter_map(|(_, got)| got.take()).collect())
+        }
+    }))
+}
+
+fn four<'a>(proxies: &'a Proxies, server: &StandIn, tokens: [&str; 4]) -> Vec<Result<Option<Vec<u8>>, Error>> {
+    together(tokens.map(|token| -> Pin<Box<dyn Future<Output = _> + 'a>> {
+        Box::pin(proxies.picture(Slow(server.clone()), SESSION, ME, Credentials::bearer(token).unwrap(), PICTURE))
+    }))
+}
+
+#[test]
+fn one_read_of_the_session_serves_every_picture_that_waits_for_it() {
+    let reads = |server: &StandIn| paths(server).iter().filter(|path| *path == "/jmap/session").count();
+    let (server, proxies) = (proxied(), Proxies::default());
+    assert!(four(&proxies, &server, [TOKEN; 4]).iter().all(|got| *got == Ok(Some(b"the picture".to_vec()))));
+    assert_eq!((reads(&server), paths(&server).len()), (1, 5));
+    // So does a word that there is no proxy, for those that waited for it and nobody after.
+    let server = world(None);
+    assert_eq!(four(&Proxies::default(), &server, [TOKEN; 4]), vec![Ok(None); 4]);
+    assert_eq!(reads(&server), 1);
+    // And a refusal: a wrong password is one failed sign-in, not four.
+    let (server, proxies) = (proxied(), Proxies::default());
+    assert_eq!(four(&proxies, &server, ["wrong"; 4]), vec![Err(Error::CredentialsRefused); 4]);
+    assert_eq!(reads(&server), 1);
+    // But not for who comes with other credentials, nor later.
+    let got = four(&proxies, &server, ["wrong", TOKEN, "wrong", TOKEN]);
+    assert_eq!(got.iter().map(Result::is_ok).collect::<Vec<_>>(), [false, true, false, true]);
+    assert!(ask(&proxies, &server, PICTURE).is_ok());
+}
+
+#[test]
+fn a_read_that_is_dropped_halfway_leaves_nobody_waiting() {
+    let (server, proxies) = (proxied(), Proxies::default());
+    let start = || Box::pin(proxies.picture(Slow(server.clone()), SESSION, ME, Credentials::bearer(TOKEN).unwrap(), PICTURE));
+    let (mut first, mut second) = (start(), start());
+    block_on(std::future::poll_fn(|cx| {
+        assert!(first.as_mut().poll(cx).is_pending() && second.as_mut().poll(cx).is_pending());
+        Poll::Ready(())
+    }));
+    drop(first);
+    assert_eq!(block_on(second), Err(Error::Transport(TransportError::Aborted)));
+    assert!(ask(&proxies, &server, PICTURE).is_ok());
 }

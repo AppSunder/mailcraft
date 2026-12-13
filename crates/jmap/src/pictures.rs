@@ -11,12 +11,14 @@
 //!
 //! What comes back is as hostile as a picture fetched directly: whether it is one is for whoever decodes it.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::future::poll_fn;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Poll, Waker};
 
 use mailcraft_link::WebLink;
 
 use crate::host::{Host, HostScope};
-use crate::{AddressError, Connection, Credentials, Error, HttpExchange, Session, judge_response};
+use crate::{AddressError, Connection, Credentials, Error, HttpExchange, Session, TransportError, judge_response};
 
 /// The most sessions kept.
 const MAX_KEPT: usize = 16;
@@ -37,24 +39,114 @@ pub(crate) fn address(url: &str) -> Result<String, Error> {
     Ok(text.to_owned())
 }
 
-/// The sessions read for pictures that name a proxy, kept in memory so that a message with many pictures
-/// reads its account's once. By the address of the session as the account has it, and the account's own.
+/// A read of an account's session, for everybody who waits for it.
 #[derive(Default)]
-pub struct Proxies(Mutex<Vec<(String, String, Session)>>);
+struct Read(Mutex<(Option<Result<Session, Error>>, Vec<Waker>)>);
 
-impl Proxies {
-    fn kept(&self) -> MutexGuard<'_, Vec<(String, String, Session)>> {
-        // (A thread that died holding it left a list that is still one.)
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+/// `of`, locked. (A thread that died holding it left what is still whole.)
+fn held<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Read {
+    /// What the read came to, once it is over.
+    async fn answer(&self) -> Result<Session, Error> {
+        poll_fn(|cx| {
+            let mut state = held(&self.0);
+            if let Some(answer) = &state.0 {
+                return Poll::Ready(answer.clone());
+            }
+            if !state.1.iter().any(|waker| waker.will_wake(cx.waker())) {
+                state.1.push(cx.waker().clone());
+            }
+            Poll::Pending
+        })
+        .await
     }
 
-    fn forget(&self, session: &str, email: &str) {
-        self.kept().retain(|(at, of, _)| at != session || of != email);
+    /// The read is over with `answer`, unless it was before.
+    fn over(&self, answer: Result<Session, Error>) {
+        let waiting = {
+            let mut state = held(&self.0);
+            state.0.get_or_insert(answer);
+            std::mem::take(&mut state.1)
+        };
+        waiting.into_iter().for_each(Waker::wake);
+    }
+}
+
+/// An account's read, under way or kept.
+struct Kept {
+    session: String,
+    email: String,
+    /// What the read under way goes with; none once it is over.
+    with: Option<Credentials>,
+    read: Arc<Read>,
+}
+
+/// The sessions read for pictures that name a proxy, kept in memory so that a message with many pictures
+/// reads its account's once, and the reads under way, so that the first few of them do too. By the address
+/// of the session as the account has it, and the account's own.
+#[derive(Default)]
+pub struct Proxies(Mutex<Vec<Kept>>);
+
+/// A read this call makes. Dropped halfway (its call was given up), nobody goes on waiting for it.
+struct Reading<'a> {
+    proxies: &'a Proxies,
+    read: Arc<Read>,
+}
+
+impl Reading<'_> {
+    /// The read is over: kept when it names a proxy, and told to those who waited. (Let go of first, so that
+    /// nobody who comes after hears that there is none, or of a failure.)
+    fn over(&self, answer: Result<Session, Error>) {
+        let names_one = |session: &Session| session.encrypted_bodies().is_some_and(|of| matches!(of.image_proxy(), Ok(Some(_))));
+        if answer.as_ref().is_ok_and(names_one) {
+            for kept in held(&self.proxies.0).iter_mut().filter(|kept| Arc::ptr_eq(&kept.read, &self.read)) {
+                kept.with = None;
+            }
+        } else {
+            self.proxies.forget(&self.read);
+        }
+        self.read.over(answer);
+    }
+}
+
+impl Drop for Reading<'_> {
+    fn drop(&mut self) {
+        if held(&self.read.0).0.is_none() {
+            self.over(Err(Error::Transport(TransportError::Aborted)));
+        }
+    }
+}
+
+impl Proxies {
+    fn forget(&self, read: &Arc<Read>) {
+        held(&self.0).retain(|kept| !Arc::ptr_eq(&kept.read, read));
+    }
+
+    /// The read to go by for the account `email` at `session`, and whether this call is to make it. One under
+    /// way with other credentials is nobody's but theirs: what it is refused says nothing of these.
+    fn turn(&self, session: &str, email: &str, credentials: &Credentials) -> (Arc<Read>, bool) {
+        let mut all = held(&self.0);
+        let found = all.iter().find(|kept| kept.session == session && kept.email == email);
+        if let Some(kept) = found.filter(|kept| kept.with.as_ref().is_none_or(|with| with.same(credentials))) {
+            return (kept.read.clone(), false);
+        }
+        let read = Arc::new(Read::default());
+        if all.len() >= MAX_KEPT {
+            all.remove(0);
+        }
+        all.push(Kept { session: session.to_owned(), email: email.to_owned(), with: Some(credentials.clone()), read: read.clone() });
+        (read, true)
     }
 
     /// The picture at `url` through the server of the account `email` whose session is at `session`, signed
-    /// in with `credentials`. `Ok(None)` when its session, read in this call, offers no proxy: then, and
-    /// only then, may the host fetch the picture itself.
+    /// in with `credentials`. `Ok(None)` when its session, as the server answered it during this call, offers
+    /// no proxy: then, and only then, may the host fetch the picture itself.
+    ///
+    /// That answer is never kept, not for a moment: nothing but the session itself tells that a server offers
+    /// a proxy by now, so any picture let past the server on an older word might have gone through it.
     pub async fn picture<H: HttpExchange>(
         &self,
         http: H,
@@ -65,28 +157,23 @@ impl Proxies {
     ) -> Result<Option<Vec<u8>>, Error> {
         // An address no server is asked for costs no sign-in either.
         address(url)?;
-        let known = self.kept().iter().find(|(at, of, _)| at == session && of == email).map(|(_, _, known)| known.clone());
-        let fresh = known.is_none();
-        let connection = match known {
-            Some(known) => Connection::with_session(http, known, credentials)?,
-            None => Connection::connect(http, session, credentials).await?,
+        let (read, mine) = self.turn(session, email, &credentials);
+        let connection = if mine {
+            let reading = Reading { proxies: self, read: read.clone() };
+            let connected = Connection::connect(http, session, credentials).await;
+            reading.over(connected.as_ref().map(|connection| connection.client().session().clone()).map_err(Clone::clone));
+            connected?
+        } else {
+            Connection::with_session(http, read.answer().await?, credentials)?
         };
         let client = connection.client();
         let Some(request) = client.picture_request(url)? else { return Ok(None) };
-        if fresh {
-            self.forget(session, email);
-            let mut kept = self.kept();
-            if kept.len() >= MAX_KEPT {
-                kept.remove(0);
-            }
-            kept.push((session.to_owned(), email.to_owned(), client.session().clone()));
-        }
         let answer = connection.http().exchange(&request).await?;
         if let Err(error) = judge_response(&request, &answer, client.redactor()) {
             // The proxy may have moved: the session is read again for the next picture. (Not for a busy
             // server, which is to be left alone, nor for a picture too large.)
             if !matches!(error, Error::Busy { .. } | Error::Unusable(_)) {
-                self.forget(session, email);
+                self.forget(&read);
             }
             return Err(error);
         }
