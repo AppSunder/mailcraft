@@ -161,6 +161,33 @@ fn arriving_mail_is_sorted_by_the_lists() {
     assert!(!mb.sort_junk(9_999_999));
 }
 
+/// A sender that a server which stores messages encrypted didn't list (#1520) is the encrypted message's
+/// header's word, which neither list goes by; one it listed is sorted as any other.
+#[test]
+fn a_sealed_message_is_sorted_only_by_a_sender_its_server_listed() {
+    let mut mb = Mailbox::with_local_account("Ada Lovelace", "ada@example.org");
+    let account = mb.accounts[0].id;
+    let inbox = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let junk = mb.folder_of_kind(account, FolderKind::Junk).unwrap();
+    mb.junk_lists_mut(account).add(JunkList::Blocked, "spam@example.net");
+    mb.junk_lists_mut(account).add(JunkList::Safe, "friend@example.com");
+    for (from, here, there) in [("spam@example.net", inbox, junk), ("friend@example.com", junk, inbox)] {
+        for (listed, moves) in [(Listed::Nothing, false), (Listed::Part, true), (Listed::Whole, true)] {
+            let id = mb
+                .add_message(Message {
+                    folder: here,
+                    from: Address::new("", from),
+                    parts_sealed: true,
+                    sealed_listing: SealedListing { from: listed, ..Default::default() },
+                    ..Default::default()
+                })
+                .unwrap();
+            assert_eq!(mb.sort_junk(id), moves, "{from} {listed:?}");
+            assert_eq!(mb.message(id).unwrap().folder, if moves { there } else { here }, "{from} {listed:?}");
+        }
+    }
+}
+
 #[test]
 fn an_international_domain_is_the_same_in_its_own_letters_and_in_xn_form() {
     assert_eq!(junk_key("Ada@Bücher.Example"), "ada@xn--bcher-kva.example");
