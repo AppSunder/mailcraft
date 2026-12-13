@@ -779,6 +779,8 @@ impl Run<'_> {
             }
             let mut gone: Vec<String> = Vec::new();
             let mut wanted: Vec<(String, String)> = Vec::new();
+            // (Gone by an earlier page: not here any more, whatever version of it was.)
+            let went: HashSet<&str> = out.changes.iter().filter(|c| c.gone).map(|c| c.href.as_str()).collect();
             for entry in ms.entries.iter().filter(|e| !e.is_base) {
                 if !self.inside(site, &coll.href, &entry.href) {
                     // (Never held here, so nothing here can be missing it.)
@@ -793,7 +795,7 @@ impl Run<'_> {
                 // (One the server couldn't describe now is a change all the same: the page is
                 // taken in only once it has been read.)
                 let undescribed = !(200..300).contains(&entry.status);
-                if undescribed || changed(known, &entry.href, &etag) {
+                if undescribed || went.contains(entry.href.as_str()) || changed(known, &entry.href, &etag) {
                     wanted.push((entry.href.clone(), etag));
                 }
             }
