@@ -190,7 +190,7 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
 /// The account's calendars here that are from its calendar server, whatever its settings say it has: an
 /// undo can bring one back that they have no room for.
 pub(super) fn calendars_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
-    let here = mailbox.calendars.iter().filter(|c| c.origin.account == account && super::remote::from_dav(mailbox, c));
+    let here = mailbox.calendars.iter().filter(|c| c.origin.account == account && !c.is_subscribed() && super::remote::from_dav(mailbox, c));
     here.map(|c| c.origin.id.clone()).collect()
 }
 

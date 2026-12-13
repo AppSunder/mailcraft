@@ -541,3 +541,23 @@ fn another_address_is_another_place_only_where_it_signs_in() {
     assert!(!named.is_another_place("ada@example.org", &named, "eve@example.org"));
     assert!(named.is_another_place("ada@example.org", &bare, "ada@example.org"));
 }
+
+/// A file's settings on an account that may have none go, and its server's calendars are the mailbox's
+/// own then, also one that the settings don't list.
+#[test]
+fn a_repair_keeps_the_calendars_of_dropped_settings_as_the_mailboxes_own() {
+    let mut mailbox = crate::Mailbox::with_local_account("", "");
+    let account = mailbox.accounts[0].id;
+    mailbox.accounts[0].dav = Some(server());
+    assert!(!mailbox.accounts[0].may_have_dav());
+    for (id, name) in [(900, "work"), (901, "trips")] {
+        let origin = crate::Origin { account, id: format!("https://dav.example.org/cal/ada/{name}/"), ..Default::default() };
+        mailbox.calendars.push(crate::Calendar { id, name: name.into(), origin, rights: crate::Rights::Read, ..Default::default() });
+    }
+    mailbox.repair();
+    assert!(mailbox.accounts[0].dav.is_none());
+    for name in ["work", "trips"] {
+        let calendar = mailbox.calendars.iter().find(|c| c.name == name).unwrap();
+        assert!(calendar.origin.is_local() && calendar.can_edit(), "{name}: {calendar:?}");
+    }
+}
