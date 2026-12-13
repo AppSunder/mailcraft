@@ -11,6 +11,15 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 command -v trunk >/dev/null || { echo "error: trunk not found (cargo install trunk --locked)" >&2; exit 1; }
+# A different tool gives different bytes (the versions package.yml and reproducible.yml pin), so
+# a build with another is no proof of anything: warned about, not refused.
+pinned() { # <program> <version text it prints>
+  if ! command -v "$1" >/dev/null 2>&1; then echo "warning: $1 isn't on PATH (trunk may fetch its own: the bytes may differ from the release's)" >&2
+  elif ! "$1" --version 2>/dev/null | grep -qF "$2"; then echo "warning: $1 isn't $2: the bytes will differ from the release's" >&2; fi
+}
+pinned trunk 0.21.14
+pinned wasm-bindgen 0.2.129
+pinned wasm-opt version_123
 flags="--remap-path-prefix=$ROOT=/mailcraft --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/rustup"
 # A target folder outside the checkout (CARGO_TARGET_DIR) is written into build-script paths too.
 if [ -n "${CARGO_TARGET_DIR:-}" ]; then flags="$flags --remap-path-prefix=$CARGO_TARGET_DIR=/target"; fi

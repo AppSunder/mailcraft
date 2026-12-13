@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! `cargo xtask web-manifest <folder> --version <X.Y.Z> [--check]`: `manifest.json` for the browser build (#1525).
 //!
-//! `{"version": "…", "files": {"<path>": "<sha256>", …}}`: every file under the folder except
+//! `{"files": {"<path>": "<sha256>", …}, "version": "…"}` (keys in that order): every file under the folder except
 //! `manifest.json` itself, by `/`-separated path relative to the folder, sorted by path. Written
 //! as indented JSON with a final newline, so the same files always give the same bytes. `--check`
 //! writes nothing and fails on any file the manifest doesn't list, any it lists that is missing,

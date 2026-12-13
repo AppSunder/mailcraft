@@ -519,7 +519,7 @@ jobs:
           if [ -n "$old" ]; then
             gh api "$api/$old" >"$RUNNER_TEMP/old.json"
             jq -r '.body // ""' "$RUNNER_TEMP/old.json" >"$RUNNER_TEMP/old-body.md"
-            same="$(jq -r --rawfile fresh "$body" 'def text: gsub("\r"; "") | sub("\\s+$"; ""); (.body // "" | text) == ($fresh | text)' "$RUNNER_TEMP/old.json")"
+            same="$(jq -r --rawfile fresh "$body" 'def text: gsub("\r"; "") | split("\n") | map(select(startswith("Web build manifest SHA-256:") | not)) | join("\n") | sub("\\s+$"; ""); (.body // "" | text) == ($fresh | text)' "$RUNNER_TEMP/old.json")"
             if [ "$same" != true ]; then
               echo "::warning::the earlier draft's notes differ from those of this commit (${GITHUB_SHA::9}); they are kept as they were, in case they were edited: bring in any new lines by hand"
             fi
@@ -527,14 +527,11 @@ jobs:
             # Named apart from the earlier draft, which stays as it is.
             title="MailCraft v$VERSION (new draft, run $GITHUB_RUN_NUMBER at ${GITHUB_SHA::9})"
           fi
-          if ! grep -qF "$manifest" "$body"; then
-            if grep -q '^Web build manifest SHA-256:' "$body"; then
-              echo "::warning::the earlier draft's notes name another web manifest hash; both are kept, delete the stale line by hand"
-            fi
-            cp "$body" "$RUNNER_TEMP/body-web.md"
-            printf '\nWeb build manifest SHA-256: `%s`\n' "$manifest" >>"$RUNNER_TEMP/body-web.md"
-            body="$RUNNER_TEMP/body-web.md"
-          fi
+          # The web manifest line is this run's own: one a copied-back earlier release or an earlier
+          # draft carries is dropped, and the line goes last; nothing else of the notes is touched.
+          { printf '%s\n\nWeb build manifest SHA-256: `%s`\n' \
+              "$(grep -v '^Web build manifest SHA-256:' "$body" || true)" "$manifest"; } >"$RUNNER_TEMP/body-web.md"
+          body="$RUNNER_TEMP/body-web.md"
           jq -n --arg tag "$tag" --arg sha "$GITHUB_SHA" --arg name "$title" --rawfile body "$body" \
             --argjson pre "$PRERELEASE" \
             '{tag_name: $tag, target_commitish: $sha, name: $name, body: $body, draft: true, prerelease: $pre}' \

@@ -38,11 +38,17 @@ copy_docs "$WORK/$NAME"
 # One mode for every file, whatever the builder's umask.
 find "$WORK/$NAME" -type d -exec chmod 755 {} +
 find "$WORK/$NAME" -type f -exec chmod 644 {} +
-# manifest.json lists every file but itself; --check proves nothing else is in the folder.
-(cd "$ROOT" && cargo run --locked --quiet -p xtask -- web-manifest "$WORK/$NAME" --version "$VERSION" \
-  && cargo run --locked --quiet -p xtask -- web-manifest "$WORK/$NAME" --version "$VERSION" --check >/dev/null)
+# manifest.json lists every file but itself; the packed archive is unpacked and checked, so a file
+# that got into the archive without the manifest (or the other way round) stops the build.
+(cd "$ROOT" && cargo run --locked --quiet -p xtask -- web-manifest "$WORK/$NAME" --version "$VERSION")
 rm -f "$DIST/$NAME.tar.gz"
 (cd "$WORK" && tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --format=gnu -cf - "$NAME" \
   | gzip -9n >"$DIST/$NAME.tar.gz")
+CHECK="$WORK/unpacked"
+rm -rf "$CHECK"
+mkdir -p "$CHECK"
+tar -xzf "$DIST/$NAME.tar.gz" -C "$CHECK"
+(cd "$ROOT" && cargo run --locked --quiet -p xtask -- web-manifest "$CHECK/$NAME" --version "$VERSION" --check >/dev/null)
+rm -rf "$CHECK"
 echo "wrote $DIST/$NAME.tar.gz"
 ls -lh "$DIST/$NAME.tar.gz"

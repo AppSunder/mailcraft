@@ -375,7 +375,8 @@ the tool from the checked file (the extensions are fetched by `wix extension add
 packages' hashes have been checked). trunk and wasm-bindgen come pinned through
 `taiki-e/install-action`, and trunk runs offline so it downloads nothing itself; the
 wasm-bindgen version in `package.yml` follows the one in `Cargo.lock`. To move a tool, change
-its version and its sha256 together, taken from the file itself.
+its version and its sha256 together, taken from the file itself, in `package.yml` and
+`reproducible.yml` (the browser build's tools) both.
 
 Test build (dry run): `gh workflow run release.yml --ref main` (kind `dry-run`, the default)
 builds everything on `main`, unsigned, and keeps the files as workflow artifacts for three days
@@ -534,7 +535,7 @@ newer compiler): set it to a recent date whose `channel-rust-nightly.toml` lists
 `x86_64-unknown-linux-gnu`, and run the Fuzz workflow on the pull request (changing `fuzz.yml`
 fuzzes every target). The first weekly run after the merge writes the cache for the new date.
 Moving to a newer Rust is a change of its own: replace the
-version in `.github/workflows/ci.yml`, `package.yml` and `release.yml` together, and run
+version in `.github/workflows/ci.yml`, `package.yml`, `reproducible.yml` and `release.yml` together, and run
 `cargo xtask ci` with it first. There is no `rust-toolchain.toml`: the workflows say the version,
 and a contributor's own toolchain is theirs to choose (`rust-version` in `Cargo.toml` is the floor).
 
@@ -564,22 +565,24 @@ name the same ones), trunk runs offline, the build folder, Cargo's and rustup's 
 names (`packaging/web/build.sh`), and the archive is made with sorted names, owner 0, time 0 and
 `gzip -n` (GNU tar). The page has no inline script or style (`cargo xtask web-externalise` moves
 trunk's start script into `init-<hash>.js`; the style sheet is `style.css`), so the site can send
-the Content-Security-Policy in `packaging/web/_headers`, which also lists everything the build
-loads: only files of its own origin.
+a Content-Security-Policy. The build was loaded under the strictest one (`connect-src 'self'`,
+`frame-ancestors 'none'`, in `packaging/web/README.md`); the sample `_headers` and `.htaccess` send a
+looser default (`connect-src 'self' https:`, no `frame-ancestors`) so JMAP servers on other
+origins and iframe embedding keep working.
 
 `manifest.json`, made by `cargo xtask web-manifest <folder> --version <version>` (`--check`
 changes nothing and fails on a file the manifest doesn't list, a listed file that is missing or
 changed, or a manifest that isn't what the files give; the web job runs it), is indented JSON with
-a final newline:
+a final newline (`files` first, then `version`):
 
 ```json
 {
-  "version": "0.18.0",
   "files": {
     "NOTICE": "<sha256>",
     "index.html": "<sha256>",
     "mailcraft-web-<hash>_bg.wasm": "<sha256>"
-  }
+  },
+  "version": "0.18.0"
 }
 ```
 
@@ -590,7 +593,7 @@ check out its tag, run `bash packaging/web/package.sh` on Linux with the tools a
 version of `.github/workflows/reproducible.yml`), and compare the SHA-256 of the new
 `dist/release/mailcraft-web-<version>.tar.gz` with `SHA256SUMS.txt`, or only the manifest's
 (`sha256sum mailcraft-web-<version>/manifest.json`) with the notes. A host that serves the files
-signs `manifest.json` with its own key (for example `minisign -S -m manifest.json`, giving
+makes `manifest.json` again if it changed or added a file (`cargo xtask web-manifest`), signs it with its own key (for example `minisign -S -m manifest.json`, giving
 `manifest.json.minisig`) and checks the files against it before it publishes them.
 
 ## What has been checked, and what has not

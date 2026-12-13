@@ -20,14 +20,25 @@ There is no server-side code. Upload the folder's contents anywhere that serves 
 
 ## Content-Security-Policy
 
-Nothing in the build loads anything from another origin, and the page has no inline script or
-style, so it runs under
+The page has no inline script or style, so it runs under a Content-Security-Policy. The sample
+header files send
+
+```
+default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https:; font-src 'self'; base-uri 'none'; form-action 'self'
+```
+
+That keeps outside scripts, styles, pictures and fonts out, and still lets the app read a JMAP
+server on another origin (`connect-src https:`) and be embedded in an iframe (no `frame-ancestors`).
+
+The build also runs under the strictest form, which nothing in it loads from another origin to
+need:
 
 ```
 default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 ```
 
-`connect-src` needs widening only to the origins of the JMAP servers the site's owners use.
+Use it when the JMAP server is on the site's own origin and nobody embeds the app. Otherwise keep
+`connect-src` as wide as your servers need and `frame-ancestors` as wide as your embedders.
 
 ## Checking the files
 
@@ -36,6 +47,10 @@ folder except itself, paths relative to the folder, sorted. The release notes ca
 manifest's own SHA-256. To check a download or to sign it, see "Reproducible builds" in
 [docs/releasing.md](https://github.com/UCSLabs/mailcraft/blob/main/docs/releasing.md); a host adds
 its own detached signature as `manifest.json.minisig`.
+
+A host that edits a listed file (`_headers`, `.htaccess`, `index.html`) or adds one makes the
+manifest again before it signs: from a checkout of the tag, `cargo xtask web-manifest <folder>
+--version <version>` rewrites `manifest.json` and prints its SHA-256, and `--check` verifies it.
 
 ## Any path works
 
@@ -49,13 +64,13 @@ revalidation.
 ## Required server settings
 
 - **MIME type:** serve `.wasm` as `application/wasm`. Browsers refuse to stream-compile it under
-  any other type, and the app then loads slowly or not at all. Serve `.js` as `text/javascript`.
+  any other type, and the app then loads slowly or not at all. Serve `.js` as `text/javascript` and `.css` as `text/css` (with `nosniff`, a style sheet sent as anything else is refused).
   Most hosts already do both. For nginx, check that `mime.types` has `application/wasm wasm;`.
 - **Compression:** turn on gzip or Brotli for `.wasm`, `.js` and `.html`. That takes the
   download from about 13 MB to about 5 MB. You can also precompress (`brotli -k *.wasm`) and let
   the server send `Content-Encoding: br`.
-- **Caching:** `Cache-Control: public, max-age=31536000, immutable` on the hashed `.wasm` and
-  `.js` files, and `no-cache` on `index.html`.
+- **Caching:** `Cache-Control: public, max-age=31536000, immutable` on the hashed `.wasm`, `.js` and
+  `.css` files, and `no-cache` on `index.html`.
 - **HTTPS:** WebGPU (and the clipboard) only work in a secure context, which means `https://`
   or `http://localhost`. Over plain HTTP elsewhere, the app falls back to WebGL2.
 - **Opener isolation:** `Cross-Origin-Opener-Policy: same-origin` (in `_headers` and `.htaccess`)
@@ -68,10 +83,12 @@ nginx example:
 
 ```nginx
 location /mailcraft/ {
-    types { application/wasm wasm; text/javascript js; text/html html; }
+    # `types` replaces nginx's table: every kind of file in the folder needs its line.
+    types { application/wasm wasm; text/javascript js; text/html html; text/css css; font/ttf ttf;
+            application/json json; image/png png; text/plain txt; }
     gzip on;
-    gzip_types application/wasm text/javascript text/html;
-    location ~* \.(wasm|js)$ { add_header Cache-Control "public, max-age=31536000, immutable"; }
+    gzip_types application/wasm text/javascript text/html text/css application/json text/plain;
+    location ~* \.(wasm|js|css)$ { add_header Cache-Control "public, max-age=31536000, immutable"; }
     location ~* index\.html$ { add_header Cache-Control "no-cache"; }
 }
 ```
@@ -100,8 +117,7 @@ Local test: `python3 -m http.server 8765` inside the folder, then open http://lo
   `allow-same-origin` there's no storage. Without `allow-downloads`, Save and Export (browser
   downloads) are blocked.
 - Don't send `X-Frame-Options: DENY` or a `frame-ancestors` CSP that excludes the embedding page.
-  The sample header files send `frame-ancestors 'none'`: to embed the app, replace it with the
-  embedding page's origin.
+  The sample header files send no `frame-ancestors`; the strict policy above does, `'none'`.
 
 ## JMAP accounts
 
@@ -111,8 +127,9 @@ server has to answer the site's origin (CORS: `Authorization`, `Content-Type` an
 in the preflight of `GET` and `POST`, and `Retry-After` exposed), and an account names the address
 of its session resource itself: a page follows no redirect, so a `/.well-known/jmap` that sends the
 client on can't be used. A site that signs its users in itself can name their accounts, and hand
-over their credential, with `window.mailcraftJmap`, set in `index.html` before the app's script;
-MailCraft then never asks for it.
+over their credential, with `window.mailcraftJmap`, set in a `.js` file of its own that `index.html` loads with a `<script src>` before the app's
+script (the Content-Security-Policy refuses an inline script); MailCraft then never asks for it.
+Editing `index.html` means making `manifest.json` again (see "Checking the files").
 
 ## Renderer selection and fallback flags
 
