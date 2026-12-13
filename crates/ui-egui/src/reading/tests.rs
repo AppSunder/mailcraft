@@ -5278,3 +5278,59 @@ fn a_click_opens_the_link_it_was_on_though_the_pointer_has_moved_on() {
         assert_eq!(urls, Vec::from_iter(expected));
     }
 }
+
+/// #2050: a slow press with Shift moves the end of what is selected, though Shift came up first.
+#[test]
+fn a_slow_shift_press_on_a_link_opens_nothing_when_shift_comes_up_first() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, _) = first_link(&harness, id);
+    harness.event(egui::Event::PointerMoved(on));
+    harness.run_steps(2);
+    harness.event(button(on, egui::PointerButton::Primary, true, egui::Modifiers::SHIFT));
+    harness.step();
+    let late = harness.ctx.input(|i| i.time) + 2.0;
+    harness.input_mut().time = Some(late);
+    harness.run_steps(2);
+    harness.event(button(on, egui::PointerButton::Primary, false, egui::Modifiers::NONE));
+    harness.step();
+    assert_eq!(opened(&harness.output().platform_output.commands), 0);
+}
+
+/// #2050: a click on a link and the press of a drag elsewhere, seen in one frame: the link opens,
+/// and the drag selects from where it went down.
+#[test]
+fn a_press_in_the_frame_a_link_opens_keeps_its_place() {
+    let (app, ids) = corpus_app(false);
+    let id = id_of(&ids, "gmail reply");
+    let mut harness = window(app, (1280.0, 1400.0));
+    select(&mut harness, id);
+    let (on, _) = first_link(&harness, id);
+    let (from, to) = (gap(&harness, id, "Hi Priya", 3), gap(&harness, id, "Yes to both", 6));
+    for wait in [0.0, 2.0] {
+        harness.event(egui::Event::PointerMoved(on));
+        harness.run_steps(2);
+        harness.event(button(on, egui::PointerButton::Primary, true, egui::Modifiers::NONE));
+        harness.step();
+        if wait > 0.0 {
+            let late = harness.ctx.input(|i| i.time) + wait;
+            harness.input_mut().time = Some(late);
+            harness.run_steps(2);
+        }
+        let primary = |pos, pressed| button(pos, egui::PointerButton::Primary, pressed, egui::Modifiers::NONE);
+        harness.input_mut().events.extend([primary(on, false), egui::Event::PointerMoved(from), primary(from, true)]);
+        harness.step();
+        assert_eq!(opened(&harness.output().platform_output.commands), 1, "after {wait} s");
+        assert!(selection(&harness, Place::Pane).is_none_or(|(_, a, b)| a == b), "after {wait} s");
+        for n in 1..=5 {
+            harness.event(egui::Event::PointerMoved(from + (to - from) * (n as f32 / 5.0)));
+            harness.step();
+        }
+        harness.event(primary(to, false));
+        harness.step();
+        assert_eq!(copy_key(&mut harness).as_deref(), Some("Priya,\n\nYes to"), "after {wait} s");
+        pause(&mut harness);
+    }
+}

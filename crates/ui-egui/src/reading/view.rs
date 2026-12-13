@@ -862,7 +862,7 @@ pub fn paint(
     let mut asked = None;
     if let Some(state) = state {
         if followed.is_some() {
-            state.unselect();
+            state.unselect(ui.input(|i| i.pointer.primary_down()));
         }
         if response.secondary_clicked() {
             state.set_menu_link(link.clone());

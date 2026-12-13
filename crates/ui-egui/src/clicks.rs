@@ -53,7 +53,7 @@ struct Clicks {
     moved: bool,
     /// What the first button's press in that pass selects.
     pressed: Option<Unit>,
-    /// The first button is down from a press that was the first in a row.
+    /// The first button is down from a press that was the first in a row, without Shift.
     single: bool,
     /// Where it came up in that pass, after such a press, without having moved from there.
     put: Option<Pos2>,
@@ -97,7 +97,7 @@ pub(crate) fn pressed(ctx: &Context) -> Option<Unit> {
                             clicks.moved |= from.distance(*pos) > reach;
                         }
                     }
-                    Event::PointerButton { pos, button, pressed: true, .. } => {
+                    Event::PointerButton { pos, button, pressed: true, modifiers } => {
                         (clicks.down, clicks.moved) = (Some((time, *pos)), false);
                         if *button == PointerButton::Primary {
                             clicks.pressed = Some(match clicks.count(time, *pos, delay, reach) {
@@ -105,7 +105,7 @@ pub(crate) fn pressed(ctx: &Context) -> Option<Unit> {
                                 2 => Unit::Word,
                                 _ => Unit::Paragraph,
                             });
-                            clicks.single = clicks.pressed == Some(Unit::Char);
+                            clicks.single = clicks.pressed == Some(Unit::Char) && !modifiers.shift;
                         }
                     }
                     // A button that comes up near where it went down, soon enough, is a click
@@ -134,7 +134,7 @@ pub(crate) fn pressed(ctx: &Context) -> Option<Unit> {
 }
 
 /// Where the first button came up in this pass after one press that stayed where it was, without
-/// Shift, however long it was down: what follows a link. egui calls a press of over `max_click_duration` a drag,
+/// Shift at either end, however long it was down: what follows a link. egui calls a press of over `max_click_duration` a drag,
 /// and a window busy for that long makes one of an ordinary click (#2050). The place is the
 /// button's own: by the end of a slow frame the pointer can be somewhere else.
 pub(crate) fn came_up(ctx: &Context) -> Option<Pos2> {
