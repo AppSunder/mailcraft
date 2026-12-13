@@ -361,12 +361,15 @@ fn series_day(series: &Event, at: &Stamp, offset_at: OffsetAt) -> Date {
 }
 
 /// The day of `series` that `event`, a changed instance of it, stands in for: one the series leaves
-/// out. Its `RECURRENCE-ID`, as it was written, is the tail of the uid this reader gives it.
+/// out. Its `RECURRENCE-ID`, as it was written, is the tail of the uid this reader gives it, and the
+/// instant it names its `origin.original`. Without that instant it is none: any event can have
+/// such a uid, and the time alone doesn't say by which zone's clock it is.
 pub(crate) fn changed_day(series: &Event, event: &Event, offset_at: OffsetAt) -> Option<Date> {
     let named = event.uid.strip_prefix(series.uid.as_str())?.strip_prefix('#')?;
-    let when = match (When::parse(named)?, event.origin.original) {
-        (When::Local(_), Some(instant)) => When::Utc(DateTime::from_timestamp(instant, 0)),
-        (when, _) => when,
+    let instant = event.origin.original?;
+    let when = match When::parse(named)? {
+        When::Date(day) => When::Date(day),
+        _ => When::Utc(DateTime::from_timestamp(instant, 0)),
     };
     let day = series_day(series, &Stamp::plain(when), offset_at);
     series.exceptions.contains(&day).then_some(day)
@@ -664,8 +667,13 @@ impl EventBuilder {
             ..Default::default()
         };
         // A changed instance named by an instant (in UTC, or by the clock of the zone its `TZID`
-        // names, read as a `DTSTART` is): that instant, whatever zone its series is in.
-        event.origin.original = self.instance.as_ref().and_then(|(_, at)| matches!(at.when, When::Utc(_)).then(|| at.when.timestamp(offset_at)));
+        // names, read as a `DTSTART` is): that instant, whatever zone its series is in. For a
+        // whole day, midnight UTC of the day.
+        event.origin.original = self.instance.as_ref().and_then(|(_, at)| match at.when {
+            When::Utc(at) => Some(at.to_timestamp(0)),
+            When::Date(day) => Some(DateTime::at_midnight(day).to_timestamp(0)),
+            When::Local(_) => None,
+        });
         if let Some((begins, ends)) = instants {
             // Exactly then: also when the clock here shows that time twice.
             event.set_instants(begins, ends, offset_at);
@@ -1021,10 +1029,12 @@ END:VCALENDAR\r\n";
         let berlin = DateTime::new(d(2026, 10, 22), 13, 0, 0).unwrap().to_timestamp(0);
         assert_eq!(named("RECURRENCE-ID;TZID=Europe/Berlin:20261022T150000"), ("u#20261022T150000".into(), Some(berlin)));
         assert_eq!(named("RECURRENCE-ID:20261022T130000Z"), ("u#20261022T130000Z".into(), Some(berlin)));
-        // Floating, in a zone nobody knows, or a whole day: no instant.
+        // Floating, or in a zone nobody knows: no instant.
         assert_eq!(named("RECURRENCE-ID:20261022T150000"), ("u#20261022T150000".into(), None));
         assert_eq!(named("RECURRENCE-ID;TZID=Nowhere/Atlantis:20261022T150000").1, None);
-        assert_eq!(named("RECURRENCE-ID;VALUE=DATE:20261022"), ("u#20261022".into(), None));
+        // A whole day: midnight UTC.
+        let midnight = DateTime::at_midnight(d(2026, 10, 22)).to_timestamp(0);
+        assert_eq!(named("RECURRENCE-ID;VALUE=DATE:20261022"), ("u#20261022".into(), Some(midnight)));
         // An event that is no changed instance has none.
         assert_eq!(event("UID:u\r\nDTSTART:20261022T150000Z").origin.original, None);
     }

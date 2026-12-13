@@ -344,6 +344,7 @@ impl MailApp {
     fn take_in_dav(&mut self, done: DavDone) {
         let download = done.download;
         let (account, mut problem, mut signed_in) = (download.account, download.problem, download.signed_in.clone());
+        let refusing = download.refused.clone();
         let brought = download.collections.iter().any(|c| !c.changes.is_empty());
         let sent = std::mem::take(&mut self.dav.sent);
         let sent_under = std::mem::take(&mut self.dav.sent_under);
@@ -421,10 +422,12 @@ impl MailApp {
         if problem == DavProblem::WrongPassword {
             // Not held, not sent again (at every back-off: a lockout) until the owner gives
             // another, or for hours (a password changed on the server, a mistaken refusal). Only
-            // what was sent and not taken: a server that took its password keeps it, and one the
-            // owner gave while the job was out hasn't been tried yet.
+            // what a server was sent and refused: one that took its password, or that the job never
+            // came to, keeps it, and one the owner gave while the job was out hasn't been tried yet.
             let refused = |origin: &str, password: &str| {
-                !signed_in.iter().any(|taken| taken == origin) && sent.get(origin).is_some_and(|(sent, _)| sent == password)
+                refusing.iter().any(|o| o == origin)
+                    && !signed_in.iter().any(|taken| taken == origin)
+                    && sent.get(origin).is_some_and(|(sent, _)| sent == password)
             };
             self.dav_passwords.retain(|(held, origin), password| *held != account || !refused(origin, password));
             // A remembered one that was refused isn't offered again, this session or the next: it

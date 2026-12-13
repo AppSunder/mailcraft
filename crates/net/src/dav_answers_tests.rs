@@ -125,6 +125,8 @@ fn what_stopped_an_answer_is_said_over_the_limits_of_the_run() {
         let expected = if busy { (DavProblem::Busy, 600) } else { (DavProblem::WrongPassword, 0) };
         assert_eq!((out.problem, out.wait), expected, "{busy} {dead}");
         assert_eq!(out.collections.iter().map(|c| c.changes.len()).sum::<usize>(), if dead { 0 } else { 4 }, "the other's came");
+        let refused: &[&str] = if busy { &[] } else { &[ORIGIN] };
+        assert_eq!(out.refused, refused, "never the one that wasn't reached");
         assert!(first.seen().iter().filter(|r| r.credential).count() <= 1, "one request with the password, not one more");
     }
 }

@@ -921,6 +921,61 @@ fn a_changed_day_is_the_mails_whatever_zones_the_two_sides_write_it_in() {
     }
 }
 
+/// A whole day of a series that was changed on its own, which names itself by its day: the
+/// invitation to it is answered through the server, and one from a copy here takes the waiting
+/// answer's place.
+#[test]
+fn a_changed_whole_day_is_the_mails_too() {
+    let whole = |text: String| {
+        text.replace("DTSTART:20261102T100000Z", "DTSTART;VALUE=DATE:20261102")
+            .replace("RECURRENCE-ID:20261109T100000Z", "RECURRENCE-ID;VALUE=DATE:20261109")
+            .replace("DTSTART:20261110T100000Z", "DTSTART;VALUE=DATE:20261110")
+            .replace("DURATION:PT1H", "DURATION:P1D")
+    };
+    let doc = whole(series("NEEDS-ACTION", "NEEDS-ACTION"));
+    for copy in [false, true] {
+        let (mut s, account, _kept) = with(&doc);
+        s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Jmap;
+        let day = titled(&s, "Moved");
+        assert!(day.all_day && day.origin.original == Some(1_794_182_400), "midnight of the ninth: {:?}", day.origin);
+        if copy {
+            accept(&mut s, "Moved");
+            let here = crate::cmd::calendar::own_calendar_or_new(&mut s).unwrap();
+            let origin = mailcraft_model::remote::Origin { original: day.origin.original, ..Default::default() };
+            s.mailbox.add_event(Event { id: 0, calendar: here, origin, ..day.clone() }).unwrap();
+        }
+        let message = invitation(&mut s, account);
+        let (head, moved) = doc.split_once("RRULE:FREQ=WEEKLY;COUNT=6").unwrap();
+        let moved = &moved[moved.find("BEGIN:VEVENT").unwrap()..];
+        assert!(head.contains("BEGIN:VCALENDAR"));
+        let ics = format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\n{moved}");
+        s.mailbox.message_mut(message).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.into_bytes())];
+        let told = run(&mut s, "calendar.respond", json!({"message": message, "response": "decline", "send": true}));
+        assert_eq!((told["onServer"].clone(), outbox(&s)), (json!(!copy), usize::from(copy)));
+        let answers = ask(&mut s, account).answers;
+        assert_eq!(answers.len(), usize::from(!copy), "one way or the other");
+        if let Some(answer) = answers.first() {
+            assert_eq!(answer.body, doc.replacen("NEEDS-ACTION", "~", 1).replace("NEEDS-ACTION", "DECLINED").replace('~', "NEEDS-ACTION"));
+        }
+    }
+}
+
+/// The pages of one read name a meeting as deleted, and later as there again without the answer
+/// that the server took: what it says last is what holds, and the owner is told.
+#[test]
+fn a_meeting_deleted_and_there_again_in_one_read_is_the_one_that_is_there() {
+    for (there, lost) in [("NEEDS-ACTION", json!(["Review"])), ("ACCEPTED", json!([]))] {
+        let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+        accept(&mut s, "Review");
+        ask(&mut s, account);
+        let gone = DavChange { href: href(), gone: true, ..Default::default() };
+        let applied = apply(&mut s, account, None, Some(DavPutOver::Done), vec![gone, change("\"3\"", &said(there))]);
+        assert_eq!(applied["unanswered"], lost, "{there}");
+        assert!(s.mailbox.event_changes.is_empty());
+        assert_eq!(answer_of(&s, "Review"), if there == "ACCEPTED" { Response::Accepted } else { Response::None });
+    }
+}
+
 /// Runs follow each other within seconds while a first read goes on: an answer the server took and
 /// doesn't show yet is not given up for that, only after its tries in their time.
 #[test]

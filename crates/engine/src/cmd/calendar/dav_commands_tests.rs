@@ -483,6 +483,96 @@ fn a_forwarded_series_takes_its_moved_days_along_and_not_its_deleted_ones() {
     }
 }
 
+fn calendar_of(events: &str) -> String {
+    format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{events}END:VCALENDAR\r\n")
+}
+
+/// The file a series goes out as, when it is forwarded from what `text` brought: by a calendar
+/// server, or by importing it.
+fn forwarded(dav: bool, text: &str, meddle: &dyn Fn(&mut mailcraft_model::Event)) -> Result<String, String> {
+    let mut w = world("IMAP");
+    let account = w.account;
+    if dav {
+        // (Each UID has an address of its own.)
+        let parts = text.split("<next>").enumerate().map(|(n, part)| change(&format!("f{n}.ics"), "\"1\"", &calendar_of(part))).collect();
+        apply(&mut w.s, account, None, vec![read(parts, true, false, "token-2")]);
+    } else {
+        let data = crate::cmd::base64_encode(calendar_of(&text.replace("<next>", "")).as_bytes());
+        w.s.run("file.import", &json!({"name": "c.ics", "data": data})).unwrap();
+    }
+    let ids: Vec<Id> = w.s.mailbox.events.values().filter(|e| e.uid.starts_with("far")).map(|e| e.id).collect();
+    for id in &ids {
+        meddle(w.s.mailbox.event_mut(*id).unwrap());
+    }
+    let series = w.s.mailbox.events.values().find(|e| e.uid == "far" && e.recurrence.is_some()).unwrap().id;
+    let sent = w.s.run("calendar.forward", &json!({"id": series, "to": "dana@example.org", "send": true}));
+    let out = outbox(&w.s);
+    assert_eq!(out.len(), usize::from(sent.is_ok()), "what is refused doesn't go");
+    sent.map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&out[0].attachments[0].data).into_owned())
+}
+
+fn vevent(lines: &str) -> String {
+    format!("BEGIN:VEVENT\r\n{lines}\r\nEND:VEVENT\r\n")
+}
+
+/// An event that only has the name a changed day would have is somebody's own, and stays here: on a
+/// day the series doesn't skip, and on one that was deleted.
+#[test]
+fn an_event_with_the_name_of_a_changed_day_is_not_forwarded_with_the_series() {
+    for (start, rule, names) in [
+        ("DTSTART:20261012T100000Z", "EXDATE:20261015T100000Z\r\n", ["20261014T100000Z", "20261015T100000Z", "20261015", "20261015T100000"]),
+        ("DTSTART;VALUE=DATE:20261012", "EXDATE;VALUE=DATE:20261015\r\n", ["20261014", "20261015", "20261015T000000", "20261015T000000Z"]),
+    ] {
+        for name in names {
+            let text = [
+                vevent(&format!("UID:far\r\n{start}\r\n{rule}RRULE:FREQ=DAILY;COUNT=9")),
+                vevent(&format!("UID:far#{name}\r\nSUMMARY:Clinic\r\nDESCRIPTION:Results\r\n{start}")),
+            ]
+            .join("<next>");
+            for dav in [true, false] {
+                let out = forwarded(dav, &text, &|_| {}).unwrap();
+                assert!(!out.contains("Clinic") && !out.contains("Results") && !out.contains("RECURRENCE-ID"), "{dav} {name}: {out}");
+                assert_eq!((out.matches("BEGIN:VEVENT").count(), out.matches("EXDATE").count()), (1, 1), "{dav} {name}: {out}");
+            }
+        }
+    }
+}
+
+/// More changed days than go in one mail: it is said, and no series goes that skips them.
+#[test]
+fn a_series_with_too_many_changed_days_is_not_forwarded_without_them() {
+    let first = mailcraft_time::Date::new(2026, 10, 12).unwrap();
+    let with = |count: i64| {
+        let days: String = (0..count)
+            .map(|n| first.add_days(n).iso().replace('-', ""))
+            .map(|day| vevent(&format!("UID:far\r\nRECURRENCE-ID:{day}T100000Z\r\nSUMMARY:Moved\r\nDTSTART:{day}T120000Z")))
+            .collect();
+        forwarded(false, &format!("{}{days}", vevent("UID:far\r\nDTSTART:20261012T100000Z\r\nRRULE:FREQ=DAILY")), &|_| {})
+    };
+    assert_eq!(with(1_000).unwrap().matches("SUMMARY:Moved").count(), 1_000);
+    assert!(with(1_001).unwrap_err().contains("this series has too many changed days"));
+}
+
+/// A changed day named by the clock of another zone is the day it names, and not the one after,
+/// which was cancelled. Where the instant it names isn't known any more (a file imported by an
+/// older version), it is left out.
+#[test]
+fn a_changed_day_named_in_another_zone_never_brings_back_a_cancelled_one() {
+    let text = [
+        vevent("UID:far\r\nDTSTART:20261012T230000Z\r\nRRULE:FREQ=DAILY;COUNT=9\r\nEXDATE:20261013T230000Z"),
+        vevent("UID:far\r\nRECURRENCE-ID;TZID=Asia/Tokyo:20261013T080000\r\nSUMMARY:Moved\r\nDTSTART:20261013T010000Z"),
+    ]
+    .concat();
+    for dav in [true, false] {
+        let out = forwarded(dav, &text, &|_| {}).unwrap();
+        assert!(out.contains("RECURRENCE-ID:20261012T230000Z") && out.contains("SUMMARY:Moved"), "{dav}: {out}");
+        assert!(out.contains("EXDATE:20261013T230000Z") && out.matches("EXDATE").count() == 1, "{dav}: {out}");
+        let out = forwarded(dav, &text, &|e| e.origin.original = None).unwrap();
+        assert!(!out.contains("RECURRENCE-ID") && !out.contains("Moved") && out.matches("EXDATE").count() == 2, "{dav}: {out}");
+    }
+}
+
 /// A saved calendar names a changed day as the mailbox does: taken in again it is the same event,
 /// not the meeting a second time.
 #[test]

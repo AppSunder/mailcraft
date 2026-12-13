@@ -308,6 +308,45 @@ fn what_waits_to_go_up_goes_at_once_and_once_during_a_long_first_read() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Many deletions and an answer in the calendar they are in: the answer goes up once, in the run
+/// that brings the first of them, is seen to be there, and all that was deleted goes.
+#[test]
+fn an_answer_and_many_deletions_in_one_calendar_each_get_through() {
+    for page_size in [None, Some(4), Some(40)] {
+        let mut w = world(&["work"], small(10));
+        let dir = std::env::temp_dir().join(format!("mc-ui-dav-gone-{}-{}", std::process::id(), page_size.unwrap_or(0)));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        w.app.session.switch_dav(Some("1"));
+        w.app.session.path = Some(dir.join("mailbox.mailcraft"));
+        w.server.set_scheduling(true);
+        let meeting = format!("ORGANIZER:mailto:bo@example.org\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:{USER}\r\n");
+        put(&w.server, "work", 0..40, "");
+        put(&w.server, "work", [50], &meeting);
+        w.finish(&["work"], 8);
+        w.server.set_quirks(Quirks { page_size, ..Quirks::default() });
+        for n in 0..25 {
+            w.server.remove_directly("work", &format!("{n}.ics"));
+        }
+        let event = w.app.session.mailbox.events.values().find(|e| e.title == "work-50").unwrap().id;
+        w.app.execute("calendar.respond", json!({"id": event, "response": "accept", "send": true})).unwrap();
+        let mut done = false;
+        for _ in 0..12 {
+            done = w.run().0.problem == DavProblem::None && w.app.session.mailbox.event_changes.is_empty();
+            if done {
+                break;
+            }
+        }
+        let want: BTreeSet<String> = (25..40).chain([50]).map(|n| format!("work-{n}")).collect();
+        assert!(done && w.here("work") == want, "{page_size:?}: {:?}", w.here("work"));
+        assert_eq!((w.server.writes(), w.server.replies().len()), (1, 1), "{page_size:?}: once");
+        assert!(w.app.unanswered_lines(w.account).next().is_none());
+        let answers = &w.app.session.mailbox.event(event).unwrap().attendees;
+        assert_eq!(answers[0].response, mailcraft_model::Response::Accepted);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// Two servers behind one account: the first refuses the password, or says when to come back, as an
 /// appointment goes up, while the second is in a long first read. The window says so and holds to
 /// it: the refused password goes once, not with every run of the other's read, and what the other
@@ -315,7 +354,7 @@ fn what_waits_to_go_up_goes_at_once_and_once_during_a_long_first_read() {
 #[test]
 fn a_server_that_refuses_is_left_alone_while_another_is_in_a_long_first_read() {
     const OTHER: &str = "https://cal.example.net";
-    for busy in [false, true] {
+    for (busy, dead) in [(false, false), (true, false), (false, true)] {
         let mut w = world(&["work"], Limits::default());
         w.app.session.switch_dav(Some("1"));
         put(&w.server, "work", [1], "");
@@ -325,9 +364,15 @@ fn a_server_that_refuses_is_left_alone_while_another_is_in_a_long_first_read() {
         second.add_calendar("big", "big", false);
         put(&second, "big", 0..200, "");
         let homes = [ORIGIN, OTHER].map(|origin| format!("{origin}/dav/cal/owner/"));
-        w.app.execute("account.davSet", json!({"id": w.account, "calendarHomes": homes})).unwrap();
+        // (Where the second isn't reached, each server has a password of its own.)
+        w.app.execute("account.davSet", json!({"id": w.account, "calendarHomes": homes, "separatePassword": dead})).unwrap();
+        if dead {
+            for origin in [ORIGIN, OTHER] {
+                w.app.dav_passwords.insert((w.account, origin.into()), "pw".into());
+            }
+        }
         let (refuses, seen) = (Arc::new(AtomicBool::new(false)), w.runs.clone());
-        let x = Two { first: w.server.clone(), locked: locked.clone(), second, busy, refuses: refuses.clone() };
+        let x = Two { first: w.server.clone(), locked: locked.clone(), second, busy, dead, refuses: refuses.clone() };
         w.app.services.dav = Some(Box::new(move |job: DavJob| {
             let download = mailcraft_net::dav::run(&job.ask, &|origin| job.passwords.get(origin).cloned(), &x, NOW, &small(10));
             seen.lock().unwrap().push(download.clone());
@@ -348,10 +393,14 @@ fn a_server_that_refuses_is_left_alone_while_another_is_in_a_long_first_read() {
             w.app.dav_tick();
         }
         let problem = if busy { DavProblem::Busy } else { DavProblem::WrongPassword };
+        if dead {
+            let held = [ORIGIN, OTHER].map(|origin| w.app.dav_passwords.contains_key(&(w.account, origin.to_string())));
+            assert_eq!(held, [false, true], "only the one that was refused is forgotten");
+        }
         let after: Vec<DavProblem> = w.runs.lock().unwrap()[before..].iter().map(|d| d.problem).collect();
         assert_eq!(after, vec![problem], "one run, and then it is left alone");
         assert_eq!(locked.seen().iter().filter(|r| r.credential).count(), usize::from(!busy), "the password goes once");
-        assert_eq!(w.here("big").len(), had + 10, "what the other brought is here");
+        assert_eq!(w.here("big").len(), had + if dead { 0 } else { 10 }, "what the other brought is here");
         assert_eq!(w.app.session.mailbox.event_changes.len(), 1, "and what was made still waits");
         if busy {
             let until = w.app.dav.trouble.get(&w.account).map_or(0.0, |(_, until)| *until);
@@ -367,12 +416,15 @@ struct Two {
     locked: Arc<StandIn>,
     second: StandIn,
     busy: bool,
+    /// The second isn't reached once the first refuses.
+    dead: bool,
     refuses: Arc<AtomicBool>,
 }
 
 impl HttpExchange for Two {
     fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         match (request.url().starts_with(ORIGIN), self.refuses.load(Ordering::SeqCst)) {
+            (false, true) if self.dead => Err(TransportError::Unreachable),
             (false, _) => self.second.exchange(request),
             (true, false) => self.first.exchange(request),
             (true, true) if self.busy => Ok(HttpResponse::new(503, Vec::new()).with_field("retry-after", "600")),

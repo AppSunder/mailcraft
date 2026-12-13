@@ -322,7 +322,9 @@ fn look<'a>(download: &'a DavDownload, collection: &str, href: &str) -> Look<'a>
     if read.state == DavReadState::Unchanged {
         return Look::Nothing(true);
     }
-    match read.changes.iter().find(|c| c.href == href) {
+    // (What it says of the meeting last: the pages of one read may say that it went, and then that
+    // it is there.)
+    match read.changes.iter().rev().find(|c| c.href == href) {
         Some(c) if c.gone => Look::Gone,
         Some(c) => Look::Here { etag: &c.etag, raw: c.raw.as_deref().filter(|raw| raw.len() <= MAX_READ).unwrap_or_default() },
         None if read.members.as_ref().is_some_and(|m| m.iter().all(|m| m != href)) => Look::Gone,
