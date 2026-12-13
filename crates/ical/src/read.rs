@@ -47,8 +47,9 @@ type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
 /// single event with the uid `<uid>#<recurrence-id>`, and its day joins the `exceptions` of the
 /// series when that is in the same text. When its `RECURRENCE-ID` is an instant (in UTC, or in a
 /// zone that says when it is), its `origin.original` is that instant; for a time without a zone, it
-/// is the instant the series in the same text has that day at. One that names no organizer has its
-/// series'. A component that lacks its
+/// is the instant the series in the same text has that day at, and for a day of a whole-day series
+/// in the same text midnight UTC of the day. One that names no organizer's address has its series'
+/// organizer. A component that lacks its
 /// `END` is still read; an event without a `DTSTART` is skipped.
 ///
 /// Work is bounded: at most 20 000 events and to-dos are read, 500 attendees and 5 000 excluded
@@ -389,20 +390,21 @@ fn series_day(series: &Event, at: &Stamp, offset_at: OffsetAt) -> Date {
 
 /// The day of `series` that `event`, a changed instance of it, stands in for: one the series leaves
 /// out. Its `RECURRENCE-ID`, as it was written, is the tail of the uid this reader gives it, and the
-/// instant it names its `origin.original`. Without that instant it is none: any event can have
-/// such a uid, and the time alone doesn't say by which zone's clock it is.
+/// instant it names (for a whole day, midnight UTC of the day) its `origin.original`. Without that
+/// instant it is none: any event can have such a uid, and the time alone doesn't say by which
+/// zone's clock it is.
 pub(crate) fn changed_day(series: &Event, event: &Event, offset_at: OffsetAt) -> Option<Date> {
     let named = event.uid.strip_prefix(series.uid.as_str())?.strip_prefix('#')?;
     let instant = event.origin.original?;
     let seconds = instant;
     let instant = When::Utc(DateTime::from_timestamp(seconds, 0));
     let at = match When::parse(named)? {
+        // (A whole day's instant is midnight UTC of the day, however it was named. One that an
+        // earlier version saved may be another: it is the day that was here then.)
+        _ if series.all_day => Stamp::plain(instant),
         When::Date(day) => Stamp::plain(When::Date(day)),
         // (The day as written counts where the series has that occurrence at the instant: on a day
         // the clocks skip, the instant alone is the day after. [`day_written`])
-        When::Local(written) if series.all_day && DateTime::at_midnight(written.date).to_timestamp(0) == seconds => {
-            Stamp::plain(When::Date(written.date))
-        }
         When::Local(written) if series.zone().is_none() && series.occurrence_instant(written.date, offset_at) == seconds => {
             Stamp::plain(When::Local(written))
         }

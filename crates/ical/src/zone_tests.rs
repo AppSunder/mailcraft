@@ -594,6 +594,39 @@ fn a_whole_day_named_by_a_midnight_in_a_zone_is_the_day_as_written() {
     }
 }
 
+/// A day of a whole-day series named by another time is the day here at that instant, and stays that
+/// day in whichever zone the calendar is shown later; so does one that an earlier version saved with
+/// the instant itself, where it was read.
+#[test]
+fn a_whole_day_named_by_a_time_stays_the_day_it_was_read_as() {
+    let file = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART;VALUE=DATE:20261107\r\nRRULE:FREQ=DAILY;COUNT=9\r\n\
+        EXDATE;VALUE=DATE:20261109\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID;TZID=Asia/Tokyo:20261111T080000\r\n\
+        SUMMARY:Moved\r\nDTSTART;VALUE=DATE:20261113\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let here = zone("America/New_York");
+    let mut events = read_in(file, here).events;
+    let goes_as_the_tenth = |events: &[Event], shown: Zone| {
+        let text = write_series(&events[0], &events[1..], &options(), Some(shown), &|_| 0);
+        assert!(text.contains("RECURRENCE-ID;VALUE=DATE:20261110") && text.contains("SUMMARY:Moved"), "{}: {text}", shown.id());
+        assert!(text.contains("EXDATE;VALUE=DATE:20261109") && text.matches("EXDATE").count() == 1, "{}: {text}", shown.id());
+    };
+    for shown in [here, zone("America/Los_Angeles"), zone("Asia/Tokyo"), Zone::UTC] {
+        goes_as_the_tenth(&events, shown);
+    }
+    events[1].origin.original = Some(at(2026, 11, 10, 23, 0).to_timestamp(0));
+    goes_as_the_tenth(&events, here);
+}
+
+/// Midnight UTC names the same whole day in every zone, for a day left out and for a changed one.
+#[test]
+fn a_whole_day_named_by_midnight_utc_is_that_day_in_every_zone() {
+    let file = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART;VALUE=DATE:20261107\r\nRRULE:FREQ=DAILY;COUNT=9\r\n\
+        EXDATE:20261109T000000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID:20261111T000000Z\r\n\
+        DTSTART;VALUE=DATE:20261113\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    for name in ["America/Los_Angeles", "UTC", "Asia/Tokyo"] {
+        assert_eq!(read_in(file, zone(name)).events[0].exceptions, [9, 11].map(|day| at(2026, 11, day, 0, 0).date), "{name}");
+    }
+}
+
 /// A changed day whose organizer has a name and no address is its series' organizer's.
 #[test]
 fn a_changed_day_whose_organizer_has_no_address_takes_its_series() {

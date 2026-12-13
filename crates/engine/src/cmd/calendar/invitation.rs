@@ -356,6 +356,10 @@ fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&E
     let day = &match series.zone().filter(|_| !series.all_day) {
         Some(_) if written.ends_with(['Z', 'z']) => series.series_day_on(*day, &here).unwrap_or(*day),
         Some(zone) => day.add_days(zone.wall(series.instants(&here).0).date.days_until(series.start.date)),
+        // (A whole day named by midnight UTC is that day wherever it is read, as the reader has it.)
+        None if series.all_day && written.to_ascii_uppercase().ends_with("T000000Z") => {
+            invitation.event.origin.original.map_or(*day, |at| DateTime::from_timestamp(at, 0).date)
+        }
         None => *day,
     };
     // (Named by another zone's clock, it is the occurrence at that instant.)
@@ -1073,8 +1077,16 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
                 Some(have) => have.calendar,
                 None => super::own_calendar_or_new(s)?,
             };
-            // (The copy keeps the instant its `RECURRENCE-ID` names, for when the server shows it.)
-            let origin = Origin { original: invitation.event.origin.original, ..Origin::default() };
+            // (The copy keeps the instant its `RECURRENCE-ID` names, for when the server shows it; of a
+            // whole-day series, midnight UTC of the day, also when the meeting is answered again.)
+            let original = match about {
+                About::Occurrence(series, day) if s.mailbox.event(series).is_some_and(|series| series.all_day) => {
+                    Some(DateTime::at_midnight(day).to_timestamp(0))
+                }
+                About::Event(id) => s.mailbox.event(id).and_then(|have| have.origin.original).or(invitation.event.origin.original),
+                _ => invitation.event.origin.original,
+            };
+            let origin = Origin { original, ..Origin::default() };
             let mut event = Event { id: found.unwrap_or(0), calendar, origin, uid: invitation.own_uid(), ..invitation.event.clone() };
             // The owner's answer, in the list of people (where the owner is, or is added).
             let me = |who: &Attendee| who.address.email.trim().eq_ignore_ascii_case(owner.email.trim());
