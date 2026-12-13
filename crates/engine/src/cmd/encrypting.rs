@@ -450,6 +450,8 @@ pub trait Sealer: Send + Sync {
 
 /// Why a draft kept Encrypted can't be opened to edit yet.
 pub const SEALED_DRAFT: &str = "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted";
+/// Why a draft its server has encrypted, saved somewhere else, isn't opened to be written again (#1523).
+pub const SERVER_SEALED_DRAFT: &str = "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there";
 
 /// Keep the draft `m` Encrypted (#30 part 7): what it holds of the owner's text and files becomes an
 /// Encrypted message to the owner's own key ([`Message::original`]), the body it keeps is a note, and

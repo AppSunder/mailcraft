@@ -30003,6 +30003,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "טיוטה זו טרם הורדה: יש לפתוח אותה בעת חיבור לרשת, ולאחר מכן לערוך אותה"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "טיוטה זו נשמרה מוצפנת ממחשב אחר, ועדיין אי אפשר לפתוח אותה כאן: יש להמשיך לכתוב אותה שם"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"

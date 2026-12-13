@@ -30004,6 +30004,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "bu taslak henüz indirilmedi: çevrimiçi olduğunuzda açın, ardından düzenleyin"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "bu taslak başka bir bilgisayardan Şifreli olarak kaydedildi ve burada henüz açılamıyor: yazmaya orada devam edin"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"

@@ -29967,6 +29967,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "este borrador aún no se ha descargado: ábralo cuando tenga conexión y luego edítelo"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "este borrador se guardó cifrado desde otro equipo y todavía no se puede abrir aquí: siga escribiéndolo allí"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"

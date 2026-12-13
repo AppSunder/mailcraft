@@ -353,7 +353,8 @@ fn swept(m: &Message, account: Id, read: &HashSet<String>) -> bool {
 }
 
 /// A draft that is here whole: it may have been changed here, and what is written in a draft
-/// doesn't go up yet, so what the server does with its copy doesn't take it away.
+/// goes up to no server but one that stores every message encrypted (#1523), so what the server does with
+/// its copy doesn't take it away.
 pub(super) fn draft_here(m: &Message) -> bool {
     m.draft && !m.unfetched
 }
@@ -383,7 +384,7 @@ const MAX_DEPTH: usize = 64;
 /// Before a complete listing is taken in ([`super::graph_mail::take_listing`], which removes a
 /// folder whose mailbox it doesn't have, with the mail in it): such a folder stays when it is one
 /// of the account's standard folders, or holds mail that only this computer has (moved or
-/// imported here, or a draft that is here whole: what is written in one doesn't go up yet), and so do the folders above
+/// imported here, or a draft that is here whole), and so do the folders above
 /// it whose mailboxes are gone too. It stays as a folder of this computer alone, without what the
 /// server had in that mailbox; and what of such a mailbox lies anywhere else here (moved there
 /// here, the move not yet gone up), or is a draft here whole, is this computer's own from now on. How many messages went.

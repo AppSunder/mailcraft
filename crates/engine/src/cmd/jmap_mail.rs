@@ -113,6 +113,8 @@ fn window_of(s: &Session) -> u32 {
 /// - **Changes.** What was done to the account's messages here since the server last said, in a
 ///   run of any scope: [`MAX_JMAP_CHANGES`] at the most, the rest with the next run.
 /// - **Sends.** What waits in the account's Outbox and isn't held, each message whole.
+/// - **Drafts.** Those saved here that a server which stores every message encrypted is to keep
+///   ([`super::jmap_drafts`]).
 /// - **Scope.** `light`: the Inbox and the folder on screen, for a run nobody waits on;
 ///   otherwise every mailbox ([`JmapScope::All`]).
 /// - **The listing** of the server's mailboxes comes with a run that reads every mailbox, with
@@ -150,6 +152,7 @@ pub fn jmap_mail_request(s: &Session, account: Id, light: bool) -> Result<JmapMa
         known: jmap_down::known(mb, account, read.as_deref(), usize::try_from(window).unwrap_or(usize::MAX)),
         changes: jmap_up::changes(mb, account, MAX_JMAP_CHANGES).0,
         sends: super::graph_send::sends(s, account),
+        drafts: super::jmap_drafts::waiting(s, account),
         // The thread ids of mail listed before they were asked for, in a run of every mailbox (#795).
         threads: if light { Vec::new() } else { super::thread_ids::to_ask(mb, account) },
         contacts: Some(contacts_request(s, account)?),
@@ -359,6 +362,13 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
             s.graph_index = Default::default();
         }
     }
+    // Drafts the server has now, before its windows list them.
+    for done in &result.drafts {
+        if super::jmap_drafts::done(s, account, done, &mut refused) {
+            taken.updated += 1;
+            s.graph_index = Default::default();
+        }
+    }
     if let Some(listing) = &result.listing {
         down.removed = jmap_down::keep_what_is_only_here(&mut s.mailbox, account, listing);
         graph_mail::take_listing(&mut s.mailbox, account, listing, &mut taken);
@@ -557,6 +567,9 @@ pub fn apply_jmap_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult 
     Ok(answer)
 }
 
+#[cfg(test)]
+#[path = "jmap_drafts_tests.rs"]
+mod drafts_tests;
 #[cfg(test)]
 #[path = "jmap_mail_tests.rs"]
 mod tests;

@@ -378,7 +378,10 @@ fn undo_of_a_draft_saved_over_a_sealed_one_seals_it_again() {
     let id = here(&s, account, "D1").unwrap().id;
     let fetched = vec![GraphFetched { id: "D1".into(), mime: blob() }];
     apply_jmap_fetch(&mut s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();
-    s.run("mail.editDraft", &json!({"id": id})).unwrap();
+    // (Open Draft refuses one, #1523: a save would take the place of the draft itself. One open all the same.)
+    assert!(s.run("mail.editDraft", &json!({"id": id})).is_err());
+    let open = crate::Compose { mode: crate::ComposeMode::Draft, account, draft: Some(id), ..Default::default() };
+    s.open_compose(open).unwrap();
     s.run("compose.set", &json!({"body": "Mine"})).unwrap();
     s.run("compose.saveDraft", &json!({})).unwrap();
     let m = s.mailbox.message(id).unwrap();

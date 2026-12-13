@@ -33,6 +33,7 @@ fn request() -> JmapMailRequest {
             JmapChange::Move { message: 5, id: "E3".into(), from: "M1".into(), to: "M2".into() },
             JmapChange::Destroy { id: "E9".into() },
         ],
+        drafts: vec![super::JmapDraftUp { message: 8, saves: 2, mailbox: "M3".into(), mime: Box::new(to_bob.clone()) }],
         sends: vec![SendUp { message: 7, draft: None, mime: Some(Box::new(to_bob)), discard: String::new(), ..Default::default() }],
         background: true,
         threads: vec!["E5".into()],
@@ -81,6 +82,7 @@ fn result() -> JmapMailResult {
             draft_left: String::new(),
             blind_sent: Vec::new(),
         }],
+        drafts: vec![super::JmapDraftDone { message: 8, saves: 2, mailbox: "M3".into(), id: "E6".into(), why: format!("{ME} is full") }],
         listing: Some(FolderListing {
             folders: vec![GraphFolder { id: "M1".into(), name: ME.into(), kind: FolderKind::Inbox, total: 4, unread: 1, ..Default::default() }],
             complete: true,
@@ -253,11 +255,11 @@ fn debug_output_has_counts_only() {
     }
     assert_eq!(
         format!("{request:?}"),
-        "JmapMailRequest { account: 3, bearer: true, window: 300, list_folders: true, scope: \"light+2\", mailboxes: 2, known: 3, changes: 3, sends: 1, background: true, contact_ops: Some(1), calendars: true }"
+        "JmapMailRequest { account: 3, bearer: true, window: 300, list_folders: true, scope: \"light+2\", mailboxes: 2, known: 3, changes: 3, sends: 1, drafts: 1, background: true, contact_ops: Some(1), calendars: true }"
     );
     assert_eq!(
         format!("{result:?}"),
-        "JmapMailResult { account: 3, changes: 4, sent: 1, listed: Some(1), pages: 1, messages: 1, errors: 1, busy_for: Some(30), partial: true, whole: true, stopped: true, progress: true, auth_refused: true, contacts_sent: Some(0), contact_books: 1, calendars: Some(0), calendar_events: 1 }"
+        "JmapMailResult { account: 3, changes: 4, sent: 1, drafts: 1, listed: Some(1), pages: 1, messages: 1, errors: 1, busy_for: Some(30), partial: true, whole: true, stopped: true, progress: true, auth_refused: true, contacts_sent: Some(0), contact_books: 1, calendars: Some(0), calendar_events: 1 }"
     );
 }
 

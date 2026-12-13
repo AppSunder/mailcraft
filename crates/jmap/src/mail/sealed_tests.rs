@@ -21,11 +21,11 @@ use super::*;
 use crate::standin::{ENCRYPTED_PROPERTIES, SESSION, StandIn, TOKEN};
 use crate::{CAPABILITY_CORE, CAPABILITY_ENCRYPTED_BODIES, CAPABILITY_SUBMISSION, Credentials, HttpRequest, HttpResponse, Method, block_on};
 
-const MARKER: &str = "xyzzy-marker";
+pub(super) const MARKER: &str = "xyzzy-marker";
 
 /// What becomes of one request on its way.
 #[derive(Clone)]
-enum Way {
+pub(super) enum Way {
     Through,
     /// It never reaches the server.
     Cut(TransportError),
@@ -38,7 +38,7 @@ enum Way {
 /// The stand-in over a wire that keeps every request, and cuts the ones `way` says (given the request's number
 /// among the POSTs, from 0: the identities, the roles, the copy, the message, the import with the submission).
 #[derive(Clone)]
-struct Wire {
+pub(super) struct Wire {
     server: StandIn,
     sent: Rc<RefCell<Vec<HttpRequest>>>,
     way: Rc<dyn Fn(usize) -> Way>,
@@ -58,29 +58,33 @@ impl HttpExchange for Wire {
 }
 
 impl Wire {
-    fn over(server: &StandIn, way: impl Fn(usize) -> Way + 'static) -> Wire {
+    pub(super) fn over(server: &StandIn, way: impl Fn(usize) -> Way + 'static) -> Wire {
         Wire { server: server.clone(), sent: Rc::default(), way: Rc::new(way) }
     }
 
-    fn posts(&self) -> Vec<HttpRequest> {
+    pub(super) fn server(&self) -> &StandIn {
+        &self.server
+    }
+
+    pub(super) fn posts(&self) -> Vec<HttpRequest> {
         self.sent.borrow().iter().filter(|req| req.method() == Method::Post).cloned().collect()
     }
 
-    fn uploads(&self) -> Vec<Vec<u8>> {
+    pub(super) fn uploads(&self) -> Vec<Vec<u8>> {
         self.posts().iter().filter(|req| is_upload(req)).map(|req| req.body().to_vec()).collect()
     }
 
-    fn args_of(&self, method: &str) -> Vec<Value> {
+    pub(super) fn args_of(&self, method: &str) -> Vec<Value> {
         self.posts().iter().filter(|req| !is_upload(req)).flat_map(calls_of).filter(|(name, _)| name == method).map(|(_, args)| args).collect()
     }
 }
 
-fn says() -> Value {
+pub(super) fn says() -> Value {
     json!({"emailProperties": ENCRYPTED_PROPERTIES, "emailImportArguments": ["header"], "emailSubmissionArguments": ["plaintextBlobId"]})
 }
 
 /// A stand-in that stores messages encrypted (as `says` has it), with an Inbox, a Sent and a Drafts.
-fn world(says: Value) -> StandIn {
+pub(super) fn world(says: Value) -> StandIn {
     let stand_in = StandIn::new();
     stand_in.with(|d| {
         d.encrypted_bodies = Some(says);
@@ -93,7 +97,7 @@ fn world(says: Value) -> StandIn {
     stand_in
 }
 
-fn message() -> Message {
+pub(super) fn message() -> Message {
     let person = |name: &str, email: &str| Address::new(name, email);
     Message {
         id: 41,
@@ -116,31 +120,27 @@ fn outbox(id: u64, message: Message) -> SendUp {
 }
 
 /// The stand-in for encryption of these tests.
-fn seal(email: &str, entity: &[u8]) -> Result<Vec<u8>, String> {
+pub(super) fn seal(email: &str, entity: &[u8]) -> Result<Vec<u8>, String> {
     assert_eq!(email, ME);
     let armoured = format!("-----BEGIN PGP MESSAGE-----\r\n\r\n{}\r\n-----END PGP MESSAGE-----\r\n", STANDARD.encode(entity));
     mailcraft_mime_model::multipart_encrypted(armoured.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// What a copy made by [`seal`] opens to.
-fn opened(copy: &[u8]) -> Vec<u8> {
+pub(super) fn opened(copy: &[u8]) -> Vec<u8> {
     let text = String::from_utf8(copy.to_vec()).unwrap();
     let inside = text.split("BEGIN PGP MESSAGE-----").nth(1).unwrap().split("-----END").next().unwrap();
     STANDARD.decode(inside.split_whitespace().collect::<String>()).unwrap()
 }
 
-fn run(wire: &Wire, seal: Option<&Seal<'_>>, sends: Vec<SendUp>) -> Vec<JmapMailResult> {
+pub(super) fn run(wire: &Wire, seal: Option<&Seal<'_>>, sends: Vec<SendUp>) -> Vec<JmapMailResult> {
+    run_of(wire, seal, JmapMailRequest { sends, ..Default::default() })
+}
+
+/// A run of what `asked` has to go up.
+pub(super) fn run_of(wire: &Wire, seal: Option<&Seal<'_>>, asked: JmapMailRequest) -> Vec<JmapMailResult> {
     let connection = block_on(Connection::connect(wire.clone(), SESSION, Credentials::bearer(TOKEN).unwrap())).unwrap();
-    let request = JmapMailRequest {
-        account: ID,
-        email: ME.into(),
-        session: SESSION.into(),
-        bearer: true,
-        window: 50,
-        list_folders: true,
-        sends,
-        ..Default::default()
-    };
+    let request = JmapMailRequest { account: ID, email: ME.into(), session: SESSION.into(), bearer: true, window: 50, list_folders: true, ..asked };
     let mut pieces = Vec::new();
     block_on(sync_mail_sealing(&connection, &request, seal, &AtomicBool::new(false), &mut |piece| pieces.push(piece)));
     pieces

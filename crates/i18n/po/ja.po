@@ -29936,6 +29936,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "この下書きはまだダウンロードされていません。オンラインのときに一度開いてから編集してください"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "この下書きは別のコンピューターから暗号化して保存されたもので、ここではまだ開けません。元のコンピューターで続きを書いてください"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"

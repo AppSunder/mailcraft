@@ -77,6 +77,10 @@ pub struct JmapMailRequest {
     /// as its `mime`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<SendUp>,
+    /// Drafts saved here that an account whose server stores every message encrypted has to keep
+    /// (#1523): each goes whole, and only encrypted to the owner.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub drafts: Vec<JmapDraftUp>,
     /// Nobody is waiting for this run: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
@@ -92,6 +96,35 @@ pub struct JmapMailRequest {
     /// of time to read. `None`: calendars are left alone this run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calendars: Option<JmapCalendarsRequest>,
+}
+
+/// A draft for the server to keep, encrypted: imported as a message of its own. The one the server had of it
+/// before is deleted only once the answer says this one is stored ([`JmapDraftDone`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct JmapDraftUp {
+    pub message: Id,
+    /// How many times it had been saved ([`super::ServerDraft::saves`]): what the answer settles.
+    pub saves: u32,
+    /// The server's Drafts mailbox.
+    pub mailbox: String,
+    pub mime: Box<crate::Message>,
+}
+
+/// What became of a [`JmapDraftUp`]. One that isn't answered waits for the next run.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct JmapDraftDone {
+    pub message: Id,
+    pub saves: u32,
+    /// The mailbox it went into.
+    pub mailbox: String,
+    /// The server's id of the message made of it; empty when none is known to be made.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// Why it wasn't, in plain words.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub why: String,
 }
 
 /// The calendars part of a JMAP run (#1072): read only, a stretch of every calendar.
@@ -161,6 +194,9 @@ pub struct JmapFetchRequest {
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
 }
+
+/// Most drafts one run takes up.
+pub const MAX_JMAP_DRAFTS: usize = 5;
 
 /// Which mailboxes a run reads.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -292,6 +328,9 @@ pub struct JmapMailResult {
     /// What became of the messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SendDone>,
+    /// What became of the drafts sent up ([`JmapMailRequest::drafts`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub drafts: Vec<JmapDraftDone>,
     /// Every mailbox of the server, when it could be listed at all.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub listing: Option<FolderListing>,
@@ -364,6 +403,7 @@ impl JmapMailResult {
         }
         self.changes.extend(piece.changes);
         self.sent.extend(piece.sent);
+        self.drafts.extend(piece.drafts);
         if piece.listing.is_some() {
             self.listing = piece.listing;
         }
@@ -404,6 +444,7 @@ impl std::fmt::Debug for JmapMailRequest {
             .field("known", &known)
             .field("changes", &self.changes.len())
             .field("sends", &self.sends.len())
+            .field("drafts", &self.drafts.len())
             .field("background", &self.background)
             .field("contact_ops", &self.contacts.as_ref().map(|c| c.ops.len()))
             .field("calendars", &self.calendars.is_some())
@@ -431,6 +472,7 @@ impl std::fmt::Debug for JmapMailResult {
             .field("account", &self.account)
             .field("changes", &self.changes.len())
             .field("sent", &self.sent.len())
+            .field("drafts", &self.drafts.len())
             .field("listed", &self.listing.as_ref().map(|listing| listing.folders.len()))
             .field("pages", &self.pages.len())
             .field("messages", &messages)

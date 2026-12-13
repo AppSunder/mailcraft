@@ -29325,6 +29325,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "ce brouillon n'est pas encore téléchargé : ouvrez-le une fois en ligne, puis modifiez-le"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft was saved Encrypted from another computer and can't be opened here yet: go on writing it there"
+msgstr "ce brouillon a été enregistré chiffré depuis un autre ordinateur et ne peut pas encore être ouvert ici : continuez à l’écrire là-bas"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"

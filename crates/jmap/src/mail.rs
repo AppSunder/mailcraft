@@ -103,6 +103,9 @@ mod changes_tests;
 pub mod contacts;
 #[cfg(test)]
 mod contacts_tests;
+mod drafts;
+#[cfg(test)]
+mod drafts_tests;
 #[cfg(test)]
 mod encrypted_tests;
 mod event;
@@ -587,10 +590,11 @@ impl<'a, H: HttpExchange> Run<'a, H> {
         if self.cancel.load(Ordering::Relaxed) { Err(Stop::Cancelled) } else { Ok(()) }
     }
 
-    /// The whole run: the changes go up and the Outbox is sent, then the mailboxes, then the windows.
+    /// The whole run: the changes go up, the Outbox is sent and drafts are saved, then the mailboxes, then the windows.
     async fn all(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
         self.changes(out, emit).await?;
         self.sends(out, emit).await?;
+        self.drafts(emit).await?;
         let places = self.list(out).await?;
         if self.request.list_folders
             && let Some(places) = &places

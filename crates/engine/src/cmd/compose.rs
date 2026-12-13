@@ -15,7 +15,7 @@ use mailcraft_model::{
 };
 use serde_json::{Value, json};
 
-use super::encrypting::SEALED_DRAFT;
+use super::encrypting::{SEALED_DRAFT, SERVER_SEALED_DRAFT};
 use super::followup::FollowUpPlan;
 use super::zimbra_mail::SENDING_NOT_BUILT;
 use super::{bad, base64_decode, done, fail, needs_compose, needs_message, source};
@@ -1214,6 +1214,11 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     // Kept Encrypted: what the owner wrote can't be read here until decrypting is built (part 6).
     if m.sealed_draft {
         return Err(fail(SEALED_DRAFT));
+    }
+    // Nor one its server has encrypted, saved on another computer (#1523): what is here is the encrypted
+    // message, and saved over, the draft itself would be lost.
+    if m.parts_sealed {
+        return Err(fail(SERVER_SEALED_DRAFT));
     }
     // Only its headers are here: written over, the server's whole draft would be lost.
     if m.unfetched {
@@ -2645,6 +2650,11 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         sd.clear_looked = false;
         m.server_draft = Some(sd);
     }
+    // A JMAP account whose server stores every message encrypted is given it encrypted (#1523), whole.
+    if !m.local_only && s.mailbox.account(m.account).is_some_and(|a| a.kind == AccountKind::Jmap && a.encrypted_bodies) {
+        let sd = m.server_draft.get_or_insert_default();
+        (sd.pending, sd.saves) = (true, sd.saves.saturating_add(1));
+    }
     // (The copy a server has goes by being deleted there, as when a draft is discarded: what is made
     // here is a new message with nothing of the server's. One that can't be deleted stays as it is,
     // beside the new one.)
@@ -2663,7 +2673,8 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     };
     let now = u64::try_from(s.now()).unwrap_or_default();
     let tag = s.mailbox.draft_tag();
-    if let Ok(m) = s.mailbox.message_mut(id)
+    if graph
+        && let Ok(m) = s.mailbox.message_mut(id)
         && let Some(sd) = m.server_draft.as_mut().filter(|sd| sd.marker.is_empty())
     {
         sd.marker = super::graph_drafts::marker(&tag, id, now);

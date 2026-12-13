@@ -1,0 +1,113 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Drafts saved on a server that stores every message encrypted (#1523): each is encrypted to the owner's own
+//! key ([`super::sealed`]), uploaded, and imported into Drafts (`Email/import` with `$seen` and `$draft`, and the
+//! `header` the server lists). The message itself never goes up, and nothing is deleted here: the engine asks
+//! for that once it knows the new one is stored.
+//!
+//! (`onSuccessDestroyEmail`, RFC 8621 §7.5, can't take the draft away when the message is sent: it destroys the
+//! email that was submitted, which is the copy in Sent. The engine asks for the draft to be destroyed.)
+//!
+//! Where the host can't encrypt, or the server doesn't say it takes a `header`, drafts stay on this computer and
+//! nothing is asked or said.
+
+use mailcraft_model::sync::{JmapDraftDone, JmapDraftUp, JmapMailResult, MAX_JMAP_DRAFTS, SendOutcome};
+
+use super::sealed::{Sealed, sealed};
+use super::send::{TOO_LARGE, UPLOAD_LOST, import_arguments, made_of, plain_refusal, written_as};
+use super::{Run, Stop, arguments, mail_request, said};
+use crate::{CAPABILITY_ENCRYPTED_BODIES, CallFailure, HttpExchange};
+
+/// The most an answer to an import may be, in bytes.
+const IMPORT_BYTES: usize = 1 << 20;
+/// Why a draft whose import was asked for and never answered is not asked for again by itself.
+pub(super) const DRAFT_LOST: &str = "the connection was lost while it was being saved, so the server may have it or not";
+
+impl<H: HttpExchange> Run<'_, H> {
+    /// Save the drafts the request brings, a piece for each as soon as it is known what became of it. An error
+    /// is what ends the run; any other trouble leaves the rest for the next one.
+    pub(super) async fn drafts(&self, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
+        let takes = self.encrypted.is_some_and(|server| server.import_takes_header() && server.submission_takes_plaintext());
+        if !takes || self.seal.is_none() {
+            return Ok(());
+        }
+        for draft in self.request.drafts.iter().take(MAX_JMAP_DRAFTS) {
+            self.check()?;
+            let (outcome, stop) = self.draft(draft).await;
+            if let Some(outcome) = outcome {
+                let (id, why) = match outcome {
+                    Ok(id) => (id, String::new()),
+                    Err(why) => (String::new(), why),
+                };
+                let done = JmapDraftDone { message: draft.message, saves: draft.saves, mailbox: draft.mailbox.clone(), id, why };
+                emit(self.piece(JmapMailResult { drafts: vec![done], partial: true, ..Default::default() }));
+            }
+            match stop {
+                None => {}
+                // (The reading after this says what is wrong with the server, if it still is.)
+                Some(Stop::Down(_) | Stop::Failed(_)) => {
+                    log::info!("jmap mail: drafts could not be saved on the server now; they wait for the next run");
+                    return Ok(());
+                }
+                Some(stop) => return Err(stop),
+            }
+        }
+        Ok(())
+    }
+
+    /// One draft: the id of the email made of it, or why there is none; nothing when it waits for the next run.
+    async fn draft(&self, draft: &JmapDraftUp) -> (Option<Result<String, String>>, Option<Stop>) {
+        let Some(server) = self.encrypted else { return (None, None) };
+        // (Who is in Bcc is kept in it: it is the owner's alone to read, and `header` doesn't name them.)
+        let Sealed { octets, header } = match sealed(server, self.seal, &self.request.email, &written_as(&draft.mime, true)) {
+            Ok(sealed) => sealed,
+            Err(why) => return (Some(Err(self.said(&why))), None),
+        };
+        if u64::try_from(octets.len()).unwrap_or(u64::MAX) > self.connection.client().limits().max_size_upload() {
+            return (Some(Err(TOO_LARGE.into())), None);
+        }
+        let blob = match self.upload(octets).await {
+            Ok(blob) => blob,
+            Err(fate) => return Self::not_saved(*fate),
+        };
+        let built = mail_request(IMPORT_BYTES).and_then(|mut request| {
+            request.using(CAPABILITY_ENCRYPTED_BODIES)?;
+            let import = import_arguments(self.account(), blob.as_str(), &draft.mailbox, Some(&header));
+            let call = request.add_call("Email/import", arguments(&import)?)?;
+            Ok((request, call))
+        });
+        let (request, call) = match built {
+            Ok(built) => built,
+            Err(error) => return (None, Some(Stop::from(error))),
+        };
+        let imported = match self.connection.call(&request, &self.secrets).await {
+            Ok(mut answers) => answers.take_named(&call, "Email/import"),
+            Err(error) => return Self::not_saved(self.after_asking(error)),
+        };
+        if let Some(id) = made_of(&imported) {
+            return (Some(Ok(id)), None);
+        }
+        match imported {
+            Ok(answer) => match answer.get("notCreated").and_then(|all| all.get(super::send::EMAIL)) {
+                Some(error) => match plain_refusal(&self.secrets, error) {
+                    // It goes up again with the next run.
+                    why if why == UPLOAD_LOST => (None, None),
+                    why => (Some(Err(why)), None),
+                },
+                None => (Some(Err(DRAFT_LOST.into())), None),
+            },
+            Err(CallFailure::Method(error)) if error.kind().may_succeed_later() => (None, Some(Stop::Down(CallFailure::Method(error).into()))),
+            Err(CallFailure::Method(error)) if !super::send::partial(&error) => (Some(Err(said(&self.secrets, &error))), None),
+            Err(_) => (Some(Err(DRAFT_LOST.into())), None),
+        }
+    }
+
+    /// What a request for a draft that failed as a whole means, read as it is for a message being sent.
+    fn not_saved((outcome, stop): super::send::Fate) -> (Option<Result<String, String>>, Option<Stop>) {
+        let why = outcome.map(|outcome| match outcome {
+            SendOutcome::Held { lost: false, why } => why,
+            _ => DRAFT_LOST.to_string(),
+        });
+        (why.map(Err), stop)
+    }
+}

@@ -115,7 +115,7 @@ const MAX_LOCAL: usize = 64;
 const IDENTITY_BYTES: usize = 1 << 20;
 const SUBMIT_BYTES: usize = 1 << 20;
 /// The creation ids of the email imported and of its submission, within their request.
-const EMAIL: &str = "m";
+pub(super) const EMAIL: &str = "m";
 const SUBMISSION: &str = "s";
 
 /// Why a message is held, where the reason is this program's own.
@@ -133,7 +133,7 @@ pub(super) const TOO_MANY: &str = "the message has more recipients than can be s
 pub(super) const COPY_LOST: &str =
     "the connection was lost while its copy was being filed, so it wasn't sent; a copy marked as a draft may be in Sent";
 /// An upload the server no longer has when it is to be used: nothing was made of it.
-const UPLOAD_LOST: &str = "the server lost what was uploaded before it could use it";
+pub(super) const UPLOAD_LOST: &str = "the server lost what was uploaded before it could use it";
 pub(super) const TOO_LARGE: &str = "the message is larger than the server takes";
 
 /// Whether `email` is an address a message can be sent to or from, as it goes into an envelope: one `@`
@@ -184,9 +184,14 @@ pub(super) fn recipients(message: &Message) -> Result<Vec<String>, &'static str>
 /// `X-MailCraft-Flag`, are left out: they are nobody else's, and the octets are the same whatever of them
 /// changes between two runs (a copy a first run left is known by its octets).
 pub(super) fn written(message: &Message) -> Vec<u8> {
+    written_as(message, false)
+}
+
+/// [`written`], with its Bcc field (`bcc`) for what only the owner is ever to read.
+pub(super) fn written_as(message: &Message, bcc: bool) -> Vec<u8> {
     let date = if message.date == 0 { mailcraft_time::now() } else { message.date };
     let message = Message { date, ..message.clone() };
-    let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
+    let options = WriteOptions { include_bcc: bcc, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
     mailcraft_mime_model::write_to_send(&message, &options)
 }
 
@@ -236,14 +241,14 @@ struct Going<'a> {
     to: &'a [String],
 }
 
-/// The arguments of the `Email/import` that makes an email of the blob of `going` in its mailbox.
-fn import_arguments(account: &str, going: &Going<'_>) -> Value {
-    let Going { blob, mailbox, beside, .. } = going;
+/// The arguments of the `Email/import` that makes an email of the blob `blob` in `mailbox`, with what the
+/// server is told of an encrypted one (`header`).
+pub(super) fn import_arguments(account: &str, blob: &str, mailbox: &str, header: Option<&Value>) -> Value {
     let mut mailboxes = Map::new();
     mailboxes.insert(mailbox.to_string(), Value::Bool(true));
     let mut email = json!({"blobId": blob, "mailboxIds": mailboxes, "keywords": {"$seen": true, "$draft": true}});
-    if let (Some((_, header)), Some(email)) = (beside, email.as_object_mut()) {
-        email.insert("header".to_string(), (*header).clone());
+    if let (Some(header), Some(email)) = (header, email.as_object_mut()) {
+        email.insert("header".to_string(), header.clone());
     }
     json!({"accountId": account, "emails": {EMAIL: email}})
 }
@@ -335,7 +340,7 @@ fn lost() -> SendOutcome {
 
 /// Why the server would not take the message or send it, in plain words for the errors the standard names
 /// (RFC 8621 §4.8 and §7.5), else in the server's own, cleaned.
-fn plain_refusal(secrets: &Redactor, error: &Value) -> String {
+pub(super) fn plain_refusal(secrets: &Redactor, error: &Value) -> String {
     let plain = match error.get("type").and_then(Value::as_str).unwrap_or_default() {
         "forbiddenFrom" => "the server does not let this account send with that From address",
         "forbiddenMailFrom" => "the server does not let this account send from its address",
@@ -369,7 +374,7 @@ fn of(answer: &Map<String, Value>, list: &str, creation: &str) -> Option<Value> 
 
 /// Whether the server says some of what a call asked happened, without saying what (`serverPartialFail`,
 /// RFC 8620 §3.6.2): the one error of a call after which the server is not as it was.
-fn partial(error: &MethodError) -> bool {
+pub(super) fn partial(error: &MethodError) -> bool {
     *error.kind() == MethodErrorKind::ServerPartialFail
 }
 
@@ -485,7 +490,7 @@ pub(super) fn settled(
 }
 
 /// What a message comes to, and whether the sending goes on after it.
-type Fate = (Option<SendOutcome>, Option<Stop>);
+pub(super) type Fate = (Option<SendOutcome>, Option<Stop>);
 
 /// What is left to ask of the server once it is known what became of a message.
 #[derive(Debug, PartialEq)]
@@ -652,7 +657,7 @@ impl<H: HttpExchange> Run<'_, H> {
 
     /// Upload `octets`; or what it means that it failed, or that the run was stopped meanwhile: nothing is sent
     /// yet, and what was uploaded is a blob the server forgets.
-    async fn upload(&self, octets: Vec<u8>) -> Result<Id, Box<Fate>> {
+    pub(super) async fn upload(&self, octets: Vec<u8>) -> Result<Id, Box<Fate>> {
         let blob = self.connection.upload(MESSAGE_TYPE, octets, &self.secrets).await.map_err(|error| Box::new(self.not_uploaded(error)))?;
         self.check().map_err(|stop| Box::new((None, Some(stop))))?;
         Ok(blob)
@@ -709,7 +714,7 @@ impl<H: HttpExchange> Run<'_, H> {
     async fn ask(&self, going: &Going<'_>) -> Step {
         let account = self.account();
         let from = self.request.email.as_str();
-        let import = import_arguments(account, going);
+        let import = import_arguments(account, going.blob, going.mailbox, going.beside.map(|(_, header)| header));
         let failed = |error: BuildError| (None, Some(Stop::from(error)), None);
         if self.two_calls {
             let built = going_request(going).and_then(|mut request| {
@@ -902,7 +907,7 @@ impl<H: HttpExchange> Run<'_, H> {
     /// that the server turned away before reading it (the sign-in, a busy server, a request it would not
     /// read), sent nothing. Anything else may have reached the server: the message is held as one that may
     /// have gone, and nothing more is sent in this run.
-    fn after_asking(&self, error: Error) -> Fate {
+    pub(super) fn after_asking(&self, error: Error) -> Fate {
         let gone = |error: Error| (Some(lost()), Some(Stop::Down(Failure::from(error))));
         match error {
             Error::Build(_) => (None, Some(Stop::Failed(error.into()))),

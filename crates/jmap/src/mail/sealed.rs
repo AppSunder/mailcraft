@@ -38,7 +38,7 @@ pub(super) struct Sealed {
     pub(super) header: Value,
 }
 
-/// The message `octets`, as it goes to others, as `server` keeps it for the owner at `email`; or why it can't be
+/// The message `octets`, as `server` keeps it for the owner at `email`; or why it can't be
 /// sent through that server.
 pub(super) fn sealed(server: &EncryptedBodies, seal: Option<&Seal<'_>>, email: &str, octets: &[u8]) -> Result<Sealed, String> {
     if !server.import_takes_header() || !server.submission_takes_plaintext() {
@@ -70,7 +70,7 @@ pub(super) fn sealed(server: &EncryptedBodies, seal: Option<&Seal<'_>>, email: &
         "from": people(std::slice::from_ref(&says.from)),
         "to": people(&says.to),
         "sentAt": mailcraft_time::format_iso_utc(says.date),
-        "messageId": [says.message_id],
+        "messageId": Some(&says.message_id).filter(|id| !id.is_empty()).map(|id| [id]),
         "references": says.references,
     });
     Ok(Sealed { octets: copy, header })

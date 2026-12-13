@@ -29,7 +29,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use mailcraft_model::sync::{JmapChange, JmapChangeDone, JmapMailResult, JmapOutcome, MAX_SENDS, SendOutcome, ServerMessage};
+use mailcraft_model::sync::{JmapChange, JmapChangeDone, JmapMailResult, JmapOutcome, MAX_JMAP_DRAFTS, MAX_SENDS, SendOutcome, ServerMessage};
 use mailcraft_model::{FlagStatus, FolderKind, Id, Mailbox, Message, Queued};
 
 use super::graph_up::{self, Kind, Refusals, Why};
@@ -112,12 +112,21 @@ fn bounded_change(done: &mut JmapChangeDone) -> bool {
 
 /// What a piece says became of the changes and of the mail sent, held to sizes: as many answers
 /// as a run asks about, ids that are ids, reasons of one line. Nothing of a draft comes back from
-/// a JMAP run (none went up), so nothing of one is taken: not what became of it, and no id of one
+/// the mail sent (none went up as one), so nothing of one is taken: not what became of it, and no id of one
 /// for the server to delete later.
 pub(crate) fn bounded(result: &mut JmapMailResult) {
     result.changes.truncate(MAX_JMAP_CHANGES);
     result.changes.retain_mut(bounded_change);
     result.sent.truncate(MAX_SENDS);
+    result.drafts.truncate(MAX_JMAP_DRAFTS);
+    result.drafts.retain(|done| is_id(&done.mailbox));
+    for done in &mut result.drafts {
+        // (An id that is none: it may be there, as one whose answer was lost.)
+        if !done.id.is_empty() && !is_id(&done.id) {
+            (done.id, done.why) = (String::new(), "the server didn't say where it keeps it".into());
+        }
+        done.why = line(&done.why, MAX_LINE);
+    }
     for done in &mut result.sent {
         done.draft = None;
         done.draft_left.clear();
