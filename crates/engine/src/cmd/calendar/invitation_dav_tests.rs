@@ -289,6 +289,25 @@ fn an_accepted_meeting_the_calendar_server_has_as_the_mail_does_is_there_once() 
     }
 }
 
+/// An occurrence is compared by when it is, not by what the clock shows: where the clocks go back,
+/// half past one comes twice, and one moved from the first to the second isn't what the server has.
+#[test]
+fn an_occurrence_moved_within_the_hour_that_comes_twice_is_another_time() {
+    let first = "DTSTART:20261018T003000Z\r\nDTEND:20261018T005000Z\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\n";
+    let on = |hour: &str| format!("RECURRENCE-ID:20261025T003000Z\r\nDTSTART:20261025T{hour}3000Z\r\nDTEND:20261025T{hour}5000Z\r\n");
+    for (mails, here) in [(on("00"), false), (on("01"), true)] {
+        let (mut s, account) = with_dav();
+        (s.clock.offset, s.clock.zone) = (None, mailcraft_time::Zone::named("Europe/London"));
+        s.settle_zone();
+        brings(&mut s, account, &[("a.ics", "uid-night", first)]);
+        let before = copies(&s, "uid-night");
+        let request = mail(&mut s, account, "REQUEST", "uid-night", &mails);
+        run(&mut s, "calendar.respond", json!({"message": request, "response": "accept", "send": true}));
+        assert_eq!(copies(&s, "uid-night").len(), before.len() + usize::from(here), "{mails}");
+        assert_eq!(outbox(&s, account).len(), 1);
+    }
+}
+
 /// A calendar server's own event whose `UID` has a `#` in it is another event, and clashes; one that
 /// is an occurrence of the meeting the mail is about doesn't.
 #[test]

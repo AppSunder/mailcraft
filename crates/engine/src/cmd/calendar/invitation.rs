@@ -295,7 +295,7 @@ fn about(s: &Session, invitation: &Invitation) -> About {
 
 /// Whether a calendar server's copy of a meeting is what the invitation says: it has the same
 /// organizer, and is at the same instants (or on the same days). For a series the same rule,
-/// days left out and zone to repeat in; for one occurrence, that one's times.
+/// days left out and zone to repeat in; for one occurrence, that one's.
 fn as_invited(s: &Session, invitation: &Invitation, about: About) -> bool {
     let (Some(have), event) = (about.event().and_then(|id| s.mailbox.event(id)), &invitation.event) else { return false };
     if !same_organizer(have, event) || have.all_day != event.all_day {
@@ -303,7 +303,16 @@ fn as_invited(s: &Session, invitation: &Invitation, about: About) -> bool {
     }
     let here = remote::offset_of(s);
     if let About::Occurrence(_, day) = about {
-        return have.occurrence_times(day, &here) == (event.start, event.end);
+        let (start, end) = have.occurrence_times(day, &here);
+        if event.all_day {
+            return (start, end) == (event.start, event.end);
+        }
+        // (By the instants: what the clock shows comes twice in the night it goes back.)
+        let begins = have.occurrence_instant(day, &here);
+        let (from, to) = have.instants(&here);
+        let ends =
+            if have.zone().is_some() { begins.saturating_add(to.saturating_sub(from)) } else { mailcraft_model::zoned::instant_at(end, &here) };
+        return (begins, ends) == event.instants(&here);
     }
     let days_out = |event: &Event| event.exceptions.iter().copied().collect::<std::collections::BTreeSet<Date>>();
     let when = if event.all_day { (have.start, have.end) == (event.start, event.end) } else { have.instants(&here) == event.instants(&here) };
@@ -492,7 +501,7 @@ fn answered_there(s: &Session, event: &Event) -> bool {
 }
 
 /// Whether the event is in a calendar from a calendar server (#209).
-fn of_dav(s: &Session, event: &Event) -> bool {
+pub(super) fn of_dav(s: &Session, event: &Event) -> bool {
     s.mailbox.calendar(event.calendar).is_some_and(|calendar| remote::from_dav(&s.mailbox, calendar))
 }
 

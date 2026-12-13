@@ -287,6 +287,31 @@ fn a_meeting_is_forwarded_from_its_dialogs_send_button_alone() {
     assert_eq!(mail(&server).len(), 1);
 }
 
+/// A calendar server (#209) forwards nothing: the dialog says that it goes as mail, and it does.
+#[test]
+fn a_calendar_servers_meeting_is_said_to_go_as_mail_and_does() {
+    let (mut harness, server) = served(vec![event("e-1", "Budget review", NOW - 3 * HOUR)]);
+    let budget = id_of(&harness, "Budget review");
+    let mailbox = &mut harness.state_mut().session.mailbox;
+    let (calendar, account) = mailbox.event(budget).map(|e| (e.calendar, e.origin.account)).unwrap();
+    let href = "https://dav.example.org/cal/ada/work/";
+    let have = mailbox.calendars.iter_mut().find(|c| c.id == calendar).unwrap();
+    (have.origin.id, have.rights) = (href.into(), mailcraft_model::Rights::Read);
+    let collection = mailcraft_model::DavCollectionState { href: href.into(), ..Default::default() };
+    mailbox.account_mut(account).unwrap().dav = Some(mailcraft_model::DavServer { collections: vec![collection], ..Default::default() });
+    harness.state_mut().execute("calendar.select", json!({"id": budget})).unwrap();
+    harness.state_mut().run("calendar.forward", json!({"id": budget})).unwrap();
+    harness.run_steps(4);
+    assert!(says(&harness, "It goes as mail from the Outbox at the next Send/Receive, with the item attached as an iCalendar file."));
+    assert!(!says(&harness, "The account's server forwards it."));
+    type_text(&mut harness, "dana@example.org");
+    hit(&mut harness, "forwardSend", 0);
+    harness.run_steps(2);
+    let mailbox = &harness.state().session.mailbox;
+    assert!(dialog(&harness).is_none() && mail(&server).is_empty() && mailbox.event_changes.is_empty());
+    assert!(mailbox.messages.values().any(|m| m.subject == "FW: Budget review" && m.to.iter().any(|who| who.email == "dana@example.org")));
+}
+
 #[test]
 fn a_proposal_is_taken_up_in_the_meetings_window_and_sent_as_any_update() {
     let proposed = |who: &str, email: &str, hours: i64| RemoteProposal {

@@ -10,6 +10,8 @@ use super::{bad, fail, needs_message, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 #[cfg(test)]
+mod dav_commands_tests;
+#[cfg(test)]
 mod hostile_tests;
 mod invitation;
 #[cfg(test)]
