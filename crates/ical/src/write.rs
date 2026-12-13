@@ -12,7 +12,7 @@ use crate::WriteOptions;
 use crate::lines::{fold, param_value};
 use crate::read::changed_day;
 use crate::rrule;
-use crate::values::{escape_text, format_date, format_local, format_utc, valid_time};
+use crate::values::{When, escape_text, format_date, format_local, format_utc, valid_time};
 use crate::zones::{tzid, write_zone};
 
 /// Write a `VCALENDAR` (`VERSION:2.0`, `PRODID:-//MailCraft//MailCraft//EN`) with CRLF line endings
@@ -66,7 +66,8 @@ fn write_all(events: &[&Event], tasks: &[&Task], opts: &WriteOptions, zone: Opti
         None => events.iter().map(|event| (*event, None)).collect(),
         Some(series) => {
             // (Without a zone, the day of a whole-day series that is named as a day, with no time.)
-            let dated = |event: &Event| series.all_day && event.uid.rsplit_once('#').is_some_and(|(_, day)| day.len() == 8);
+            let dated =
+                |event: &Event| series.all_day && event.uid.rsplit_once('#').is_some_and(|(_, day)| matches!(When::parse(day), Some(When::Date(_))));
             let day = |event: &Event| match zone {
                 Some(here) => changed_day(series, event, &|instant| here.offset_at(instant)),
                 None => dated(event).then(|| changed_day(series, event, &|_| 0)).flatten(),

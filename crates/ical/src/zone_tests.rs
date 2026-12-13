@@ -532,6 +532,9 @@ fn a_changed_instance_is_written_as_one_with_its_series_when_asked() {
     for nameless in [None, Some(Zone::LOCAL)] {
         let text = write_series(series, std::slice::from_ref(moved), &options(), nameless);
         assert!(text.contains("RECURRENCE-ID;VALUE=DATE:20261012\r\n") && !text.contains("EXDATE"), "{text}");
+        // (Also when its name has the day written the other way that is read.)
+        let dashed = Event { uid: "s#2026-10-12".into(), ..moved.clone() };
+        assert_eq!(write_series(series, &[dashed], &options(), nameless), text);
     }
     // Which day a time names isn't known there: it is left out, and the series skips the day.
     for (start, skipped, named) in [
