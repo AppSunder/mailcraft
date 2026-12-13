@@ -211,7 +211,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
                 && wanted.is_none_or(|id| id == a.id)
                 && !skip.contains(&a.id)
         })
-        .min_by_key(|a| (s.dav_asked.get(&a.id).copied().unwrap_or(i64::MIN), a.id))
+        .min_by_key(|a| (s.dav_asked.get(&a.id).map_or(i64::MIN, |(at, _)| *at), a.id))
         .ok_or_else(|| fail("no account has a calendar server"))?;
     let Some(server) = account.dav.as_ref() else { return Err(fail("no account has a calendar server")) };
     let now = s.now();
@@ -226,6 +226,11 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .filter(|state| held.contains(state.href.as_str()))
         .map(|state| DavAskCollection { href: state.href.clone(), sync_token: state.sync_token.clone(), ctag: state.ctag.clone(), known: Vec::new() })
         .collect();
+    // (Each calendar in its turn is the first: one that uses up what a run brings, every time,
+    // keeps none of the others waiting for good.)
+    let times = s.dav_asked.get(&account.id).map_or(0, |(_, times)| *times);
+    let first = times.checked_rem(collections.len()).unwrap_or(0);
+    collections.rotate_left(first);
     // What is here, by collection, in one look at the events: a read (and one that goes on after a
     // read that stopped short) fetches only what is new or changed. A resource the server gave no
     // ETag for is left out once a day, so that it is read again.
@@ -278,8 +283,8 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         generation: s.dav_generation.get(&account.id).copied().unwrap_or(0),
     };
     // (After every other, even within one second.)
-    let turn = now.max(s.dav_asked.values().copied().max().map_or(i64::MIN, |last| last.saturating_add(1)));
-    s.dav_asked.insert(ask.account, turn);
+    let turn = now.max(s.dav_asked.values().map(|(at, _)| *at).max().map_or(i64::MIN, |last| last.saturating_add(1)));
+    s.dav_asked.insert(ask.account, (turn, times.wrapping_add(1)));
     Ok(json!({"ask": ask}))
 }
 

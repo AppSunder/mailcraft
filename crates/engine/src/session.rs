@@ -1707,8 +1707,9 @@ pub struct Session {
     /// the homes are listed again after an hour ([`crate::cmd::dav_sync`]). Never saved.
     pub dav_listed: std::collections::HashMap<Id, i64>,
     /// When each account's calendar server was last asked for anything (a Unix time that goes up
-    /// by at least one at each ask): the one asked longest ago is next, so that every account has its turn. Never saved.
-    pub dav_asked: std::collections::HashMap<Id, i64>,
+    /// by at least one at each ask): the one asked longest ago is next, so that every account has its turn.
+    /// And how many times, so that each of its calendars has its turn at being read first. Never saved.
+    pub dav_asked: std::collections::HashMap<Id, (i64, usize)>,
     /// Resources of a calendar server read in that no event here names, by account and address:
     /// one without an ETag (read again after a day, since nothing else shows that it changed) or
     /// one that gave no event (a to-do, a document that isn't a calendar), so that it is not
