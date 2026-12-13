@@ -513,7 +513,9 @@ fn a_jmap_accounts_meeting_is_sent_on_as_mail_not_noted_for_its_server() {
     w.s.run("calendar.forward", &json!({"id": series, "to": "dana@example.org", "send": true})).unwrap();
     let sent = String::from_utf8_lossy(&outbox(&w.s)[0].attachments[0].data).into_owned();
     assert!(
-        !sent.contains("FREQ=WEEKLY") && sent.contains("DTSTART;TZID=America/New_York:20261015T100000") && w.s.mailbox.event_changes.is_empty(),
+        sent.matches("BEGIN:VEVENT").count() == 1
+            && sent.contains("DTSTART;TZID=America/New_York:20261015T100000")
+            && w.s.mailbox.event_changes.is_empty(),
         "{sent}"
     );
 }
