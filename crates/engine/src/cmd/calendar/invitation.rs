@@ -289,8 +289,23 @@ fn about(s: &Session, invitation: &Invitation) -> About {
         return about_among(s, invitation, &found, &own);
     }
     let (found, own) = copies(true);
-    let about = about_among(s, invitation, &found, &own);
-    if invitation.method != "REQUEST" || as_invited(s, invitation, about) { about } else { About::Nothing }
+    if invitation.method != "REQUEST" {
+        return about_among(s, invitation, &found, &own);
+    }
+    // (Each calendar may have a copy, and one of them may be from before an update.)
+    let mut calendars: Vec<Id> = Vec::new();
+    for event in found.iter().chain(&own) {
+        if !calendars.contains(&event.calendar) {
+            calendars.push(event.calendar);
+        }
+    }
+    let found_in = |calendar: Id| {
+        let there = |event: &&Event| event.calendar == calendar;
+        let found: Vec<&Event> = found.iter().copied().filter(there).collect();
+        let own: Vec<&Event> = own.iter().copied().filter(there).collect();
+        about_among(s, invitation, &found, &own)
+    };
+    calendars.into_iter().map(found_in).find(|about| as_invited(s, invitation, *about)).unwrap_or(About::Nothing)
 }
 
 /// Whether a calendar server's copy of a meeting is what the invitation says: it has the same
@@ -343,6 +358,10 @@ fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&E
         Some(zone) => day.add_days(zone.wall(series.instants(&here).0).date.days_until(series.start.date)),
         None => *day,
     };
+    // (Named by another zone's clock, it is the occurrence at that instant.)
+    let at = invitation.event.origin.original.filter(|_| !series.all_day && !invitation.event.all_day);
+    let by_instant = at.and_then(|at| Some(series.occurrence_day(at, &here)).filter(|day| series.occurrence_instant(*day, &here) == at));
+    let day = &if at.is_some_and(|at| series.occurrence_instant(*day, &here) == at) { *day } else { by_instant.unwrap_or(*day) };
     // On a server, an occurrence that was changed is an event of its own that says which day of
     // which series it stands for.
     if remote::keeper(&s.mailbox, &series.origin).is_some() && !series.origin.id.is_empty() {
@@ -748,11 +767,11 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     };
     // (A calendar server's copy of a meeting answered here is no other meeting, whichever of its
     // occurrences the message is about.)
-    let here = remote::offset_of(s);
     let same_uid = |other: &Event| {
         let is = |uid: &str| uid.trim().eq_ignore_ascii_case(&event.uid);
-        // (An occurrence has the series' `UID`, `#` and its `RECURRENCE-ID`; any other `#` is the `UID`'s own.)
-        let one_of = || other.uid.rsplit_once('#').is_some_and(|(uid, written)| is(uid) && instance_day(written, &here).is_some());
+        // (An occurrence has the series' `UID`, `#` and its `RECURRENCE-ID`, with the instant that
+        // names; any other `#` is the `UID`'s own.)
+        let one_of = || other.origin.original.is_some() && other.uid.rsplit_once('#').is_some_and(|(uid, _)| is(uid));
         let dav = of_dav(s, other);
         !event.uid.is_empty() && ((is(&other.uid) && (dav || invitation.instance.is_none())) || (dav && one_of()))
     };
@@ -1229,11 +1248,13 @@ pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: 
     let series = item(event);
     // (Such a day is an event whose uid is the series', `#` and its `RECURRENCE-ID`, with the instant
     // that names. One with only the uid may be anything, and stays here; so does one that names
-    // another organizer: it is of another meeting, as the import has it.)
-    let nobody = |event: &Event| event.organizer.as_ref().is_none_or(|who| who.email.trim().is_empty());
+    // another organizer, or none when the series has one: it is of another meeting, as the import has
+    // it. The reader gives a changed day that names nobody its series' organizer.)
     let of = |other: &&Event| {
         let day = || other.origin.original.is_some() && other.uid.rsplit_once('#').is_some_and(|(uid, _)| uid == event.uid);
-        other.calendar == event.calendar && (event.private || !other.private) && day() && (nobody(other) || same_organizer(event, other))
+        // (A calendar server keeps a series and its changed days in one resource, which the series is named by.)
+        let together = other.calendar == event.calendar && other.origin.series == event.origin.id;
+        together && (event.private || !other.private) && day() && same_organizer(event, other)
     };
     let most = crate::cmd::dav_sync::MAX_PER_RESOURCE;
     let changed: Vec<Event> = if event.recurrence.is_some() && !event.uid.is_empty() {
@@ -1247,7 +1268,7 @@ pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: 
     }
     let now = s.now();
     // (With its times as the item has them: in its own zone, or the one the calendar is shown in.)
-    let ics = mailcraft_ical::write_series(&series, &changed, &WriteOptions { method: "PUBLISH".into(), now }, Some(s.zone()));
+    let ics = mailcraft_ical::write_series(&series, &changed, &WriteOptions { method: "PUBLISH".into(), now }, Some(s.zone()), &remote::offset_of(s));
     let title: String = event.title.chars().filter(|c| !c.is_control()).take(200).collect();
     let twelve = s.dated().conventions.twelve_hour; // text for recipients: the language's clock, not the owner's display choice
     let when = if event.all_day {

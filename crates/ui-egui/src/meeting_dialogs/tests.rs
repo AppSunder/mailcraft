@@ -320,12 +320,13 @@ fn a_change_a_calendar_server_cannot_take_is_refused_before_anything_is_asked() 
         ("calendar.move", json!({"id": board, "start": start})),
         ("calendar.move", json!({"id": planning, "start": start})),
         ("calendar.edit", json!({"id": planning, "title": "Other"})),
+        ("calendar.edit", json!({"id": planning, "title": "Other", "calendar": calendar})),
         ("calendar.edit", json!({"id": local, "calendar": calendar})),
         ("calendar.paste", json!({"items": [{"id": planning, "day": day.iso()}], "start": start, "cut": true})),
         ("calendar.paste", json!({"items": [{"id": local}], "start": start, "cut": true, "calendar": calendar})),
         ("calendar.importance", json!({"id": planning, "value": "high"})),
-        ("calendar.new", json!({"title": "New", "start": start, "attendees": to, "calendar": calendar})),
-        ("calendar.newMeeting", json!({"title": "New", "start": start, "attendees": to, "calendar": calendar})),
+        ("calendar.new", json!({"title": "New", "start": start, "calendar": calendar})),
+        ("calendar.newMeeting", json!({"title": "New", "start": start, "attendees": to, "calendar": calendar, "send": true})),
     ];
     let mut wrong = Vec::new();
     for (id, params) in asked {
@@ -342,6 +343,26 @@ fn a_change_a_calendar_server_cannot_take_is_refused_before_anything_is_asked() 
     let app = harness.state_mut();
     let _ = app.run("ui.openWindow", json!({"event": planning}));
     assert!(app.dialog.take().is_some(), "which of the series");
+}
+
+/// A new meeting in a calendar that is only read can still be kept on this computer: that is what is
+/// offered, and not to send it.
+#[test]
+fn a_new_meeting_in_a_calendar_that_is_only_read_can_be_kept_here() {
+    let (mut harness, server) = served(vec![board()]);
+    let board = id_of(&harness, "Board");
+    let calendar = on_a_calendar_server(&mut harness, board);
+    for id in ["calendar.new", "calendar.newMeeting"] {
+        let params = json!({"title": "Kept", "start": "2026-10-21T10:00", "attendees": "bo@example.org", "calendar": calendar});
+        let app = harness.state_mut();
+        let _ = app.run(id, params.clone());
+        let Some(Dialog::Confirm { ask, .. }) = app.dialog.take() else { panic!("{id}: nothing is asked") };
+        assert_eq!((&ask.with, ask.more.len()), (&json!({"send": false}), 0), "{id}");
+        let made = app.execute(id, crate::dialogs::answered(&params, &ask.with, None)).unwrap();
+        assert_eq!(made["keptHere"], json!(true), "{id}");
+        assert_ne!(app.session.mailbox.event(made["id"].as_u64().unwrap()).unwrap().calendar, calendar, "{id}");
+    }
+    assert!(mail(&server).is_empty());
 }
 
 /// One occurrence stays in the calendar of its series, whatever calendar its form names: the change
@@ -380,6 +401,12 @@ fn one_occurrence_with_a_calendar_that_is_only_read_is_still_asked_about() {
             };
             assert_eq!(asked, asks);
         }
+        // With nothing said of which is meant, that is asked first.
+        (app.session.sel.event, app.session.sel.event_day) = (Some(id), Some(start.date));
+        let _ = app.run("calendar.edit", one.clone());
+        let Some(Dialog::Confirm { ask, .. }) = app.dialog.take() else { panic!("nothing is asked") };
+        assert_eq!(ask.title, "Change Recurring Item");
+        assert_eq!(ask.with, json!({"scope": "occurrence", "occurrence": start.date.iso()}));
         let mut params = one;
         params["scope"] = json!("series");
         assert!(app.run("calendar.edit", params).is_err() && app.dialog.is_none());

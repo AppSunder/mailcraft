@@ -516,6 +516,20 @@ fn series_across_a_skipped_day_skip_their_own_days() {
     }
 }
 
+/// A changed day that the clocks of the series' zone skip is still the day it names (Samoa had no
+/// 30 December 2011), wherever the calendar is shown.
+#[test]
+fn a_changed_day_the_clocks_skip_is_written_as_the_day_it_names() {
+    let file = "BEGIN:VEVENT\r\nUID:s\r\nDTSTART;TZID=Pacific/Apia:20111228T000000\r\nRRULE:FREQ=DAILY;COUNT=9\r\nEND:VEVENT\r\n\
+        BEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID;TZID=Pacific/Apia:20111230T000000\r\nSUMMARY:Moved\r\nDTSTART:20120101T120000Z\r\nEND:VEVENT\r\n";
+    for here in [Zone::UTC, zone("Pacific/Apia"), zone("America/New_York")] {
+        let events = read_in(&format!("BEGIN:VCALENDAR\r\n{file}END:VCALENDAR\r\n"), here).events;
+        let text = write_series(&events[0], &events[1..], &options(), Some(here), &|_| 0);
+        assert!(text.contains("SUMMARY:Moved") && text.contains("RECURRENCE-ID") && !text.contains("EXDATE"), "{}: {text}", here.id());
+        assert_eq!(read_in(&text, here).events[0].exceptions, events[0].exceptions, "{}: {text}", here.id());
+    }
+}
+
 /// A changed instance is written as one only when that is asked for, and one for a day: anything
 /// else that was handed over with the series is left out.
 #[test]
@@ -525,30 +539,30 @@ fn a_changed_instance_is_written_as_one_with_its_series_when_asked() {
         BEGIN:VEVENT\r\nUID:s#20261012\r\nSUMMARY:Other\r\nDTSTART;VALUE=DATE:20261013\r\nEND:VEVENT\r\n";
     let events = parse(file, &|_| 0).events;
     let (series, moved, other) = (&events[0], &events[1], &events[2]);
-    let text = write_series(series, &[other.clone(), moved.clone(), moved.clone()], &options(), Some(Zone::UTC));
+    let text = write_series(series, &[other.clone(), moved.clone(), moved.clone()], &options(), Some(Zone::UTC), &|_| 0);
     assert_eq!((text.matches("UID:s\r\n").count(), text.matches("BEGIN:VEVENT").count()), (2, 2), "{text}");
     assert!(text.contains("RECURRENCE-ID;VALUE=DATE:20261012\r\n") && !text.contains("EXDATE") && !text.contains("Other"), "{text}");
     // A whole day is the same one where the calendar's zone has no name.
     for nameless in [None, Some(Zone::LOCAL)] {
-        let text = write_series(series, std::slice::from_ref(moved), &options(), nameless);
+        let text = write_series(series, std::slice::from_ref(moved), &options(), nameless, &|_| 0);
         assert!(text.contains("RECURRENCE-ID;VALUE=DATE:20261012\r\n") && !text.contains("EXDATE"), "{text}");
         // (Also when its name has the day written the other way that is read.)
         let dashed = Event { uid: "s#2026-10-12".into(), ..moved.clone() };
-        assert_eq!(write_series(series, &[dashed], &options(), nameless), text);
+        assert_eq!(write_series(series, &[dashed], &options(), nameless, &|_| 0), text);
     }
-    // Which day a time names isn't known there: it is left out, and the series skips the day.
+    // Which day a time names is told there by the clock the calendar is shown by.
     for (start, skipped, named) in [
         ("20261012T100000Z", "EXDATE:20261013T100000Z", "20261013T100000Z"),
-        (";VALUE=DATE:20261012", "EXDATE;VALUE=DATE:20261013", "20261013T000000Z"),
+        (";VALUE=DATE:20261012", "EXDATE;VALUE=DATE:20261013", "20261013T060000Z"),
     ] {
         let start = if start.starts_with(';') { format!("DTSTART{start}") } else { format!("DTSTART:{start}") };
         let file = format!(
             "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\n{start}\r\nRRULE:FREQ=DAILY;COUNT=5\r\n{skipped}\r\nEND:VEVENT\r\n\
              BEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID:{named}\r\n{start}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
         );
-        let events = parse(&file, &|_| 0).events;
-        let text = write_series(&events[0], &events[1..], &options(), None);
-        assert!(text.matches("BEGIN:VEVENT").count() == 1 && text.contains("EXDATE"), "{text}");
+        let events = parse(&file, &|_| -300).events;
+        let text = write_series(&events[0], &events[1..], &options(), None, &|_| -300);
+        assert!(text.matches("BEGIN:VEVENT").count() == 2 && text.contains("RECURRENCE-ID") && !text.contains("EXDATE"), "{text}");
     }
     // A calendar that is saved has it as an event of its own.
     let text = write_in(&[series, moved], &[], &options(), Some(Zone::UTC));

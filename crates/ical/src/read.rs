@@ -43,7 +43,9 @@ type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
 /// A `VEVENT` with a `RECURRENCE-ID` (a changed instance of a series) comes back as its own
 /// single event with the uid `<uid>#<recurrence-id>`, and its day joins the `exceptions` of the
 /// series when that is in the same text. When its `RECURRENCE-ID` is an instant (in UTC, or in a
-/// zone that says when it is), its `origin.original` is that instant. A component that lacks its
+/// zone that says when it is), its `origin.original` is that instant; for a time without a zone, it
+/// is the instant the series in the same text has that day at. One that names no organizer has its
+/// series'. A component that lacks its
 /// `END` is still read; an event without a `DTSTART` is skipped.
 ///
 /// Work is bounded: at most 20 000 events and to-dos are read, 500 attendees and 5 000 excluded
@@ -259,15 +261,26 @@ impl Reader<'_> {
                 series.entry(event.uid.as_str()).or_insert(index);
             }
         }
-        let days: Vec<(usize, Date)> = self
+        let days: Vec<(usize, usize, Date)> = self
             .changed
             .iter()
-            .filter_map(|(_, uid, at)| {
+            .filter_map(|(changed, uid, at)| {
                 let index = *series.get(uid.as_str())?;
-                Some((index, series_day(self.file.events.get(index)?, at, self.offset_at)))
+                Some((*changed, index, series_day(self.file.events.get(index)?, at, self.offset_at)))
             })
             .collect();
-        for (index, day) in days {
+        for (changed, index, day) in days {
+            // What its series says of it and it doesn't: who organizes it, and, when its
+            // `RECURRENCE-ID` is a time without a zone, the instant that is (by the series' clock).
+            let said = self
+                .file
+                .events
+                .get(index)
+                .map(|series| (series.organizer.clone(), (!series.all_day).then(|| series.occurrence_instant(day, self.offset_at))));
+            if let (Some((organizer, instant)), Some(event)) = (said, self.file.events.get_mut(changed)) {
+                event.organizer = event.organizer.take().or(organizer);
+                event.origin.original = event.origin.original.or(instant);
+            }
             if let Some(event) = self.file.events.get_mut(index)
                 && event.exceptions.len() < MAX_EXDATES
                 && !event.exceptions.contains(&day)
@@ -367,11 +380,15 @@ fn series_day(series: &Event, at: &Stamp, offset_at: OffsetAt) -> Date {
 pub(crate) fn changed_day(series: &Event, event: &Event, offset_at: OffsetAt) -> Option<Date> {
     let named = event.uid.strip_prefix(series.uid.as_str())?.strip_prefix('#')?;
     let instant = event.origin.original?;
-    let when = match When::parse(named)? {
-        When::Date(day) => When::Date(day),
-        _ => When::Utc(DateTime::from_timestamp(instant, 0)),
+    let instant = When::Utc(DateTime::from_timestamp(instant, 0));
+    let at = match When::parse(named)? {
+        When::Date(day) => Stamp::plain(When::Date(day)),
+        // (The day as written counts where the series has that occurrence at the instant: on a day
+        // the clocks skip, the instant alone is the day after. [`day_written`])
+        When::Local(written) => Stamp { when: instant, written, zone: series.zone() },
+        When::Utc(_) => Stamp::plain(instant),
     };
-    let day = series_day(series, &Stamp::plain(when), offset_at);
+    let day = series_day(series, &at, offset_at);
     series.exceptions.contains(&day).then_some(day)
 }
 

@@ -308,11 +308,55 @@ fn an_occurrence_moved_within_the_hour_that_comes_twice_is_another_time() {
     }
 }
 
+/// An occurrence named by another zone's clock, on the day after there, is the one at that instant:
+/// the calendar server has it, and it isn't put here as well.
+#[test]
+fn an_occurrence_named_by_another_zones_clock_is_the_one_at_that_instant() {
+    let daily = "DTSTART:20261012T230000Z\r\nDTEND:20261013T000000Z\r\nRRULE:FREQ=DAILY;COUNT=9\r\n";
+    let times = "DTSTART:20261015T230000Z\r\nDTEND:20261016T000000Z\r\n";
+    for named in ["RECURRENCE-ID:20261015T230000Z", "RECURRENCE-ID;TZID=Asia/Tokyo:20261016T080000"] {
+        let (mut s, account) = with_dav();
+        brings(&mut s, account, &[("a.ics", "uid-late", daily)]);
+        let before = copies(&s, "uid-late");
+        let request = mail(&mut s, account, "REQUEST", "uid-late", &format!("{named}\r\n{times}"));
+        run(&mut s, "calendar.respond", json!({"message": request, "response": "accept", "send": true}));
+        assert_eq!(copies(&s, "uid-late"), before, "{named}");
+        assert_eq!(outbox(&s, account).len(), 1);
+    }
+}
+
+/// Two calendars have the meeting, one of them as it was before an update: the mail is about the one
+/// that is what it says, in whichever order they are looked at, and nothing is put here beside them.
+#[test]
+fn a_meeting_two_calendars_have_is_the_one_the_mail_says() {
+    let old = "DTSTART:20261014T140000Z\r\nDTEND:20261014T150000Z\r\n";
+    for current in [false, true] {
+        let (mut s, account) = with_dav();
+        brings(&mut s, account, &[("a.ics", "uid-two", old)]);
+        let first = copies(&s, "uid-two").remove(0);
+        let calendar = s.mailbox.calendar(first.calendar).unwrap().clone();
+        let other = s.mailbox.alloc_id();
+        s.mailbox.calendars.push(mailcraft_model::Calendar { id: other, ..calendar });
+        let mut second = Event { id: 0, calendar: other, ..first.clone() };
+        second.origin.id.push('2');
+        // (The stale one starts earlier, so it is looked at first.)
+        if current {
+            (second.start, second.end) = (second.start.add_minutes(24 * 60), second.end.add_minutes(24 * 60));
+        }
+        s.mailbox.add_event(second).unwrap();
+        let before = copies(&s, "uid-two");
+        let request = mail(&mut s, account, "REQUEST", "uid-two", "");
+        run(&mut s, "calendar.respond", json!({"message": request, "response": "accept", "send": true}));
+        assert_eq!(copies(&s, "uid-two").len(), before.len() + usize::from(!current), "{current}");
+        assert_eq!(outbox(&s, account).len(), 1);
+    }
+}
+
 /// A calendar server's own event whose `UID` has a `#` in it is another event, and clashes; one that
 /// is an occurrence of the meeting the mail is about doesn't.
 #[test]
 fn only_an_occurrence_of_the_meeting_is_left_out_of_its_clashes() {
-    for (servers, more, clashes) in [("u#notes", "", true), ("u#20261015", "", false), ("u", SECOND, false), ("u#notes", SECOND, false)] {
+    for (servers, more, clashes) in [("u#notes", "", true), ("u#20261015", "", true), ("u", SECOND, false), ("u#notes", SECOND, false)] {
         let (mut s, account) = with_dav();
         // (An occurrence, at the time of the meeting in the mail.)
         let more = more.replace("DTSTART:20261022", "DTSTART:20261015").replace("DTEND:20261022", "DTEND:20261015");
