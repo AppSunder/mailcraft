@@ -21,6 +21,9 @@ use crate::MailApp;
 pub(crate) struct ContactsTurn {
     /// The last job (the one in flight, while one is) was the contacts'.
     pub(crate) last: bool,
+    /// The last job that any account might have was the contacts' (not one in between, for an
+    /// account with more to come).
+    last_turn: bool,
     pub(crate) trouble: HashMap<Id, (u32, f64)>,
     pub(crate) refused: HashMap<Id, (u64, f64)>,
     pub(crate) shown: HashMap<Id, DavProblem>,
@@ -37,8 +40,9 @@ impl ContactsTurn {
 impl MailApp {
     /// What the next job asks: the calendars and the contacts by turns, each while something of
     /// its is due. `skip` are the accounts whose calendars are passed over for now, `refused`
-    /// those that refused what both would be given.
-    pub(crate) fn next_dav_ask(&mut self, skip: &[Id], refused: &[Id], now: f64) -> Option<DavAsk> {
+    /// those that refused what both would be given; `between` the turns, only what has more to come
+    /// is asked.
+    pub(crate) fn next_dav_ask(&mut self, skip: &[Id], refused: &[Id], now: f64, between: bool) -> Option<DavAsk> {
         // (What the calendars' server refused says nothing of another one for the contacts.)
         let mut held: Vec<Id> = refused.iter().copied().filter(|id| !self.dav_contacts_apart(*id)).collect();
         held.extend(self.dav.contacts.trouble.keys().copied().filter(|id| self.dav_waits(*id, true, now)));
@@ -49,12 +53,19 @@ impl MailApp {
                 self.dav.contacts.refused.remove(&id);
             }
         }
-        let first = !self.dav.contacts.last;
+        if between {
+            let accounts = self.session.mailbox.accounts.iter().map(|a| a.id);
+            held.extend(accounts.filter(|id| !self.dav.arriving(*id, true)));
+        }
+        let first = !if between { self.dav.contacts.last } else { self.dav.contacts.last_turn };
         for contacts in [first, !first] {
             let skip = if contacts { held.as_slice() } else { skip };
             let asked = self.session.run("sync.davRequest", &json!({"skip": skip, "contacts": contacts}));
             if let Some(ask) = asked.ok().and_then(|a| serde_json::from_value::<DavAsk>(a.get("ask")?.clone()).ok()) {
                 self.dav.contacts.last = contacts;
+                if !between {
+                    self.dav.contacts.last_turn = contacts;
+                }
                 return Some(ask);
             }
         }

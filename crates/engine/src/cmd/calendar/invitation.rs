@@ -1210,7 +1210,8 @@ fn reply_message(
 ///
 /// What the owner made of the item for their own use (its reminder, its categories, that it is
 /// private) and who else is invited stay here: the file says what, when and where. A series takes
-/// the days of it that were changed along.
+/// the days of it that were changed on a calendar server (or in the file it came from) along, but
+/// not one that is private when the series isn't: that day is only left out.
 pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: &str) -> Result<Message, CmdError> {
     let sends = |account: &&mailcraft_model::Account| account.kind.sends_mail() && s.mailbox.folder_of_kind(account.id, FolderKind::Outbox).is_some();
     let owner = s.mailbox.default_account().filter(sends).or_else(|| s.mailbox.accounts.iter().find(sends));
@@ -1225,11 +1226,21 @@ pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: 
         origin: Origin { original: event.origin.original, ..Origin::default() },
         ..event.clone()
     };
-    let items: Vec<Event> = std::iter::once(event).chain(super::changed_days(s, event)).map(item).collect();
-    let items: Vec<&Event> = items.iter().collect();
+    let series = item(event);
+    let here = remote::offset_of(s);
+    // (Such a day is an event whose uid is the series', `#` and its `RECURRENCE-ID`.)
+    let of = |other: &&Event| {
+        let day = || other.uid.rsplit_once('#').is_some_and(|(uid, written)| uid == event.uid && instance_day(written, &here).is_some());
+        other.calendar == event.calendar && (event.private || !other.private) && day()
+    };
+    let changed: Vec<Event> = if event.recurrence.is_some() && !event.uid.is_empty() {
+        s.mailbox.events.values().map(|other| other.as_ref()).filter(of).take(crate::cmd::dav_sync::MAX_PER_RESOURCE).map(item).collect()
+    } else {
+        Vec::new()
+    };
     let now = s.now();
     // (With its times as the item has them: in its own zone, or the one the calendar is shown in.)
-    let ics = mailcraft_ical::write_in(&items, &[], &WriteOptions { method: "PUBLISH".into(), now }, Some(s.zone()));
+    let ics = mailcraft_ical::write_series(&series, &changed, &WriteOptions { method: "PUBLISH".into(), now }, Some(s.zone()));
     let title: String = event.title.chars().filter(|c| !c.is_control()).take(200).collect();
     let twelve = s.dated().conventions.twelve_hour; // text for recipients: the language's clock, not the owner's display choice
     let when = if event.all_day {

@@ -40,7 +40,7 @@ use mailcraft_time::Timestamp;
 
 pub use read::{parse, parse_events};
 pub use rrule::{format_rrule, parse_rrule};
-pub use write::{write, write_in};
+pub use write::{write, write_in, write_series};
 
 /// What an iCalendar text holds.
 #[derive(Clone, Debug, Default, PartialEq)]

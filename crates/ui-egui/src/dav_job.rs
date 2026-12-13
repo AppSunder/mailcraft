@@ -82,6 +82,9 @@ pub(crate) struct DavSync {
     job: Option<(Id, Receiver<DavDone>)>,
     /// When the next job may start (milliseconds), whichever account it is for.
     pub(crate) next: f64,
+    /// While an account has more to come (of its calendars, or of its contacts), jobs for that come
+    /// before the next that any account may have: when that one is due. (`next` at 0, for what the owner just set, is for any.)
+    pub(crate) turn: f64,
     /// For each account: jobs in a row that came to trouble, and when it may be asked again
     /// (milliseconds). One account's trouble holds up that account alone.
     pub(crate) trouble: HashMap<Id, (u32, f64)>,
@@ -158,6 +161,11 @@ impl MailApp {
 }
 
 impl DavSync {
+    /// Whether more of the account's calendars (or its `contacts`) is to come soon.
+    pub(crate) fn arriving(&self, account: Id, contacts: bool) -> bool {
+        self.more.get(&(account, contacts)).is_some_and(|runs| *runs <= MOST_SOON)
+    }
+
     /// A keyed hash of the passwords a job was given (by origin) and the settings it was asked
     /// under: what is kept of a refusal, instead of the passwords.
     pub(crate) fn mark(&self, identity: &str, passwords: &HashMap<String, (String, bool)>) -> u64 {
@@ -287,8 +295,10 @@ impl MailApp {
         if self.dav_secrets_first() {
             return;
         }
-        self.dav.next = now + EVERY;
-        // Accounts to pass over: one in its back-off, or whose server refused what it would be
+        let between = self.dav.next > 0.0 && now < self.dav.turn;
+        self.dav.next = if between { self.dav.turn } else { now + EVERY };
+        // Accounts to pass over: one that has nothing more to come when it isn't the others' turn,
+        // one in its back-off, or whose server refused what it would be
         // given now (left alone for hours, and until it has other passwords).
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
         let (mut skip, mut refused): (Vec<Id>, Vec<Id>) = (Vec::new(), Vec::new());
@@ -300,11 +310,11 @@ impl MailApp {
                     self.dav.refused.remove(&id);
                 }
             }
-            if refused.contains(&id) || self.dav_waits(id, false, now) {
+            if refused.contains(&id) || self.dav_waits(id, false, now) || (between && !self.dav.arriving(id, false)) {
                 skip.push(id);
             }
         }
-        let Some(ask) = self.next_dav_ask(&skip, &refused, now) else { return };
+        let Some(ask) = self.next_dav_ask(&skip, &refused, now, between) else { return };
         let account = ask.account;
         let sent = self.dav_passwords_of(account);
         let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
@@ -460,7 +470,8 @@ impl MailApp {
                 .is_some_and(|a| if *contacts { a.contacts_in_dav() } else { a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty()) })
         });
         if self.dav.more.values().any(|runs| *runs <= MOST_SOON) {
-            self.dav.next = self.dav.next.min(now + SOON);
+            self.dav.turn = self.dav.next;
+            self.dav.next = self.dav.turn.min(now + SOON);
         }
         if contacts {
             self.note_dav_contacts(account, problem, wait, now);

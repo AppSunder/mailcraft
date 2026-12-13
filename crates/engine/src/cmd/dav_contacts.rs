@@ -55,8 +55,10 @@ pub struct Memory {
     listed: HashMap<Id, i64>,
     /// When it was last asked; none when its last read left something to go on with.
     asked: HashMap<Id, i64>,
-    /// How many times it was asked, so that each address book has its turn at being read first.
-    times: HashMap<Id, usize>,
+    /// Its place in the order the accounts were asked in (the one asked longest ago is next, also
+    /// when another has something left to go on with every time), and how many times it was, so
+    /// that each address book has its turn at being read first.
+    turns: HashMap<Id, (u64, usize)>,
     /// Cards read in that no contact here tells the state of: `bare` (it gave no contact: not read
     /// again until it changes), without an ETag, or not kept as it came (both read again after a
     /// day).
@@ -67,7 +69,7 @@ impl Memory {
     pub(super) fn forget(&mut self, account: Id) {
         self.listed.remove(&account);
         self.asked.remove(&account);
-        self.times.remove(&account);
+        self.turns.remove(&account);
         self.seen.remove(&account);
     }
 
@@ -161,7 +163,7 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
         .accounts
         .iter()
         .filter(|a| a.contacts_in_dav() && !skip.contains(&a.id) && wanted.map_or_else(|| due(a.id), |id| id == a.id))
-        .min_by_key(|a| (last(a.id).unwrap_or(i64::MIN), a.id));
+        .min_by_key(|a| (s.dav_contacts.turns.get(&a.id).map_or(0, |(place, _)| *place), a.id));
     let Some((account, server)) = account.and_then(|a| a.dav.as_ref().map(|d| (a, d))) else { return Ok(json!({"ask": null})) };
     let id = account.id;
     let listed = s.dav_contacts.listed.get(&id).copied().unwrap_or(0);
@@ -176,7 +178,7 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
         .collect();
     // (Each in its turn is the first: one that uses up what a run brings, every time, keeps none
     // of the others waiting for good.)
-    let times = s.dav_contacts.times.get(&id).copied().unwrap_or(0);
+    let times = s.dav_contacts.turns.get(&id).map_or(0, |(_, times)| *times);
     let first = times.checked_rem(collections.len()).unwrap_or(0);
     collections.rotate_left(first);
     let by_folder: HashMap<Id, usize> =
@@ -224,7 +226,8 @@ pub(super) fn request(s: &mut Session, v: &Value) -> CmdResult {
         generation: s.dav_generation.get(&id).copied().unwrap_or(0),
     };
     s.dav_contacts.asked.insert(id, now);
-    s.dav_contacts.times.insert(id, times.wrapping_add(1));
+    let place = s.dav_contacts.turns.values().map(|(place, _)| *place).max().unwrap_or(0).saturating_add(1);
+    s.dav_contacts.turns.insert(id, (place, times.wrapping_add(1)));
     Ok(json!({"ask": ask}))
 }
 
