@@ -7804,6 +7804,12 @@ msgstr "Adja meg a fiók naptárainak és névjegyeinek jelszavát. Semmi sem le
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "Adj a jelentés egy címet, egy sorban és legfeljebb 200 karakterben."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Egy fiók kiszolgálóinak módosítása nem vonható vissza, és az előtte végzett műveletek sem."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17034,8 +17040,8 @@ msgstr "A postafiókod egy példányát mentettem el a csere előtt…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a kiszolgálókat. Egy fiók kiszolgálóinak módosítása nem vonható vissza, és az előtte végzett műveletek sem."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a kiszolgálókat."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -28439,6 +28445,12 @@ msgid "the account's server has no usable name"
 msgstr "a fiók kiszolgálójának nincs használható neve"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "a címjegyzék nem fogad el olyan verziójú kártyát, mint ezé a névjegyé, és az átalakításkor valami elveszhet belőle"
+
+#. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy
 msgid "the app's own code failed"
@@ -31061,6 +31073,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "A {name} nagyobb, mint a {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} újra létrejön a kiszolgálóján az itt láthatók alapján: a fénykép vagy bármi más, ami a kártyáján volt, nincs benne."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -32795,16 +32813,16 @@ msgid "−Lines"
 msgstr "−Sorok"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a kiszolgálókat. Egy fiók kiszolgálóinak módosítása nem vonható vissza, és az előtte végzett műveletek sem."
+
+#, fuzzy
 #~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
 #~ msgstr "A Google naptárai így nem olvashatók. Írja be egy másik kiszolgáló címét, amelyen naptárai vannak."
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
 #~ msgstr "Ezek a címek és a belőlük beolvasott adatok elfelejtődnek. A kiszolgálókon lévő naptárak és névjegyek változatlanok maradnak."
-
-#, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a kiszolgálókat."
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

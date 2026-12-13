@@ -656,7 +656,14 @@ fn headlines(app: &MailApp, info: &Info) -> Vec<(&'static str, String, bool)> {
                 lines.push(("info", tl!("This message didn't come from the address of the meeting's organizer.").to_string(), false));
             }
             if !info.removable {
-                lines.push(("calendar", tl!("It is not on your calendar.").to_string(), false));
+                // (What a calendar server's calendar shows, #209, is on the calendar, and only read here.)
+                let mailbox = &app.session.mailbox;
+                let calendar = info.event.and_then(|id| mailbox.event(id)).and_then(|event| mailbox.calendar(event.calendar));
+                lines.push(if calendar.is_some_and(|c| mailcraft_engine::cmd::remote::from_dav(mailbox, c)) {
+                    ("private", tl!("This meeting is in a calendar that can't be changed from here.").to_string(), false)
+                } else {
+                    ("calendar", tl!("It is not on your calendar.").to_string(), false)
+                });
             }
         }
         "reply" => {

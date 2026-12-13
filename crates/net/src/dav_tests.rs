@@ -1500,7 +1500,14 @@ fn a_new_card_goes_where_the_server_sends_it_on_to() {
             _ => HttpResponse::new(200, card("n").into_bytes()).with_field("etag", "\"1\""),
         }
     });
-    let one = DavWrite { contact: 3, kind: DavWriteKind::Create, href: format!("{home}n.vcf"), collection: home.into(), raw: card("n"), ..Default::default() };
+    let one = DavWrite {
+        contact: 3,
+        kind: DavWriteKind::Create,
+        href: format!("{home}n.vcf"),
+        collection: home.into(),
+        raw: card("n"),
+        ..Default::default()
+    };
     let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
     let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
     assert_eq!((out.written[0].result, out.problem, x.seen.borrow().len()), (DavWriteResult::Written, DavProblem::None, 4));

@@ -7558,6 +7558,12 @@ msgstr "Geef het wachtwoord van de agenda's en contactpersonen van dit account. 
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "Geef het rapport een titel, op één regel en van maximaal 200 tekens."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Een account andere servers geven kan niet ongedaan worden gemaakt, en wat ervoor is gedaan ook niet."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -16547,8 +16553,8 @@ msgstr "Bezig met opslaan van een kopie van uw postvak vóór de overstap…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-msgstr "Opslaan verstuurt zelf niets. MailCraft leest de servers daarna zelf. Een account andere servers geven kan niet ongedaan worden gemaakt, en wat ervoor is gedaan ook niet."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "Opslaan verstuurt zelf niets. MailCraft leest de servers daarna zelf."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -27820,6 +27826,12 @@ msgid "the account's server has no usable name"
 msgstr "de server van het account heeft geen bruikbare naam"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "het adresboek neemt geen kaarten aan in de versie van deze contactpersoon, en bij het omzetten kan er iets van verloren gaan"
+
+#. what a command says
 #: crates/mobile/src/error.rs
 msgid "the app's own code failed"
 msgstr "de eigen code van de app is mislukt"
@@ -30432,6 +30444,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name} is groter dan {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} wordt op de server opnieuw gemaakt van wat hier wordt getoond: een foto, of iets anders dat op de kaart stond, zit er niet in."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -32165,16 +32183,16 @@ msgid "−Lines"
 msgstr "−Regels"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "Opslaan verstuurt zelf niets. MailCraft leest de servers daarna zelf. Een account andere servers geven kan niet ongedaan worden gemaakt, en wat ervoor is gedaan ook niet."
+
+#, fuzzy
 #~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
 #~ msgstr "Agenda's van Google kunnen zo niet worden gelezen. Typ het adres van een andere server waarop u agenda's hebt."
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
 #~ msgstr "Vergeet deze adressen en wat ervan is gelezen. De agenda's en contactpersonen op de servers blijven zoals ze zijn."
-
-#, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "Opslaan verstuurt zelf niets. MailCraft leest de servers daarna zelf."
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

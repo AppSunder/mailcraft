@@ -160,7 +160,6 @@ fn valid_token(token: &str) -> bool {
     !token.is_empty() && token.len() <= MAX_TOKEN && !token.chars().any(char::is_control)
 }
 
-
 fn document(root: &str, body: &str) -> Vec<u8> {
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<{root} xmlns:d=\"{DAV}\" xmlns:c=\"{CALDAV}\" xmlns:card=\"{CARDDAV}\" xmlns:a=\"{APPLE}\" xmlns:cs=\"{CALSERVER}\">{body}</{root}>"

@@ -252,7 +252,9 @@ fn an_entry_changed_while_another_goes_keeps_its_own_line() {
 fn a_hostile_card_takes_no_time() {
     let line = "a.TEL:\r\n";
     let full = line.repeat(MAX_LINES - 10);
-    for filler in [full, line.repeat(MAX_CARD / line.len() - 20), (0..MAX_CARD / 40).map(|i| format!("g{i}.TEL:\r\ng{i}.X-ABLabel:L{i}\r\n")).collect()] {
+    for filler in
+        [full, line.repeat(MAX_CARD / line.len() - 20), (0..MAX_CARD / 40).map(|i| format!("g{i}.TEL:\r\ng{i}.X-ABLabel:L{i}\r\n")).collect()]
+    {
         let card = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\n{filler}b.TEL:5\r\nb.X-ABLabel:Boat\r\nEND:VCARD\r\n");
         let mut to = of(&card);
         assert_eq!(to.phones.len(), 1);

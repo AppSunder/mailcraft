@@ -7802,6 +7802,12 @@ msgstr "输入此帐户的日历和联系人的密码。在服务器要求之前
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "为报告指定标题，一行，最多 200 个字符。"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "更换帐户的服务器无法撤消，之前所做的任何操作也无法撤消。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17026,8 +17032,8 @@ msgstr "正在切换前保存邮箱副本…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。更换帐户的服务器无法撤消，之前所做的任何操作也无法撤消。"
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -28407,6 +28413,12 @@ msgid "the account's server has no usable name"
 msgstr "此账户的服务器没有可用名称"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "该通讯簿不接受此联系人名片所用的版本，而转换可能会丢失其中的内容"
+
+#. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy
 msgid "the app's own code failed"
@@ -31025,6 +31037,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name} 大于 {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} 将根据此处显示的内容在其服务器上重新创建：不包括照片或其名片中的任何其他内容。"
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -32615,16 +32633,16 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。更换帐户的服务器无法撤消，之前所做的任何操作也无法撤消。"
+
+#, fuzzy
 #~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
 #~ msgstr "无法以这种方式读取 Google 日历。请输入另一台保存您日历的服务器的地址。"
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
 #~ msgstr "忘记这些地址以及从中读取的内容。服务器上的日历和联系人保持原样。"
-
-#, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

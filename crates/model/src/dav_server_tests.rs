@@ -438,3 +438,30 @@ fn what_a_change_of_the_settings_leaves() {
     assert_eq!(was.left_by(&DavServer { username: "eve".into(), ..now(&[ada, team], &[book]) }).len(), 3);
     assert_eq!(was.left_by(&DavServer { trusted: "ab".into(), ..now(&[ada, team], &[book]) }).len(), 3);
 }
+
+/// One home written another way is the same home: the server's name in capitals, its own port, a
+/// dot after it. The path is as it is written.
+#[test]
+fn a_home_written_another_way_is_the_same_home() {
+    let book = "https://dav.example.org/card/ada/people/";
+    let was = |home: &str| DavServer {
+        contact_homes: vec![home.into(), "https://cards.example.net/ada/".into()],
+        collections: vec![crate::DavCollectionState { href: book.into(), contacts: true, ..Default::default() }],
+        ..Default::default()
+    };
+    let now = |home: &str| DavServer { contact_homes: vec![home.into()], ..Default::default() };
+    let ways = [
+        "https://dav.example.org/card/ada/",
+        "https://DAV.example.org/card/ada",
+        "https://dav.example.org:443/card/ada/",
+        "https://dav.example.org/card/",
+    ];
+    for a in ways {
+        for b in ways {
+            assert!(was(a).left_by(&now(b)).is_empty(), "{a} {b}");
+        }
+        for other in ["https://dav.example.org:8443/card/ada/", "https://dav.example.org/Card/ada/", "https://cards.example.org/card/ada/"] {
+            assert_eq!(was(a).left_by(&now(other)), [book], "{a} {other}");
+        }
+    }
+}

@@ -6491,6 +6491,11 @@ msgstr ""
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -14138,7 +14143,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
 msgstr ""
 
 #. interface
@@ -23625,6 +23630,11 @@ msgid "the account's server has no usable name"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr ""
+
+#. what a command says
 #: crates/mobile/src/error.rs
 msgid "the app's own code failed"
 msgstr ""
@@ -25810,6 +25820,11 @@ msgstr ""
 #. interface, what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/compose.rs crates/ui-egui/src/files.rs
 msgid "{name} is larger than {mb} MB"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
 msgstr ""
 
 #. what a command says

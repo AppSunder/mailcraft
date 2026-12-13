@@ -125,9 +125,9 @@ pub(crate) fn note_contact(mailbox: &mut Mailbox, id: Id, server: Option<Contact
         (Some(_), Some((_, _, false)), _) => (None, None),
         (Some(_), Some((folder, account, true)), None) => {
             // (A contacts server had its card: it is made again.)
-            let again = here.as_ref().is_some_and(|c| {
-                !c.origin.id.is_empty() && mailbox.account(c.origin.account).is_some_and(mailcraft_model::Account::contacts_in_dav)
-            });
+            let again = here
+                .as_ref()
+                .is_some_and(|c| !c.origin.id.is_empty() && mailbox.account(c.origin.account).is_some_and(mailcraft_model::Account::contacts_in_dav));
             let change = ContactChange { account, kind: ContactChangeKind::Create, contact: id, folder, again, ..Default::default() };
             (Some(change), Some(Origin { account, ..Default::default() }))
         }

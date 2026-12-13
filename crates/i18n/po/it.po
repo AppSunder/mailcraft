@@ -7812,6 +7812,12 @@ msgstr "Inserisci la password dei calendari e dei contatti di questo account. No
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "Dai un titolo alla segnalazione, su una riga e di al massimo 200 caratteri."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Dare altri server a un account non può essere annullato, né può esserlo ciò che è stato fatto prima."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17028,8 +17034,8 @@ msgstr "Salvataggio di una copia della cassetta postale prima del passaggio…"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-msgstr "Il salvataggio non invia nulla da solo. MailCraft poi legge i server per conto suo. Dare altri server a un account non può essere annullato, né può esserlo ciò che è stato fatto prima."
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "Il salvataggio non invia nulla da solo. MailCraft poi legge i server per conto suo."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -28419,6 +28425,12 @@ msgid "the account's server has no usable name"
 msgstr "il server dell'account non ha un nome utilizzabile"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "la rubrica non accetta schede nella versione di quella di questo contatto, e convertirla potrebbe perderne una parte"
+
+#. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy
 msgid "the app's own code failed"
@@ -31039,6 +31051,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name} è più grande di {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} viene ricreato sul suo server da ciò che è mostrato qui: una foto, o altro che la sua scheda conteneva, non è incluso."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -32770,16 +32788,16 @@ msgid "−Lines"
 msgstr "−Righe"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "Il salvataggio non invia nulla da solo. MailCraft poi legge i server per conto suo. Dare altri server a un account non può essere annullato, né può esserlo ciò che è stato fatto prima."
+
+#, fuzzy
 #~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
 #~ msgstr "I calendari di Google non si possono leggere in questo modo. Digita l'indirizzo di un altro server su cui hai dei calendari."
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
 #~ msgstr "Dimentica questi indirizzi e ciò che è stato letto da essi. I calendari e i contatti sui server restano come sono."
-
-#, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "Il salvataggio non invia nulla da solo. MailCraft poi legge i server per conto suo."
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

@@ -7806,6 +7806,12 @@ msgstr "このアカウントの予定表と連絡先のパスワードを入力
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "レポートのタイトルを、1 行で 200 文字以内で付けてください。"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "アカウントのサーバーの変更は元に戻せません。それより前の操作も元に戻せなくなります。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17035,8 +17041,8 @@ msgstr "切り替える前にメールボックスのコピーを保存してい
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
-msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。アカウントのサーバーの変更は元に戻せません。それより前の操作も元に戻せなくなります。"
+msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -28412,6 +28418,12 @@ msgid "the account's server has no usable name"
 msgstr "アカウントのサーバーに使える名前がありません"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "このアドレス帳はこの連絡先のカードのバージョンを受け付けず、変換すると内容の一部が失われる可能性があります"
+
+#. what a command says
 #: crates/mobile/src/error.rs
 #, fuzzy
 msgid "the app's own code failed"
@@ -31030,6 +31042,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name}が{mb} MB を超えています"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} は、ここに表示されている内容からサーバーに作り直されます。写真など、カードにあったそれ以外のものは含まれません。"
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -32620,16 +32638,16 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。アカウントのサーバーの変更は元に戻せません。それより前の操作も元に戻せなくなります。"
+
+#, fuzzy
 #~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
 #~ msgstr "Google の予定表はこの方法では読み取れません。予定表がある別のサーバーのアドレスを入力してください。"
 
 #, fuzzy
 #~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
 #~ msgstr "これらのアドレスと、そこから読み取った内容を削除します。サーバー上の予定表と連絡先はそのまま残ります。"
-
-#, fuzzy
-#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
-#~ msgstr "保存するだけでは何も送信されません。その後、MailCraft が自動でサーバーを読み取ります。"
 
 #, fuzzy
 #~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."

@@ -19,8 +19,7 @@ use crate::Session;
 const HOME: &str = "https://dav.example.org/card/ada/";
 const BOOK: &str = "https://dav.example.org/card/ada/people/";
 /// Properties MailCraft knows nothing of, a photo, and a birthday it can't show.
-const ODD: &str =
-    "X-PHONETIC-FIRST-NAME:AY-da\r\nPHOTO;ENCODING=b;TYPE=JPEG:AAECAwQFBgcICQ==\r\nitem1.X-ABRELATEDNAMES:Ben\r\nitem1.X-ABLabel:_$!<Brother>!$_\r\nBDAY:--0412\r\n";
+const ODD: &str = "X-PHONETIC-FIRST-NAME:AY-da\r\nPHOTO;ENCODING=b;TYPE=JPEG:AAECAwQFBgcICQ==\r\nitem1.X-ABRELATEDNAMES:Ben\r\nitem1.X-ABLabel:_$!<Brother>!$_\r\nBDAY:--0412\r\n";
 
 /// What becomes of a write's answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -856,7 +855,13 @@ fn whatever_is_lost_nothing_of_the_owners_is_and_both_sides_end_the_same() {
                         }
                         1 => {
                             let photo = raw.lines().find(|l| l.starts_with("PHOTO")).unwrap_or("END:VCARD").to_string();
-                            d.server.put(&href, &raw.replace(&photo, &format!("PHOTO;ENCODING=b;TYPE=JPEG:{step:04}\r\n{}", if photo == "END:VCARD" { &photo } else { "X-A:b" })));
+                            d.server.put(
+                                &href,
+                                &raw.replace(
+                                    &photo,
+                                    &format!("PHOTO;ENCODING=b;TYPE=JPEG:{step:04}\r\n{}", if photo == "END:VCARD" { &photo } else { "X-A:b" }),
+                                ),
+                            );
                         }
                         _ => d.server.put(&href, &raw.replace("END:VCARD", &format!("NOTE:there {step}\r\nEND:VCARD"))),
                     }
@@ -870,13 +875,16 @@ fn whatever_is_lost_nothing_of_the_owners_is_and_both_sides_end_the_same() {
             }
             for (id, was) in &before {
                 let note = notes.iter().find(|n| n.contact == *id);
-                let wanted = note.is_some_and(|n| !n.fields.is_empty() || n.kind == ContactChangeKind::Create || n.unsure.as_ref().is_some_and(|u| u.deleted));
+                let wanted =
+                    note.is_some_and(|n| !n.fields.is_empty() || n.kind == ContactChangeKind::Create || n.unsure.as_ref().is_some_and(|u| u.deleted));
                 match d.s.mailbox.contact(*id) {
                     Some(now) => {
                         assert_eq!((&now.title, &now.nickname), (&was.title, &was.nickname), "round {round}, step {step}: {note:?}");
                         assert!(now.folder == was.folder || d.said.len() > said, "round {round}, step {step}");
                     }
-                    None => assert!(!wanted && d.server.removed.contains(&was.origin.id), "round {round}, step {step}: {} went: {note:?}", was.name()),
+                    None => {
+                        assert!(!wanted && d.server.removed.contains(&was.origin.id), "round {round}, step {step}: {} went: {note:?}", was.name())
+                    }
                 }
             }
         }
