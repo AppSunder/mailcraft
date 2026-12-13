@@ -11579,7 +11579,7 @@ msgid "New Mailbox"
 msgstr "Neues Postfach"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 msgid "New Meeting"
 msgstr "Neue Besprechung"
 
@@ -21744,7 +21744,7 @@ msgid "This build shows pictures only in an account whose server downloads them:
 msgstr "Dieser Build zeigt Bilder nur in einem Konto an, dessen Server sie herunterlädt: In anderen bleiben sie Platzhalter."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "Dieser Kalender kann nur gelesen werden: Neue Elemente können nicht hinein"

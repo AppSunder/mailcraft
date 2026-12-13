@@ -4,6 +4,7 @@
 //! read and never written to. None notes a change for a server nothing is sent to, none changes the
 //! server's events here, and one that answers that it did something has done it.
 
+use mailcraft_model::remote::{EventChange, EventChangeKind};
 use mailcraft_model::{Account, AccountKind, Address, Attachment, Event, EwsServer, FolderKind, Id, JmapServer, Message, OAuth, OAuthProvider};
 use serde_json::{Value, json};
 
@@ -530,6 +531,87 @@ fn a_changed_day_of_another_organizers_meeting_is_not_forwarded_with_the_series(
     }
 }
 
+/// Two people's series with one UID: a changed day of the one that names nobody is its series'
+/// organizer's, and doesn't go out with the other's.
+#[test]
+fn a_changed_day_that_names_nobody_goes_with_its_own_series_only() {
+    let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0);
+    s.run("account.add", &json!({"email": "ada@example.org", "name": "Ada", "incoming": {"host": "imap.example.org"}})).unwrap();
+    let rule = "DTSTART:20261012T140000Z\r\nRRULE:FREQ=DAILY;COUNT=20\r\n";
+    let ann = vevent(&format!("UID:far\r\nORGANIZER:mailto:ann@example.org\r\n{rule}EXDATE:20261022T140000Z"));
+    let ben = [
+        vevent(&format!("UID:far\r\nORGANIZER:mailto:ben@example.org\r\n{rule}SUMMARY:Ben")),
+        vevent("UID:far\r\nRECURRENCE-ID:20261022T140000Z\r\nSUMMARY:Clinic\r\nDTSTART:20261022T150000Z"),
+    ]
+    .concat();
+    for text in [&ann, &ben] {
+        s.run("file.import", &json!({"name": "c.ics", "data": crate::cmd::base64_encode(calendar_of(text).as_bytes())})).unwrap();
+    }
+    for (who, goes) in [("ann@example.org", false), ("ben@example.org", true)] {
+        let of = |e: &&std::sync::Arc<mailcraft_model::Event>| e.recurrence.is_some() && e.organizer.as_ref().is_some_and(|o| o.email == who);
+        let series = s.mailbox.events.values().find(of).unwrap().id;
+        s.run("calendar.forward", &json!({"id": series, "to": "dana@example.org", "send": true})).unwrap();
+        let text = String::from_utf8_lossy(&outbox(&s).last().unwrap().attachments[0].data).into_owned();
+        assert_eq!(text.contains("Clinic"), goes, "{who}: {text}");
+    }
+}
+
+/// A calendar server's document is one meeting: a changed day in another document, whatever its UID
+/// says, isn't one of the series'.
+#[test]
+fn a_changed_day_in_another_document_is_not_forwarded_with_the_series() {
+    let text = [
+        vevent("UID:far\r\nDTSTART:20261012T140000Z\r\nRRULE:FREQ=DAILY;COUNT=20\r\nEXDATE:20261022T140000Z"),
+        vevent("UID:far\r\nRECURRENCE-ID:20261022T140000Z\r\nSUMMARY:Clinic\r\nDTSTART:20261022T150000Z"),
+    ];
+    let apart = forwarded(true, &text.join("<next>"), &|_| {}).unwrap();
+    assert!(!apart.contains("Clinic") && apart.contains("EXDATE"), "{apart}");
+    let together = forwarded(true, &text.concat(), &|_| {}).unwrap();
+    assert!(together.contains("Clinic") && !together.contains("EXDATE"), "{together}");
+    // (Also with a `#` in the UID, and the changed day first in the document.)
+    let odd = [&text[1], &text[0]].map(|one| one.replace("UID:far", "UID:far#1")).concat();
+    let mut w = world("IMAP");
+    let account = w.account;
+    apply(&mut w.s, account, None, vec![read(vec![change("f.ics", "\"1\"", &calendar_of(&odd))], true, false, "token-2")]);
+    let series = w.s.mailbox.events.values().find(|e| e.uid == "far#1" && e.recurrence.is_some()).unwrap().id;
+    w.s.run("calendar.forward", &json!({"id": series, "to": "dana@example.org", "send": true})).unwrap();
+    let out = String::from_utf8_lossy(&outbox(&w.s)[0].attachments[0].data).into_owned();
+    assert!(out.contains("Clinic"), "{out}");
+}
+
+/// A changed day of somebody's series with the UID of the owner's own is put beside the owner's, and
+/// takes nothing away.
+#[test]
+fn another_organizers_changed_day_never_takes_the_place_of_the_owners() {
+    let rule = "DTSTART:20261012T140000Z\r\nRRULE:FREQ=DAILY;COUNT=20";
+    let file = |who: &str, title: &str| {
+        let series = vevent(&format!("UID:far\r\n{who}SUMMARY:{title}\r\n{rule}"));
+        let day = vevent(&format!("UID:far\r\nRECURRENCE-ID:20261022T140000Z\r\nSUMMARY:{title} moved\r\nDTSTART:20261022T150000Z"));
+        crate::cmd::base64_encode(calendar_of(&format!("{series}{day}")).as_bytes())
+    };
+    let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0);
+    for data in [file("", "Mine"), file("ORGANIZER:mailto:ann@example.org\r\n", "Ann")] {
+        s.run("file.import", &json!({"name": "c.ics", "data": data})).unwrap();
+    }
+    for title in ["Mine", "Mine moved", "Ann", "Ann moved"] {
+        assert_eq!(s.mailbox.events.values().filter(|e| e.title == title).count(), 1, "{title}");
+    }
+}
+
+/// A series whose times have no zone takes its changed day along, as any other does.
+#[test]
+fn a_changed_day_without_a_zone_is_forwarded_with_its_series() {
+    let text = [
+        vevent("UID:far\r\nDTSTART:20261012T100000\r\nRRULE:FREQ=DAILY;COUNT=9"),
+        vevent("UID:far\r\nRECURRENCE-ID:20261014T100000\r\nSUMMARY:Moved\r\nDTSTART:20261014T120000"),
+    ]
+    .concat();
+    for dav in [true, false] {
+        let out = forwarded(dav, &text, &|_| {}).unwrap();
+        assert!(out.contains("SUMMARY:Moved") && out.contains("RECURRENCE-ID") && !out.contains("EXDATE"), "{dav}: {out}");
+    }
+}
+
 /// More changed days than go in one mail: it is said, and no series goes that skips them.
 #[test]
 fn a_series_with_too_many_changed_days_is_not_forwarded_without_them() {
@@ -590,4 +672,90 @@ fn a_saved_calendar_with_changed_days_comes_back_as_what_is_here() {
         assert!(lines(text, "EXDATE").len() == 4 && lines(text, "RECURRENCE-ID").is_empty(), "{text}");
         assert_eq!(import(&mut s, text), before + 5, "nothing is there twice");
     }
+    // And its changed days still go with the series.
+    s.run("account.add", &json!({"email": "ada@example.org", "name": "Ada", "incoming": {"host": "imap.example.org"}})).unwrap();
+    s.run("calendar.forward", &json!({"id": series, "to": "dana@example.org", "send": true})).unwrap();
+    let text = String::from_utf8_lossy(&outbox(&s)[0].attachments[0].data).into_owned();
+    assert_eq!(lines(&text, "RECURRENCE-ID").len(), 2, "{text}");
+}
+
+/// A JMAP account's own calendar (#1072) is only read here, like a calendar server's: its server
+/// forwards nothing, so a meeting, or one day of a series, goes as mail and nothing waits for the
+/// server (#1090).
+#[test]
+fn a_jmap_accounts_meeting_is_sent_on_as_mail_not_noted_for_its_server() {
+    let jmap = |w: &mut World| {
+        let account = w.account;
+        w.s.mailbox.account_mut(account).unwrap().dav = None;
+        assert!(!from_dav(&w.s.mailbox, w.s.mailbox.calendar(w.calendar).unwrap()));
+    };
+    let forward = |event: fn(&World) -> Id, more: Value| {
+        let mut w = world("JMAP");
+        jmap(&mut w);
+        let mut v = json!({"id": event(&w), "to": "dana@example.org", "send": true});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let said = w.s.run("calendar.forward", &v).unwrap();
+        assert_eq!((said["to"].as_u64(), said["onServer"].as_bool()), (Some(1), Some(false)), "{said}");
+        assert!(w.s.mailbox.event_changes.is_empty());
+        let mail = outbox(&w.s).remove(0);
+        assert!(mail.subject.starts_with("FW:") && mail.to.iter().any(|who| who.email == "dana@example.org"), "{mail:?}");
+        String::from_utf8_lossy(&mail.attachments[0].data).into_owned()
+    };
+    assert!(forward(|w| w.meeting, json!({})).contains("SUMMARY:Design review"));
+    assert!(
+        forward(|w| w.series, json!({"scope": "occurrence", "occurrence": "2026-11-05"})).contains("DTSTART;TZID=America/New_York:20261105T100000")
+    );
+    // A series as a JMAP server gives it: one event for each day, none repeating.
+    let mut w = world("JMAP");
+    jmap(&mut w);
+    let series = w.series;
+    w.s.mailbox.event_mut(series).unwrap().recurrence = None;
+    w.s.run("calendar.forward", &json!({"id": series, "to": "dana@example.org", "send": true})).unwrap();
+    let sent = String::from_utf8_lossy(&outbox(&w.s)[0].attachments[0].data).into_owned();
+    assert!(
+        sent.matches("BEGIN:VEVENT").count() == 1
+            && sent.contains("DTSTART;TZID=America/New_York:20261015T100000")
+            && w.s.mailbox.event_changes.is_empty(),
+        "{sent}"
+    );
+}
+
+/// A forward that an earlier version noted for a JMAP account, which nothing ever sent, is given
+/// up and said so; one of a Microsoft account is kept.
+#[test]
+fn a_forward_noted_for_a_jmap_account_is_given_up_and_said_so() {
+    let waiting = |which: &str| {
+        let mut w = world(which);
+        let account = w.account;
+        w.s.mailbox.account_mut(account).unwrap().dav = None;
+        let event = w.s.mailbox.event(w.meeting).unwrap().clone();
+        crate::cmd::remote::note_forward(&mut w.s, &event, None, vec![Address::new("Dana", "dana@example.org")], "").unwrap();
+        assert_eq!(w.s.mailbox.event_changes.len(), 1);
+        let dropped = crate::cmd::remote::settle_changes(&mut w.s);
+        (w.s.mailbox.event_changes.len(), dropped.into_iter().map(|d| d.message).collect::<Vec<_>>())
+    };
+    let (left, said) = waiting("JMAP");
+    assert!(left == 0 && said.len() == 1 && said[0].contains("was not forwarded") && said[0].contains("Nobody was written to"), "{said:?}");
+    assert_eq!(waiting("Microsoft"), (1, vec![]));
+}
+
+/// Taking a calendar away gives up only what waited for its own events: the word about any other
+/// change is still there for a path that tells the owner.
+#[test]
+fn forgetting_a_calendar_leaves_the_word_about_other_changes() {
+    let mut w = world("JMAP");
+    w.s.mailbox.account_mut(w.account).unwrap().dav = None;
+    let event = w.s.mailbox.event(w.meeting).unwrap().clone();
+    crate::cmd::remote::note_forward(&mut w.s, &event, None, vec![Address::new("Dana", "dana@example.org")], "").unwrap();
+    let other = w.s.mailbox.alloc_id();
+    w.s.mailbox.calendars.push(mailcraft_model::Calendar { id: other, name: "Web".into(), ..Default::default() });
+    crate::cmd::remote::forget_calendars(&mut w.s.mailbox, &[other]);
+    assert_eq!(w.s.mailbox.event_changes.len(), 1);
+    assert_eq!(crate::cmd::remote::settle_changes(&mut w.s).len(), 1);
+    crate::cmd::remote::note_forward(&mut w.s, &event, None, vec![Address::new("Dana", "dana@example.org")], "").unwrap();
+    // (Nor the deletion of what was moved into it, which goes by the id of the copy there.)
+    let moved = EventChange { kind: EventChangeKind::Delete, remote: "first".into(), ..w.s.mailbox.event_changes[0].clone() };
+    w.s.mailbox.event_changes.push(EventChange { event: event.id, ..moved });
+    crate::cmd::remote::forget_calendars(&mut w.s.mailbox, &[event.calendar]);
+    assert_eq!(w.s.mailbox.event_changes.iter().map(|c| c.kind).collect::<Vec<_>>(), [EventChangeKind::Delete]);
 }

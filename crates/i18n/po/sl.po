@@ -12259,7 +12259,7 @@ msgid "New Mailbox"
 msgstr "Nov nabiralnik"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "Novo srečanje"
@@ -23011,7 +23011,7 @@ msgid "This build shows pictures only in an account whose server downloads them:
 msgstr "Ta različica prikaže slike samo v računu, katerega strežnik jih prenese: v drugih ostanejo nadomestna mesta."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "Ta koledar je samo za branje: novih elementov vanj ni mogoče dodati"

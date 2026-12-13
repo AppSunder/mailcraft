@@ -473,12 +473,18 @@ fn a_contacts_servers_password_is_not_looked_up() {
     assert!(!a.dav_secrets_first(), "no read starts");
     a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "contactHomes": [book], "separatePassword": true}))
         .unwrap();
-    // (Once the calendar server's password, forgotten above with its address, is out of the store.)
+    // (Once the calendar server's password, forgotten above with its address, is out of the store:
+    // that looks into it too.)
+    let k = key(&a, id);
+    until_forgotten(&mut a, &k);
+    let before = store.asked.load(Ordering::SeqCst);
+    assert!(a.dav_secrets_first(), "a read starts");
     for _ in 0..2_000 {
-        if !a.dav_secrets_first() && store.asked.load(Ordering::SeqCst) > 0 {
+        if !a.dav_secrets_first() && !a.dav.secrets.is_reading() {
             break;
         }
         std::thread::sleep(Duration::from_millis(1));
     }
-    assert_eq!(store.asked.load(Ordering::SeqCst), 1, "the calendar server's alone");
+    assert!(!a.dav.secrets.is_reading(), "the read has answered");
+    assert_eq!(store.asked.load(Ordering::SeqCst) - before, 1, "the calendar server's alone");
 }

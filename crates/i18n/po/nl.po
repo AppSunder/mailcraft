@@ -11816,7 +11816,7 @@ msgid "New Mailbox"
 msgstr "Nieuw postvak"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 msgid "New Meeting"
 msgstr "Nieuwe vergadering"
 
@@ -22318,7 +22318,7 @@ msgid "This build shows pictures only in an account whose server downloads them:
 msgstr "Deze build toont alleen afbeeldingen in een account waarvan de server ze downloadt: in andere blijven het plaatsaanduidingen."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "Deze agenda kan alleen worden gelezen: nieuwe items kunnen er niet naartoe"

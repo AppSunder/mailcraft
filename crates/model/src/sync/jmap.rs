@@ -386,6 +386,7 @@ impl JmapMailResult {
         }
         self.calendar_events.extend(piece.calendar_events);
         self.calendars_read |= piece.calendars_read;
+        self.encrypted_bodies = piece.encrypted_bodies.or(self.encrypted_bodies);
     }
 }
 

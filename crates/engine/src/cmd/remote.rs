@@ -237,6 +237,7 @@ const NO_SERIES: &str = "the series it is about is no longer in the calendar";
 const NOT_ITS_OWN: &str = "it doesn't match the event it names";
 const NO_NAME: &str = "it doesn't say which event it is about";
 const STILL_HERE: &str = "the event it deletes is still in the calendar";
+const NOT_FORWARDED_THERE: &str = "a JMAP server forwards nothing itself";
 const SAID_TWICE: &str = "another change about the same event waits before it";
 const TOO_MANY: &str = "too many changes were waiting";
 /// And why one that was sent is: the server no longer has the event.
@@ -860,6 +861,14 @@ fn new_token(event: Id, salt: u64) -> String {
     format!("{:08x}-{:04x}-4{:03x}-a{:03x}-{:012x}", a >> 32, (a >> 16) & 0xFFFF, a & 0xFFF, (b >> 48) & 0xFFF, b & 0xFFFF_FFFF_FFFF)
 }
 
+/// Whether the event's server answers invitations to it and forwards it itself (Microsoft, an
+/// Exchange server). A JMAP account's calendars (#1072) and a calendar server's (#209) are only
+/// read here: what is done with their meetings goes as mail.
+pub fn acts_itself(mailbox: &Mailbox, event: &Event) -> bool {
+    keeper(mailbox, &event.origin).is_some_and(|account| account.kind != mailcraft_model::AccountKind::Jmap)
+        && !mailbox.calendar(event.calendar).is_some_and(|calendar| from_dav(mailbox, calendar))
+}
+
 /// Whether a calendar comes from its account's calendar server (#209), not from the server the
 /// account's mail and other calendars are on: an account can have both (a Microsoft sign-in, an
 /// Exchange server, JMAP), and what that server lists, is asked for or answers is not about this one.
@@ -1036,6 +1045,11 @@ fn unfit(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
         return Some(NO_ACCOUNT);
     }
     let of_account = |event: &&Event| event.origin.account == change.account;
+    // (A forward noted for a JMAP account by an earlier version was never sent: a JMAP server
+    // forwards nothing, #1090; the meeting is forwarded by mail now.)
+    if change.kind == EventChangeKind::Forward && mailbox.account(change.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap) {
+        return Some(NOT_FORWARDED_THERE);
+    }
     // Mail goes to nobody the owner didn't say yes to.
     if !permitted(mailbox, change) {
         return Some(NOT_SAID);
@@ -1321,6 +1335,11 @@ fn give_up(mailbox: &mut Mailbox, change: &EventChange, reason: &'static str) ->
         (NOT_SAID, EventChangeKind::Respond) => format!(
             "The other time proposed for {name} was not sent: that writes to its organizer, and nobody said to send it. The next Send/Receive shows the meeting as the server has it."
         ),
+        (NOT_FORWARDED_THERE, _) => {
+            format!(
+                "{name} was not forwarded: the server of a JMAP account forwards nothing. Nobody was written to; forward it again to send it as mail."
+            )
+        }
         (NO_EVENT | NO_SERIES, EventChangeKind::Forward) => format!("{name} was not forwarded: it is no longer in the calendar."),
         (NO_EVENT | NO_SERIES, _) => format!("A change to {name} was not sent: it is no longer in the calendar."),
         _ => "A calendar change that was waiting to be sent no longer matched the calendar. It was not sent.".to_string(),
@@ -3905,8 +3924,9 @@ fn keep_unsent(mailbox: &mut Mailbox, account: Id, gone: &[Id]) -> Vec<Dropped> 
     told
 }
 
-/// Remove the calendars `ids` and their events from the mailbox, and the changes of them that
-/// still waited ([`tidy_changes`]). How many events went. (Calendars opened by address that the
+/// Remove the calendars `ids` and their events from the mailbox, and the changes of those events
+/// that still waited, but for deletions: what those took away went before. (Only those: what else is given up is for a path that tells the owner, as
+/// [`settle_changes`].) How many events went. (Calendars opened by address that the
 /// owner removes, #70.)
 pub(crate) fn forget_calendars(mailbox: &mut Mailbox, ids: &[Id]) -> usize {
     let events: Vec<Id> = mailbox.events.values().filter(|event| ids.contains(&event.calendar)).map(|event| event.id).collect();
@@ -3914,7 +3934,10 @@ pub(crate) fn forget_calendars(mailbox: &mut Mailbox, ids: &[Id]) -> usize {
         let _ = mailbox.remove_event(*id);
     }
     mailbox.calendars.retain(|calendar| !ids.contains(&calendar.id));
-    tidy_changes(mailbox);
+    let gone: HashSet<Id> = events.iter().copied().collect();
+    // (A deletion stays: it is of an event that went before, also when it goes by the id of the copy
+    // that was moved here, whose original is still to be taken off.)
+    mailbox.event_changes.retain(|change| change.kind == EventChangeKind::Delete || !gone.contains(&change.event));
     events.len()
 }
 

@@ -678,6 +678,9 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 match existing {
                     Some((id, calendar)) => {
                         e.id = id;
+                        // (A changed day saved as an event of its own no longer says what instant its series
+                        // has it at: the one here does.)
+                        e.origin.original = e.origin.original.or(s.mailbox.event(id).and_then(|have| have.origin.original));
                         e.calendar = if crate::cmd::calendar::served(s, calendar) { crate::cmd::calendar::own_calendar_or_new(s)? } else { calendar };
                         if let Some(k) = key
                             && e.calendar != calendar

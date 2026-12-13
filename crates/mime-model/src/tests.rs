@@ -570,6 +570,7 @@ fn message() -> impl Strategy<Value = Message> {
             attachments_on_server: false,
             // What the server it was on couldn't say (#1520): not carried, it comes back as any message.
             parts_sealed: true,
+            sealed_listing: mailcraft_model::SealedListing { from: mailcraft_model::Listed::Whole, ..Default::default() },
             server_attachments: Some(true),
             attachments_changed_here: Some(true),
             moving_out: None,
