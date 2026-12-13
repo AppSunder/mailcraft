@@ -2710,6 +2710,16 @@ msgid "Calendars and contacts: {server}"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Calendars from another server: not set up"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Calendars on the web (an .ics address) kept up to date here, read-only. Calendar › Open Calendar › From Internet… subscribes to one."
 msgstr ""
@@ -19215,6 +19225,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 msgid "This isn't an online meeting."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
 msgstr ""
 
 #. interface

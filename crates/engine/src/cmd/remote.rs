@@ -863,7 +863,7 @@ fn new_token(event: Id, salt: u64) -> String {
 /// Whether a calendar comes from its account's calendar server (#209), not from the server the
 /// account's mail and other calendars are on: an account can have both (a Microsoft sign-in, an
 /// Exchange server, JMAP), and what that server lists, is asked for or answers is not about this one.
-pub(crate) fn from_dav(mailbox: &Mailbox, calendar: &Calendar) -> bool {
+pub fn from_dav(mailbox: &Mailbox, calendar: &Calendar) -> bool {
     keeper(mailbox, &calendar.origin)
         .and_then(|a| a.dav.as_ref())
         .is_some_and(|d| d.collections.iter().any(|s| !s.contacts && s.href == calendar.origin.id))

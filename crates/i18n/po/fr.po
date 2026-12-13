@@ -2955,6 +2955,18 @@ msgid "Calendars and contacts: {server}"
 msgstr "Calendriers et contacts : {server}"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+msgstr "Les calendriers de Google ne peuvent pas être lus de cette façon. Saisissez l'adresse d'un autre serveur où vous avez des calendriers."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from another server: not set up"
+msgstr "Calendriers d'un autre serveur : non configurés"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Calendars on the web (an .ics address) kept up to date here, read-only. Calendar › Open Calendar › From Internet… subscribes to one."
@@ -22556,6 +22568,12 @@ msgstr "Ce n'est pas la réunion de quelqu'un d'autre : un message ne peut pas
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "Ce n'est pas une réunion en ligne."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
+msgstr "Ceci ne concerne pas les calendriers propres au compte. Saisissez l'adresse d'un autre serveur où vous avez des calendriers."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

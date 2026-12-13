@@ -1031,3 +1031,18 @@ fn an_edit_that_drops_the_server_keeps_what_it_gave_as_the_mailboxs_own() {
         assert!(!s.mailbox.event_changes.iter().any(|c| c.event == event), "{edit}: nothing of it goes to a server");
     }
 }
+
+/// Only what calendar servers gave counts against their room: not the events the account has from
+/// another server (Microsoft's, say).
+#[test]
+fn events_of_the_accounts_other_server_take_no_room() {
+    use mailcraft_model::dav_down::MAX_ACCOUNT_TEXT;
+    let (mut s, id) = session();
+    let origin = mailcraft_model::Origin { account: id, ..Default::default() };
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: 900, origin: origin.clone(), ..Default::default() });
+    let origin = mailcraft_model::Origin { id: "V1".into(), ..origin };
+    let event = mailcraft_model::Event { calendar: 900, origin, description: "x".repeat(MAX_ACCOUNT_TEXT), ..Default::default() };
+    s.mailbox.add_event(event).unwrap();
+    let said = apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &self::event("a", 2, "A"))], true, true, "")]);
+    assert_eq!((said["added"].clone(), said["problem"].clone()), (json!(1), json!("none")), "{said}");
+}
