@@ -1281,8 +1281,10 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let lengthened = a.keep_offline > before.keep_offline && s.mailbox.device_limits.is_some();
     // Calendar and contacts settings an account of its new kind may not have went (`apply_fields`):
     // what their server gave is kept as the mailbox's own (#2280 review).
-    let dav_dropped: Option<Vec<String>> =
-        before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| was.collections.iter().map(|c| c.href.clone()).collect());
+    let dav_dropped: Option<Vec<String>> = before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| {
+        let calendars = super::dav_sync::calendars_here(&s.mailbox, id);
+        was.collections.iter().map(|c| c.href.clone()).chain(calendars).collect()
+    });
     // (And its contacts, when its new kind's own server keeps them: those of all its address books
     // that are here stay, on this computer, as no contacts server is asked for them now.)
     let mut books_dropped: Vec<String> = Vec::new();

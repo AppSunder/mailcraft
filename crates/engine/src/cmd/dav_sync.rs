@@ -40,7 +40,7 @@ use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHA
 use mailcraft_model::remote::MAX_KEY;
 use mailcraft_model::{
     Calendar, DavAsk, DavAskCollection, DavChange, DavCollectionState, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState,
-    DavServer, Event, Id, Origin, Rights, origin_of,
+    DavServer, Event, Id, Mailbox, Origin, Rights, origin_of,
 };
 use serde_json::{Value, json};
 
@@ -185,6 +185,13 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         s.dirty = true;
         s.mailbox_changed();
     }
+}
+
+/// The account's calendars here that are from its calendar server, whatever its settings say it has: an
+/// undo can bring one back that they have no room for.
+pub(super) fn calendars_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
+    let here = mailbox.calendars.iter().filter(|c| c.origin.account == account && super::remote::from_dav(mailbox, c));
+    here.map(|c| c.origin.id.clone()).collect()
 }
 
 /// What the session knows of the account's calendar server goes, whatever becomes of what it gave:
