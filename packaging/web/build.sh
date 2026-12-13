@@ -16,5 +16,7 @@ flags="--remap-path-prefix=$ROOT=/mailcraft --remap-path-prefix=${CARGO_HOME:-$H
 if [ -n "${CARGO_TARGET_DIR:-}" ]; then flags="$flags --remap-path-prefix=$CARGO_TARGET_DIR=/target"; fi
 rm -rf "$ROOT/dist/web"
 (cd "$ROOT/apps/mailcraft-web" && RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }$flags" trunk build --release --locked)
+# trunk leaves an empty lock file behind; it is no part of the site.
+rm -f "$ROOT/dist/web/.trunk-lock"
 # The page starts the app from a script of its own, and has no inline style (the site's CSP).
 (cd "$ROOT" && cargo run --locked --quiet -p xtask -- web-externalise dist/web)
