@@ -124,7 +124,7 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
 /// Whether the event `e` may be changed or deleted here: refused for one in a calendar the account
 /// may only read, and for one in a copy of a calendar on the web (#209). What [`changing`] asks of
 /// one event and a batch asks of each of its items (`selection`), so that the two can't differ.
-fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
+pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
     // (A copy of a calendar on the web is read here, as one the account may only read is.)
     if kept_by(s, e).is_some() || s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
         writable(s, e.calendar)?;
@@ -223,6 +223,12 @@ pub(crate) fn resolve_target(s: &Session, e: &Event, v: &Value) -> Result<Target
 /// What of an event a command is about, as the command reads it.
 fn part(s: &Session, e: &Event, v: &Value) -> Result<Part, CmdError> {
     resolve_target(s, e, v).map(|resolved| resolved.part)
+}
+
+/// Whether the command is about one occurrence of the event, which stays in the series' calendar
+/// whatever `calendar` it names. For whoever asks the owner first.
+pub fn about_one(s: &Session, e: &Event, v: &Value) -> bool {
+    matches!(part(s, e, v), Ok(Part::One(_)))
 }
 
 /// The date the occurrence of the series' day `day` starts on here: what the owner is shown for

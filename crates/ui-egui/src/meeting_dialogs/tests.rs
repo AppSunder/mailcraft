@@ -344,6 +344,48 @@ fn a_change_a_calendar_server_cannot_take_is_refused_before_anything_is_asked() 
     assert!(app.dialog.take().is_some(), "which of the series");
 }
 
+/// One occurrence stays in the calendar of its series, whatever calendar its form names: the change
+/// goes through, so what it does is asked first, in a meeting of somebody else's and in the owner's
+/// own. The whole series would go there, which is refused.
+#[test]
+fn one_occurrence_with_a_calendar_that_is_only_read_is_still_asked_about() {
+    let (mut harness, _) = served(vec![board(), planning()]);
+    let (board, planning) = (id_of(&harness, "Board"), id_of(&harness, "Planning"));
+    let calendar = on_a_calendar_server(&mut harness, board);
+    let mailbox = &mut harness.state_mut().session.mailbox;
+    // The meetings are in another calendar of the account, which can be changed.
+    let own = mailcraft_model::Calendar { id: mailbox.alloc_id(), name: "Mine".into(), visible: true, ..mailbox.calendar(calendar).unwrap().clone() };
+    let own = mailcraft_model::Calendar {
+        origin: mailcraft_model::Origin { id: "mine".into(), ..own.origin.clone() },
+        rights: mailcraft_model::Rights::Edit,
+        ..own
+    };
+    let mine = own.id;
+    mailbox.calendars.push(own);
+    for id in [board, planning] {
+        let event = mailbox.event_mut(id).unwrap();
+        (event.calendar, event.recurrence) = (mine, Some(mailcraft_model::Recurrence::default()));
+    }
+    for (id, asks) in [(board, "Change Your Copy of This Meeting?"), (planning, "Change This Meeting?")] {
+        let app = harness.state_mut();
+        let start = app.session.mailbox.event(id).unwrap().start;
+        let one = json!({"id": id, "title": "Other", "start": start.add_minutes(60).iso(), "calendar": calendar});
+        for named in [json!({"occurrence": start.date.iso()}), json!({"scope": "occurrence", "occurrence": start.date.iso()})] {
+            let mut params = one.clone();
+            params.as_object_mut().unwrap().extend(named.as_object().unwrap().clone());
+            let said = app.run("calendar.edit", params);
+            let asked = match app.dialog.take() {
+                Some(Dialog::Confirm { ask, .. }) => ask.title.clone(),
+                _ => format!("nothing: {said:?}"),
+            };
+            assert_eq!(asked, asks);
+        }
+        let mut params = one;
+        params["scope"] = json!("series");
+        assert!(app.run("calendar.edit", params).is_err() && app.dialog.is_none());
+    }
+}
+
 /// Propose New Time isn't offered for a meeting on a calendar server (#209), where it is always
 /// refused.
 #[test]

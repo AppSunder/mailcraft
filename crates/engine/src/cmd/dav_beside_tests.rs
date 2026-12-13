@@ -334,3 +334,20 @@ fn a_calendar_made_again_is_not_read_on_from_where_the_old_one_was() {
         assert!(collection[key].as_str().is_none_or(str::is_empty), "{collection}");
     }
 }
+
+/// A calendar an undo brings back may be gone from its server by now (that is why it went here):
+/// the homes are listed at the next read, not only at the next listing in its turn.
+#[test]
+fn a_calendar_an_undo_brings_back_is_looked_for_at_the_next_read() {
+    let (mut s, id) = session(AccountKind::Imap);
+    second_comes(&mut s, id);
+    s.run("calendar.new", &json!({"title": "Lunch", "start": "2026-10-20T12:00", "calendar": 900})).unwrap();
+    apply(&mut s, id, Some(listing()), Vec::new());
+    assert_eq!(second(&s).0, 0, "the server has it no more");
+    let lists = |s: &mut Session| s.run("sync.davRequest", &json!({"account": id})).unwrap()["ask"]["listHomes"].as_bool();
+    assert_ne!(lists(&mut s), Some(true));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!((second(&s).0, lists(&mut s)), (1, Some(true)));
+    apply(&mut s, id, Some(listing()), Vec::new());
+    assert_eq!(second(&s).0, 0);
+}
