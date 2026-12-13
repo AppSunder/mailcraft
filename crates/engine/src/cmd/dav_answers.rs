@@ -30,10 +30,12 @@ use crate::{CmdError, CmdResult, Session, p};
 /// An answer that still isn't seen on the server after this many tries is given up.
 pub(super) const MAX_TRIES: u32 = 5;
 /// And one whose calendar the server answers for, but never to the end, after this many runs and
-/// this long (seconds) since the first of them: a server that is down often answers with errors, and
-/// is asked every minute.
+/// this long (seconds) between them: a server that is down often answers with errors, and is asked
+/// every minute. The time is added up from run to run, at most an hour for each, so that neither a
+/// day without the server nor a clock that is changed counts as one.
 pub(super) const MAX_UNREAD: u32 = 20;
-const UNREAD_FOR: i64 = 86_400;
+const UNREAD_FOR: u32 = 86_400;
+const UNREAD_STEP: i64 = 3_600;
 
 /// Whether answers may go to calendar servers: the one look at the switch for all of this.
 // This must ask `Session::dav_writes_on()` once that exists (#2780), where `dav_enabled` comes to
@@ -348,8 +350,9 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
         let base = c.base.as_deref();
         let seen = look(download, home, &href);
         if !matches!(seen, Look::Nothing(false)) {
-            (c.unread, c.unread_since) = (0, None);
+            (c.unread, c.unread_at, c.unread_for) = (0, None, 0);
         }
+        let mut never_read = false;
         let fate = match (c.out, seen) {
             // (A server may take a meeting off its calendar once it has the answer.)
             (Some(DavPutOver::Done), Look::Gone) => Fate::Through,
@@ -378,8 +381,10 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
                     c.failures = c.failures.saturating_add(1);
                 } else if outcome.is_none() && reached(download.problem) {
                     c.unread = c.unread.saturating_add(1);
-                    // (A clock set back since: the day starts again by the clock as it is now.)
-                    c.unread_since = Some(c.unread_since.map_or(now, |since| since.min(now)));
+                    let since = now.saturating_sub(c.unread_at.unwrap_or(now)).clamp(0, UNREAD_STEP);
+                    c.unread_for = c.unread_for.saturating_add(u32::try_from(since).unwrap_or(0));
+                    c.unread_at = Some(now);
+                    never_read = c.unread >= MAX_UNREAD && c.unread_for >= UNREAD_FOR;
                 }
                 Fate::Waits
             }
@@ -393,7 +398,6 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             }
             fate => fate,
         };
-        let never_read = c.unread >= MAX_UNREAD && c.unread_since.is_some_and(|since| now.saturating_sub(since) >= UNREAD_FOR);
         let fate = if (c.failures >= MAX_TRIES || never_read) && matches!(fate, Fate::Waits) { Fate::Lost } else { fate };
         match fate {
             Fate::Waits | Fate::Again => {

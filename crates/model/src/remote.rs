@@ -631,9 +631,12 @@ pub struct EventChange {
     /// read to the end. Counted apart from `failures`, the times it was tried.
     #[serde(skip_serializing_if = "is_none_yet")]
     pub unread: u32,
-    /// When the first of those runs was (Unix seconds).
+    /// When the last of those runs was (Unix seconds).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub unread_since: Option<i64>,
+    pub unread_at: Option<i64>,
+    /// The time between those runs, added up (seconds).
+    #[serde(skip_serializing_if = "is_none_yet")]
+    pub unread_for: u32,
 }
 
 fn is_none_yet(count: &u32) -> bool {

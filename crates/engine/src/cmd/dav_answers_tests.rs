@@ -516,13 +516,12 @@ fn an_answer_whose_calendar_is_never_read_is_given_up_but_not_while_the_server_i
                 assert_eq!(unread(&mut s, account, problem)["unanswered"], json!([]), "{problem:?}");
             }
         }
-        for round in 1..=super::dav_answers::MAX_UNREAD {
+        for round in 1..=HOURLY {
             // (Whatever the owner's address leads to answers, and never as a calendar.)
             let problem = [DavProblem::ServerErrors, DavProblem::Redirected, DavProblem::NotCalendarServer][round as usize % 3];
-            // (A little over a day from the first of them to the last.)
-            s.clock.now = s.clock.now.map(|now| now + 4_600);
+            s.clock.now = s.clock.now.map(|now| now + 3_600);
             let took = unread(&mut s, account, problem);
-            let last = round == super::dav_answers::MAX_UNREAD;
+            let last = round == HOURLY;
             assert_eq!(took["unanswered"], if last { json!(["Review"]) } else { json!([]) }, "{outcome:?}, run {round}");
         }
         assert!(s.mailbox.event_changes.is_empty());
@@ -572,8 +571,11 @@ fn runs_that_didnt_read_the_calendar_dont_use_up_the_tries() {
     assert_eq!(ask(&mut s, account).answers.len(), 1);
 }
 
-/// `runs` runs `every` seconds apart that didn't read the
-/// calendar; whether the answer still waits after them.
+/// Runs an hour apart that make a day, the first of them being its start.
+const HOURLY: u32 = 25;
+
+/// `runs` runs `every` seconds apart that the server answered and that didn't read the calendar;
+/// whether the answer still waits after them.
 fn waits_through(s: &mut Session, account: Id, runs: u32, every: i64) -> bool {
     for _ in 0..runs {
         s.clock.now = s.clock.now.map(|now| now + every);
@@ -594,35 +596,70 @@ fn given(outcome: DavPutOver) -> (Session, Id, Kept) {
     (s, account, kept)
 }
 
-#[test]
-fn a_short_outage_gives_no_answer_up_however_many_runs_it_takes() {
-    let (mut s, account, _kept) = given(DavPutOver::NotNow);
-    assert!(waits_through(&mut s, account, 59, 60), "an hour of a run a minute");
-    // A day later it is given up.
-    assert!(!waits_through(&mut s, account, 1, 86_400));
-    // A day alone isn't enough: it takes the runs too.
-    let (mut s, account, _kept) = given(DavPutOver::NotNow);
-    assert!(waits_through(&mut s, account, super::dav_answers::MAX_UNREAD - 1, 86_400));
-    assert!(!waits_through(&mut s, account, 1, 60));
+fn turn_clock(s: &mut Session, by: i64) {
+    s.clock.now = s.clock.now.map(|now| now.saturating_add(by));
 }
 
 #[test]
-fn a_clock_set_back_neither_gives_an_answer_up_nor_keeps_it_for_ever() {
-    for back in [1_000_000_000, i64::MAX] {
+fn an_outage_gives_no_answer_up_before_a_day_of_runs_that_count() {
+    let (mut s, account, _kept) = given(DavPutOver::NotNow);
+    assert!(waits_through(&mut s, account, 30, 60), "half an hour of a run a minute");
+    // A day without the server: the run that finds it away gives nothing up, nor does the first
+    // one that reaches it again.
+    turn_clock(&mut s, 86_400);
+    assert_eq!((unread(&mut s, account, DavProblem::Unreachable)["unanswered"].clone(), s.mailbox.event_changes.len()), (json!([]), 1));
+    assert!(waits_through(&mut s, account, HOURLY - 2, 3_600));
+    assert!(!waits_through(&mut s, account, 1, 3_600));
+}
+
+#[test]
+fn a_clock_that_is_changed_neither_gives_an_answer_up_nor_keeps_it_for_ever() {
+    // Set back for one run, then right again; and ahead.
+    let (mut s, account, _kept) = given(DavPutOver::NotNow);
+    assert!(waits_through(&mut s, account, 30, 60));
+    turn_clock(&mut s, -172_800);
+    assert!(waits_through(&mut s, account, 1, 60));
+    turn_clock(&mut s, 172_800);
+    assert!(waits_through(&mut s, account, 30, 60));
+    let (mut s, account, _kept) = given(DavPutOver::NotNow);
+    assert!(waits_through(&mut s, account, 30, 60));
+    turn_clock(&mut s, 1_000_000_000);
+    assert!(waits_through(&mut s, account, 30, 60));
+    // Set back and left there: it takes a day of runs, no more.
+    for back in [-1_000_000_000, i64::MIN] {
         let (mut s, account, _kept) = given(DavPutOver::NotNow);
         assert!(waits_through(&mut s, account, 30, 60));
-        s.clock.now = s.clock.now.map(|now| now.saturating_sub(back));
+        turn_clock(&mut s, back);
         assert!(waits_through(&mut s, account, 30, 60));
-        assert!(!waits_through(&mut s, account, 2, 86_400), "a day by the clock as it is now");
+        assert!(waits_through(&mut s, account, HOURLY - 2, 3_600));
+        assert!(!waits_through(&mut s, account, 1, 3_600));
     }
 }
 
 #[test]
-fn a_good_read_starts_the_count_of_unread_runs_again() {
+fn a_good_read_starts_the_day_of_unread_runs_again() {
     let (mut s, account, _kept) = given(DavPutOver::Done);
-    let almost = super::dav_answers::MAX_UNREAD - 1;
-    assert!(waits_through(&mut s, account, almost, 5_400));
+    // A minute short of a day, then the calendar is read.
+    assert!(waits_through(&mut s, account, HOURLY - 1, 3_600));
+    assert!(waits_through(&mut s, account, 59, 60));
     assert_eq!(apply(&mut s, account, None, None, vec![change("\"1\"", &said("NEEDS-ACTION"))])["unanswered"], json!([]));
-    assert!(waits_through(&mut s, account, almost, 5_400));
-    assert!(!waits_through(&mut s, account, 1, 5_400));
+    assert!(waits_through(&mut s, account, 30, 60));
+}
+
+#[test]
+fn the_day_of_unread_runs_goes_on_after_a_restart() {
+    let kept = |s: &Session| serde_json::to_value(&s.mailbox.event_changes[0]).unwrap();
+    let keys = ["unread", "unreadAt", "unreadFor"];
+    let (mut s, account, _kept) = given(DavPutOver::NotNow);
+    assert!(keys.iter().all(|key| kept(&s).get(key).is_none()), "nothing is kept before it is needed");
+    assert!(waits_through(&mut s, account, HOURLY - 1, 3_600));
+    assert!(keys.iter().all(|key| kept(&s).get(key).is_some()), "{}", kept(&s));
+    let before = s.mailbox.event_changes.clone();
+    run(&mut s, "file.save", json!({}));
+    let path = s.path.clone().unwrap();
+    s.mailbox.event_changes.clear();
+    run(&mut s, "file.open", json!({"path": path}));
+    assert!(s.mailbox.event_changes == before);
+    s.dav_enabled = true;
+    assert!(!waits_through(&mut s, account, 1, 3_600));
 }
