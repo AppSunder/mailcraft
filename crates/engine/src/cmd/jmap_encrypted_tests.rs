@@ -331,6 +331,104 @@ fn a_rule_never_acts_on_a_sender_a_recipient_or_a_subject_the_server_didnt_list(
 }
 
 #[test]
+fn white_space_made_plain_leaves_a_field_listed_whole() {
+    let whole = SealedListing { cc: Listed::Whole, ..LISTING };
+    let team = || "team@example.org";
+    for space in ['\u{a0}', '\u{202f}', '\u{3000}'] {
+        let listed = GraphMessage {
+            subject: format!("Facture{space}12{space}:"),
+            from: Address::new(format!("Zoe{space}Park"), "zoe@example.org"),
+            to: vec![Address::new(format!("The{space}team"), team())],
+            cc: vec![Address::new(format!("Cy{space}Li"), "cy@example.org")],
+            sealed_listing: whole,
+            ..minutes()
+        };
+        // The header goes on where the listing ends, and is nobody's word on it.
+        let outer =
+            || blob_saying("To: team@example.org, bo@example.org\r\nCc: cy@example.org, di@example.org\r\nSubject: Facture 12 : placeholder\r\n");
+        let (s, _, id) = with_listed(true, listed.clone(), outer());
+        let m = s.mailbox.message(id).unwrap();
+        assert_eq!((m.subject.as_str(), m.from.name.as_str(), m.sealed_listing), ("Facture 12 :", "Zoe Park", whole), "{space:?}");
+        assert_eq!((m.to.len(), m.to[0].name.as_str(), m.cc.len(), m.cc[0].name.as_str()), (1, "The team", 1, "Cy Li"), "{space:?}");
+        // So the rules can tell.
+        let words = |word: &str| vec![word.to_string()];
+        let exceptions = vec![
+            Condition::SubjectContains(words("vault")),
+            Condition::FromContains(words("bo")),
+            Condition::ToContains(words("bo@")),
+            Condition::CcMe,
+        ];
+        assert_eq!(acted_on(true, listed, outer(), vec![Condition::NotToMe], exceptions), [true; 3], "{space:?}");
+    }
+    // Somebody left out, or a name, an address or a subject cut short, is a part all the same.
+    let long = "x".repeat(2_000);
+    for person in [Address::new("", "a;b@example.org"), Address::new(long.clone(), team()), Address::new("", format!("{long}@example.org"))] {
+        let people = vec![person.clone()];
+        let listed = GraphMessage { subject: long.clone(), from: person, to: people.clone(), cc: people, sealed_listing: whole, ..minutes() };
+        let (mut s, account) = session();
+        apply_jmap_mail(&mut s, JmapMailResult { encrypted_bodies: Some(true), ..piece(account) }).unwrap();
+        run(&mut s, account, vec![window("M1", vec![listed], true)], true);
+        let part = Listed::Part;
+        assert_eq!(here(&s, account, "E1").unwrap().sealed_listing, SealedListing { from: part, to: part, cc: part, subject: part });
+    }
+}
+
+#[test]
+fn a_sender_listed_by_name_alone_keeps_the_name_and_the_address_is_not_known() {
+    let by_name =
+        || GraphMessage { from: Address::new("Zoe Park", ""), sealed_listing: SealedListing { from: Listed::Part, ..LISTING }, ..minutes() };
+    let (s, _, id) = with_listed(true, by_name(), blob());
+    let m = s.mailbox.message(id).unwrap();
+    assert_eq!((m.from.name.as_str(), m.from.email.as_str(), m.sealed_listing.from), ("Zoe Park", "", Listed::Part));
+    let words = |word: &str| vec![word.to_string()];
+    let by_subject = || Condition::SubjectContains(words("minutes"));
+    assert_eq!(acted_on(true, by_name(), blob(), vec![Condition::From(words("someone@elsewhere.example"))], vec![]), [false; 3]);
+    assert_eq!(acted_on(true, by_name(), blob(), vec![by_subject()], vec![from_zoe()]), [false; 3], "she may be who it is from");
+    // The name was listed, so a rule may go by it.
+    assert_eq!(acted_on(true, by_name(), blob(), vec![Condition::FromContains(words("zoe park"))], vec![]), [true; 3]);
+}
+
+#[test]
+fn a_draft_that_turns_up_in_sent_items_has_the_sender_that_was_listed_then() {
+    let unlisted = SealedListing { from: Listed::Nothing, ..LISTING };
+    let ada = Address::new("Ada", ME);
+    // As it was listed in Drafts, as it is in Sent Items, and who it is from then, with what was listed of that.
+    let outer = "someone@elsewhere.example";
+    for ((draft, draft_said), (sent, sent_said), email_then) in [
+        ((Address::default(), unlisted), (ada.clone(), LISTING), ME),
+        ((ada.clone(), LISTING), (Address::default(), unlisted), ME),
+        ((Address::default(), unlisted), (Address::default(), unlisted), outer),
+    ] {
+        let (mut s, account) = session();
+        apply_jmap_mail(&mut s, JmapMailResult { encrypted_bodies: Some(true), ..piece(account) }).unwrap();
+        let listed = |from: &Address, sealed_listing: SealedListing, draft: bool| GraphMessage {
+            from: from.clone(),
+            sealed_listing,
+            draft: Some(draft),
+            has_attachments: None,
+            ..email("D1", "Plan", 1_791_993_600)
+        };
+        let fetch = |s: &mut Session| {
+            let fetched = vec![GraphFetched { id: "D1".into(), mime: blob() }];
+            apply_jmap_fetch(s, GraphFetchResult { account, email: ME.into(), fetched, ..Default::default() }).unwrap();
+        };
+        run(&mut s, account, vec![window("M3", vec![listed(&draft, draft_said, true)], true)], true);
+        assert!(here(&s, account, "D1").unwrap().draft);
+        fetch(&mut s);
+        run(&mut s, account, vec![window("M2", vec![listed(&sent, sent_said, false)], true)], true);
+        let said = if email_then == ME { Listed::Whole } else { Listed::Nothing };
+        for fetched in [false, true] {
+            if fetched {
+                fetch(&mut s);
+            }
+            let m = here(&s, account, "D1").unwrap();
+            assert_eq!((m.draft, m.unfetched), (false, !fetched));
+            assert_eq!((m.from.email.as_str(), m.sealed_listing.from), (email_then, said), "fetched: {fetched}");
+        }
+    }
+}
+
+#[test]
 fn nothing_says_such_a_message_has_files_nor_that_it_has_none() {
     let check = |s: &mut Session, account: Id, what: &str| {
         s.run("folder.select", &json!({"id": s.mailbox.folder_by_server(account, "M1").unwrap()})).unwrap();

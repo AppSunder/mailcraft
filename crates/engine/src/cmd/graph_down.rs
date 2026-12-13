@@ -642,7 +642,15 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         // and no word on what it is now: no rule goes by it meanwhile, [`Message::stale`], #566.)
         (m.subject, m.to, m.cc, m.unfetched) = (there.subject.clone(), there.to.clone(), there.cc.clone(), true);
         m.headers_cut = there.cut;
+        // (And who it is from with what was listed of that, of a server that stores messages encrypted, or
+        // neither: who is here may be from the header of the version before, #1520.)
+        let from = m.sealed_listing.from;
         m.sealed_listing = there.sealed_listing;
+        if there.sealed_listing.from == Listed::Nothing {
+            m.sealed_listing.from = from;
+        } else {
+            m.from = there.from.clone();
+        }
         m.stale = true;
         m.attachments_on_server = there.has_attachments.unwrap_or(m.attachments_on_server);
         if let Some(sd) = m.server_draft.as_mut() {
@@ -907,7 +915,8 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
             read.message_id.clone_from(&m.message_id);
         }
         let listed = &mut m.sealed_listing;
-        if !gives_way(&mut listed.from, sealed, m.from.email.is_empty(), false) {
+        // (A sender listed by name alone is listed: the header's address may be somebody else's.)
+        if !gives_way(&mut listed.from, sealed, m.from.email.is_empty() && m.from.name.is_empty(), false) {
             read.from = m.from.clone();
         }
         if !gives_way(&mut listed.to, sealed, m.to.is_empty(), completes(&m.to, &read.to)) {
