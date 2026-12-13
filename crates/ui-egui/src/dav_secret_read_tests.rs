@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use mailcraft_engine::Session;
 use mailcraft_host::SecretError;
-use mailcraft_model::{DavDownload, Id};
+use mailcraft_model::{DavDownload, DavProblem, Id};
 use serde_json::json;
 
 use crate::{DavDone, DavJob, MailApp, SecretStore, Services};
@@ -171,18 +171,28 @@ fn servers_that_share_the_mail_password_need_nothing_read() {
 
 /// A window whose host signs in to the home with whatever it is given (`took`), or refuses it.
 fn signing_in(store: &Arc<Store>, separate: bool, took: bool) -> (MailApp, Id, Sent) {
+    let home = || vec![HOME.to_string()];
+    if took {
+        answering(store, separate, home(), vec![], DavProblem::None)
+    } else {
+        answering(store, separate, vec![], home(), DavProblem::WrongPassword)
+    }
+}
+
+/// A window whose host answers each job with `problem`, and these origins signed in and refused.
+fn answering(store: &Arc<Store>, separate: bool, signed_in: Vec<String>, refused: Vec<String>, problem: DavProblem) -> (MailApp, Id, Sent) {
     let (mut a, id, sent) = app(store, separate);
     let seen = sent.clone();
     a.services.dav = Some(Box::new(move |job: DavJob| {
         seen.lock().unwrap().push(job.passwords.clone());
         let (send, receive) = std::sync::mpsc::channel();
-        let (signed_in, problem) =
-            if took { (vec![HOME.to_string()], mailcraft_model::DavProblem::None) } else { (vec![], mailcraft_model::DavProblem::WrongPassword) };
         let download = DavDownload {
             account: job.ask.account,
             email: job.ask.email.clone(),
             server: job.ask.server.clone(),
-            signed_in,
+            generation: job.ask.generation,
+            signed_in: signed_in.clone(),
+            refused: refused.clone(),
             problem,
             ..Default::default()
         };
@@ -190,6 +200,34 @@ fn signing_in(store: &Arc<Store>, separate: bool, took: bool) -> (MailApp, Id, S
         receive
     }));
     (a, id, sent)
+}
+
+/// With calendars on two servers, the one that refused its password has it forgotten. The other
+/// was never come to: its password stays, held and in the store.
+#[test]
+fn only_the_password_of_the_server_that_refused_it_is_forgotten() {
+    const OTHER: &str = "https://other.example.org";
+    for held in [true, false] {
+        let store = Arc::new(Store::default());
+        let (mut a, id, sent) = answering(&store, true, vec![], vec![OTHER.to_string()], DavProblem::WrongPassword);
+        let homes = [format!("{HOME}/cal/ada/"), format!("{OTHER}/cal/ada/")];
+        a.execute("account.davSet", json!({"id": id, "calendarHomes": homes, "separatePassword": true})).unwrap();
+        let account = a.session.mailbox.account(id).cloned().unwrap();
+        let (home, other) = (MailApp::dav_secret_key(&account, HOME).unwrap(), MailApp::dav_secret_key(&account, OTHER).unwrap());
+        store.set(&home, "good").unwrap();
+        store.set(&other, "bad").unwrap();
+        if held {
+            a.dav_passwords.insert((id, HOME.into()), "good".into());
+            a.dav_passwords.insert((id, OTHER.into()), "bad".into());
+        }
+        until_a_job(&mut a, &sent);
+        assert_eq!(sent.lock().unwrap()[0].len(), 2, "both went to the job");
+        assert_eq!((a.dav_password(id, HOME).as_deref(), a.dav_password(id, OTHER)), (Some("good"), None), "held {held}");
+        if !held {
+            until_forgotten(&mut a, &other);
+        }
+        assert_eq!(store.held.lock().unwrap().get(&home).map(String::as_str), Some("good"), "held {held}");
+    }
 }
 
 #[test]

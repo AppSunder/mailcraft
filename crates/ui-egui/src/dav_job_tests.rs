@@ -206,6 +206,8 @@ fn failing_job(a: &mut MailApp, problem: mailcraft_model::DavProblem) -> Arc<Mut
             server: job.ask.server.clone(),
             generation: job.ask.generation,
             problem,
+            // (It refuses what it was sent.)
+            refused: job.passwords.keys().cloned().collect(),
             ..Default::default()
         };
         send.send(DavDone { download }).unwrap();
@@ -560,6 +562,7 @@ fn held_job(a: &mut MailApp, problem: mailcraft_model::DavProblem, took: &[&str]
             generation: job.ask.generation,
             problem,
             signed_in: took.clone(),
+            refused: job.passwords.keys().filter(|origin| !took.contains(origin)).cloned().collect(),
             ..Default::default()
         };
         waiting.lock().unwrap().push((send, download));

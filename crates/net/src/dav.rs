@@ -247,6 +247,7 @@ struct Run<'a> {
     /// Bytes of documents taken in so far.
     raw: usize,
     signed_in: Vec<String>,
+    refused: Vec<String>,
     skipped: u32,
     wait: u64,
     /// The last request ([`Run::call`]) was answered at another address than the one it was
@@ -277,6 +278,7 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         raw: 0,
         more: false,
         signed_in: Vec::new(),
+        refused: Vec::new(),
         skipped: 0,
         wait: 0,
         redirected: false,
@@ -313,6 +315,7 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
     }
     out.wait = run.wait;
     out.signed_in = run.signed_in;
+    out.refused = run.refused;
     out.skipped = run.skipped;
     out
 }
@@ -345,6 +348,10 @@ impl Run<'_> {
         self.changes += 1;
         out.changes.push(change);
         Ok(())
+    }
+
+    fn push_gone(&mut self, out: &mut DavRead, hrefs: Vec<String>) -> Result<(), Fail> {
+        hrefs.into_iter().try_for_each(|href| self.push(out, DavChange { href, gone: true, ..Default::default() }))
     }
 
     fn skip(&mut self, count: usize) {
@@ -488,6 +495,7 @@ impl Run<'_> {
             match status::classify(&response, self.now) {
                 Verdict::Unauthorized => {
                     if sent_credential {
+                        self.refused.extend(self.sites.get(site).map(|held| held.key.clone()).filter(|key| !self.refused.contains(key)));
                         return Err(Fail::Stop(DavProblem::WrongPassword));
                     }
                     if !self.sites.get(site).is_some_and(|held| status::basic_may_answer(&response, &held.origin)) {
@@ -618,6 +626,10 @@ impl Run<'_> {
                 }
                 Delta::Afresh { sync: still } => {
                     sync = still;
+                    // (What it had brought is dropped, and is no part of what the run brings.)
+                    self.changes = self.changes.saturating_sub(out.changes.len());
+                    let raw = out.changes.iter().filter_map(|change| change.raw.as_ref()).map(String::len).sum();
+                    self.raw = self.raw.saturating_sub(raw);
                     *out = DavRead { href: coll.href.clone(), state: DavReadState::Read, ..Default::default() };
                 }
             }
@@ -726,8 +738,10 @@ impl Run<'_> {
         let mut gets = 0usize;
         let mut pages = 0usize;
         loop {
-            // (A page that can never be taken in whole, the first: by token there is no way on.)
-            let stuck = |pages: usize| if pages == 0 { Delta::Afresh { sync: true } } else { Delta::Short };
+            // (A page that can never be taken in whole, the first: by token there is no way on.
+            // After others, they stand, and the next run meets it first.)
+            let afresh = |pages: usize, sync: bool| if pages == 0 { Delta::Afresh { sync } } else { Delta::Short };
+            let stuck = |pages: usize| afresh(pages, true);
             if pages >= self.limits.pages.max(1) {
                 return Ok(Delta::Short);
             }
@@ -741,11 +755,11 @@ impl Run<'_> {
             }
             match status::classify(&response, self.now) {
                 Verdict::Multistatus => {}
-                Verdict::SyncTokenInvalid => return Ok(Delta::Afresh { sync: true }),
+                Verdict::SyncTokenInvalid => return Ok(stuck(pages)),
                 // A server that refuses the report (400, 403, 405, 501 and the like) is read by
                 // listing from now on; one that failed (5xx) may do it again later.
-                Verdict::Other(code) if code >= 500 && code != 501 => return Ok(Delta::Afresh { sync: true }),
-                _ => return Ok(Delta::Afresh { sync: false }),
+                Verdict::Other(code) if code >= 500 && code != 501 => return Ok(stuck(pages)),
+                _ => return Ok(afresh(pages, false)),
             }
             let Ok(ms) = self.multistatus(site, &response, &coll.href) else { return Ok(stuck(pages)) };
             self.skip(ms.skipped);
@@ -776,18 +790,20 @@ impl Run<'_> {
             if gone.len() > self.limits.changes {
                 return Ok(stuck(pages));
             }
-            // (The documents first: each that came is here at the next run, which asks for this
-            // page again and has fewer to fetch. The deletions then fit a run all together.)
-            let (at, deletions) = (out.changes.len(), gone.len());
-            if let Fetched::Partly = self.fetch(site, &coll.href, &wanted, &mut gets, out)? {
+            // The deletions first, so that nothing that happens to a document keeps them, and what
+            // goes makes room for what comes: those of what is here before any other, as they are
+            // not here at the next run, should it ask for this page again. But half a run's worth
+            // at most: the documents come then too, and once each of them is here, the rest fits.
+            // (An address that also changed is read, and not taken for gone after that.)
+            let changing: HashSet<&str> = wanted.iter().map(|(href, _)| href.as_str()).collect();
+            gone.retain(|href| !changing.contains(href.as_str()));
+            gone.sort_by_key(|href| !known.contains_key(href.as_str()));
+            let rest = gone.split_off(gone.len().min(self.limits.changes / 2));
+            self.push_gone(out, gone)?;
+            let fetched = self.fetch(site, &coll.href, &wanted, &mut gets, out)?;
+            self.push_gone(out, rest)?;
+            if let Fetched::Partly = fetched {
                 return Ok(Delta::Short);
-            }
-            for href in gone {
-                self.push(out, DavChange { href, gone: true, ..Default::default() })?;
-            }
-            // (Taken in before them, though: what goes makes room for what comes.)
-            if let Some(page) = out.changes.get_mut(at..).filter(|page| page.len() >= deletions) {
-                page.rotate_right(deletions);
             }
             // The page is in, whole.
             pages += 1;
