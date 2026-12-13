@@ -1707,8 +1707,9 @@ pub struct Session {
     /// the homes are listed again after an hour ([`crate::cmd::dav_sync`]). Never saved.
     pub dav_listed: std::collections::HashMap<Id, i64>,
     /// When each account's calendar server was last asked for anything (a Unix time that goes up
-    /// by at least one at each ask): the one asked longest ago is next, so that every account has its turn. Never saved.
-    pub dav_asked: std::collections::HashMap<Id, i64>,
+    /// by at least one at each ask): the one asked longest ago is next, so that every account has its turn.
+    /// And how many times, so that each of its calendars has its turn at being read first. Never saved.
+    pub dav_asked: std::collections::HashMap<Id, (i64, usize)>,
     /// Resources of a calendar server read in that no event here names, by account and address:
     /// one without an ETag (read again after a day, since nothing else shows that it changed) or
     /// one that gave no event (a to-do, a document that isn't a calendar), so that it is not
@@ -4823,6 +4824,8 @@ impl Session {
         // (A calendar server's read under way says only what is new since events that a calendar
         // put back hasn't, or that went with a change of zone: it isn't taken in, #209.)
         let mut behind: std::collections::BTreeSet<Id> = crate::undo::dav_back(&self.mailbox, &now).map(|(account, _)| account).collect();
+        // (What went may be gone from the server: whether it is there is asked at the next read.)
+        self.dav_listed.retain(|account, _| !behind.contains(account));
         if self.mailbox.zone != now.zone {
             behind.extend(self.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id));
             // (What was sent goes to the clock the events are by again: the zone is settled after.)
@@ -4833,6 +4836,13 @@ impl Session {
         for account in behind {
             let generation = self.dav_generation.entry(account).or_default();
             *generation = generation.wrapping_add(1);
+        }
+        // (A calendar of its server's that this mailbox lacks is asked for at once, not at the
+        // next listing in its turn.)
+        for c in now.calendars.iter().filter(|c| crate::cmd::remote::from_dav(&now, c)) {
+            if !self.mailbox.calendars.iter().any(|have| (have.origin.account, &have.origin.id) == (c.origin.account, &c.origin.id)) {
+                self.dav_listed.remove(&c.origin.account);
+            }
         }
         self.recount(&now);
         // The counts of the mailbox as it was, brought in step with what this puts back, under

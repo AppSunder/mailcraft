@@ -1998,8 +1998,14 @@ fn indented(ui: &mut Ui, by: i8, add: impl FnOnce(&mut Ui)) {
 ///    organizes, its cancellation (with a note), the answer to somebody else's invitation (with a
 ///    note), and declining an invitation that is being deleted (`decline`).
 /// 3. A change to the owner's own copy of somebody else's meeting, which nobody else hears of.
+///
+/// Nothing is asked about what the command refuses anyway: a change in a calendar that can only be
+/// read here ([`only_read`]).
 fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question> {
     use mailcraft_engine::cmd::calendar::{Mail, mail_of};
+    if only_read(app, id, params) {
+        return None;
+    }
     use mailcraft_engine::cmd::remote::keeper;
     let mb = &app.session.mailbox;
     let has = |key: &str| params.get(key).is_some_and(|v| !v.is_null());
@@ -2159,6 +2165,45 @@ pub(crate) fn server_tells_question(who: &str, series: bool, days: bool) -> Ques
         text = format!("{text} {whole}");
     }
     Question::new(tl!("Send a Response?"), text, tl!("Send the Response Now"), json!({"send": true}))
+}
+
+/// Whether the command would change what is in a calendar that can only be read here (a calendar
+/// server's, #209, say): it is refused, whatever the owner would answer. Opening an item changes
+/// nothing, and an answer is asked about where it goes: by mail for an invitation in a message,
+/// through the calendar server for its meeting ([`calendar_question`]).
+fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
+    use mailcraft_engine::cmd::calendar::{about_one, current_calendar, may_alter, may_delete, only_read, takes_new};
+    use mailcraft_engine::p;
+    if id == "ui.openWindow" || params.get("message").is_some_and(|m| !m.is_null()) {
+        return false;
+    }
+    let (s, makes) = (&app.session, matches!(id, "calendar.new" | "calendar.newMeeting"));
+    let set = names_a_set(app, id, params);
+    // What it changes: a copy leaves the items as they are.
+    let events: Vec<Id> = if makes || (id == "calendar.paste" && p::bool(params, "cut") != Some(true)) {
+        Vec::new()
+    } else if set {
+        set_items(app, id, params).into_iter().flatten().map(|item| item.id).collect()
+    } else {
+        p::id_strict(params, "id").ok().and_then(|id| id.or(s.sel.event)).into_iter().collect()
+    };
+    let events: Vec<_> = events.iter().filter_map(|id| s.mailbox.event(*id)).collect();
+    // And where it goes, for a command that puts it somewhere: not for a meeting that is said to be
+    // kept on this computer, nor for one occurrence, which stays with its series.
+    let into = match (id, p::id_strict(params, "calendar")) {
+        (_, Err(_)) => return false,
+        _ if makes && p::bool(params, "send") == Some(false) => None,
+        (_, Ok(None)) if makes => Some(current_calendar(s)),
+        ("calendar.edit", Ok(into)) => into.filter(|_| !events.iter().any(|e| about_one(s, e, params))),
+        (_, Ok(into)) => into.filter(|_| makes || id == "calendar.paste"),
+    };
+    let theirs = |e: &mailcraft_model::Event| id == "calendar.respond" && mailcraft_engine::cmd::dav_answers::is_theirs(s, e);
+    let refused = |e: &mailcraft_model::Event| match id {
+        "calendar.paste" => only_read(s, e.calendar),
+        "calendar.delete" if !set => may_delete(s, e).is_err(),
+        _ => !theirs(e) && may_alter(s, e).is_err(),
+    };
+    into.is_some_and(|calendar| if makes { !takes_new(s, calendar) } else { only_read(s, calendar) }) || events.into_iter().any(refused)
 }
 
 /// Whether a command is what an appointment's form saves: `calendar.edit` with everything the

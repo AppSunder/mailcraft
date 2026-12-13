@@ -71,6 +71,18 @@ fn a_calendars_server_is_asked_whether_it_sends_answers_and_is_never_taken_to() 
     assert!(s.seen().iter().all(|r| r.method != "OPTIONS"));
 }
 
+/// A first read that takes several runs: the question is asked in the first all the same, since the
+/// calendars are listed again only after an hour.
+#[test]
+fn the_question_is_asked_in_a_run_that_stops_at_its_limits() {
+    let s = server(true);
+    for n in 0..10 {
+        s.put_directly("work", &format!("{n}.ics"), &meeting("NEEDS-ACTION").replace("UID:m1", &format!("UID:n{n}"))).unwrap();
+    }
+    let out = run(&ask(true), &|_| Some(PASSWORD.to_string()), &s, 1_791_993_600, &Limits { changes: 4, ..Limits::default() });
+    assert_eq!((out.problem, schedules(&out, "Work")), (DavProblem::Limits, Some(true)));
+}
+
 /// A server that stumbles over one method: what it answers (`None`: the connection breaks), after
 /// handling the request or instead of it.
 struct Stumbles<'a> {

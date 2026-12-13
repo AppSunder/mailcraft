@@ -82,9 +82,9 @@ pub struct Seen {
     pub bare: bool,
 }
 /// Most events one resource is taken to hold (a series with its changed occurrences).
-const MAX_PER_RESOURCE: usize = 1_000;
+pub(super) const MAX_PER_RESOURCE: usize = 1_000;
 /// Most calendars a mailbox has (as for those made elsewhere).
-const MAX_CALENDARS: usize = 200;
+pub(crate) const MAX_CALENDARS: usize = 200;
 /// Longest line (a title, a place, a name, a category) and note kept of a server's event, and
 /// most categories, attendees and skipped days: as for a subscribed calendar.
 const MAX_LINE: usize = 500;
@@ -733,7 +733,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
                 && wanted.is_none_or(|id| id == a.id)
                 && !skip.contains(&a.id)
         })
-        .min_by_key(|a| (s.dav_asked.get(&a.id).copied().unwrap_or(i64::MIN), a.id))
+        .min_by_key(|a| (s.dav_asked.get(&a.id).map_or(i64::MIN, |(at, _)| *at), a.id))
         .ok_or_else(|| fail("no account has a calendar server"))?;
     let Some(server) = account.dav.as_ref() else { return Err(fail("no account has a calendar server")) };
     let now = s.now();
@@ -748,6 +748,11 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .filter(|state| held.contains(state.href.as_str()))
         .map(|state| DavAskCollection { href: state.href.clone(), sync_token: state.sync_token.clone(), ctag: state.ctag.clone(), known: Vec::new() })
         .collect();
+    // (Each calendar in its turn is the first: one that uses up what a run brings, every time,
+    // keeps none of the others waiting for good.)
+    let times = s.dav_asked.get(&account.id).map_or(0, |(_, times)| *times);
+    let first = times.checked_rem(collections.len()).unwrap_or(0);
+    collections.rotate_left(first);
     // What is here, by collection, in one look at the events: a read (and one that goes on after a
     // read that stopped short) fetches only what is new or changed. A resource the server gave no
     // ETag for is left out once a day, so that it is read again.
@@ -837,8 +842,8 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     };
     super::dav_answers::handed_out(s, &ask);
     // (After every other, even within one second.)
-    let turn = now.max(s.dav_asked.values().copied().max().map_or(i64::MIN, |last| last.saturating_add(1)));
-    s.dav_asked.insert(ask.account, turn);
+    let turn = now.max(s.dav_asked.values().map(|(at, _)| *at).max().map_or(i64::MIN, |last| last.saturating_add(1)));
+    s.dav_asked.insert(ask.account, (turn, times.wrapping_add(1)));
     Ok(json!({"ask": ask}))
 }
 
@@ -1207,6 +1212,14 @@ fn take_listing(
                 }
             }
             None if mailbox.calendars.len() < MAX_CALENDARS => {
+                // (Read from the start, whatever one before it was read up to: its state may have
+                // been kept when that calendar went, as 0.17.1 could.)
+                if let Some(d) = mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut())
+                    && let Some(c) = d.collections.iter_mut().find(|c| c.href == item.href)
+                {
+                    c.sync_token.clear();
+                    c.ctag.clear();
+                }
                 let color = item.color.unwrap_or_else(|| super::calendar::next_color(mailbox));
                 let id = mailbox.alloc_id();
                 let origin = Origin { account, id: item.href.clone(), ..Default::default() };

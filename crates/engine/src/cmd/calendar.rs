@@ -10,6 +10,8 @@ use super::{bad, fail, needs_message, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 #[cfg(test)]
+mod dav_commands_tests;
+#[cfg(test)]
 mod hostile_tests;
 mod invitation;
 #[cfg(test)]
@@ -145,7 +147,7 @@ pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<()
 /// Whether the event `e` may be changed or deleted here: refused for one in a calendar the account
 /// may only read, and for one in a copy of a calendar on the web (#209). What [`changing`] asks of
 /// one event and a batch asks of each of its items (`selection`), so that the two can't differ.
-fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
+pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
     // (A copy of a calendar on the web is read here, as one the account may only read is.)
     if kept_by(s, e).is_some() || s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
         // (A calendar server's event is checked for what may change when it is noted.)
@@ -170,12 +172,22 @@ fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
             "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server.",
         ));
     }
+    may_delete(s, &e)?;
+    Ok(Some(e))
+}
+
+/// Whether the event `e` may be deleted here: as [`may_alter`], but for one in a calendar server's
+/// calendar that may be written to, where a series can be deleted and not changed. For the command,
+/// and for whoever asks the owner first.
+pub fn may_delete(s: &Session, e: &Event) -> Result<(), CmdError> {
+    if !remote::dav_takes(s, e.calendar) {
+        return may_alter(s, e);
+    }
     if !e.attendees.is_empty() || e.origin.guest {
         return Err(fail("A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."));
     }
-    remote::dav_shown(s, &e)?;
-    document_kept(s, &e, true)?;
-    Ok(Some(e))
+    remote::dav_shown(s, e)?;
+    document_kept(s, e, true)
 }
 
 /// The change to an event that was `before` is made: its server is told, when it has one.
@@ -189,6 +201,19 @@ fn kept_by(s: &Session, e: &Event) -> Option<String> {
     remote::keeper(&s.mailbox, &e.origin).map(|a| remote::who(a).to_string())
 }
 
+/// Whether the calendar can only be read here, so that every command that would change what is in it
+/// is refused: whoever asks the owner something first asks nothing about one. (A calendar server's
+/// that takes appointments, [`takes_new`], is one all the same for what it is asked about: nothing
+/// is pasted into it or cut from it, and no other time is proposed for what it has.)
+pub fn only_read(s: &Session, calendar: Id) -> bool {
+    writable(s, calendar).is_err()
+}
+
+/// Whether a new event may be made in the calendar.
+pub fn takes_new(s: &Session, calendar: Id) -> bool {
+    remote::writable_for_new(s, calendar).is_ok()
+}
+
 /// Whether a calendar is one that an account's server keeps.
 pub(crate) fn served(s: &Session, calendar: Id) -> bool {
     s.mailbox.calendar(calendar).is_some_and(|c| remote::keeper(&s.mailbox, &c.origin).is_some())
@@ -198,6 +223,18 @@ pub(crate) fn served(s: &Session, calendar: Id) -> bool {
 fn own_calendar(s: &Session) -> Id {
     let own = s.mailbox.calendars.iter().find(|c| remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed());
     own.map_or(0, |c| c.id)
+}
+
+/// The days of the series `e` that were changed on their own, as they were read from an iCalendar
+/// file or a calendar server: each is an event of its calendar whose uid is the series', `#` and
+/// the `RECURRENCE-ID`. As many as a calendar server's series may have.
+pub(crate) fn changed_days<'a>(s: &'a Session, e: &Event) -> Vec<&'a Event> {
+    let (calendar, uid) = (e.calendar, e.uid.trim());
+    if e.recurrence.is_none() || uid.is_empty() {
+        return Vec::new();
+    }
+    let of = |other: &&Event| other.calendar == calendar && other.uid.rsplit_once('#').is_some_and(|(base, _)| base == uid);
+    s.mailbox.events.values().map(|other| other.as_ref()).filter(of).take(super::dav_sync::MAX_PER_RESOURCE).collect()
 }
 
 /// Which part of an event that repeats a command is about.
@@ -251,6 +288,12 @@ pub(crate) fn resolve_target(s: &Session, e: &Event, v: &Value) -> Result<Target
 /// What of an event a command is about, as the command reads it.
 pub(super) fn part(s: &Session, e: &Event, v: &Value) -> Result<Part, CmdError> {
     resolve_target(s, e, v).map(|resolved| resolved.part)
+}
+
+/// Whether the command is about one occurrence of the event, which stays in the series' calendar
+/// whatever `calendar` it names. For whoever asks the owner first.
+pub fn about_one(s: &Session, e: &Event, v: &Value) -> bool {
+    matches!(part(s, e, v), Ok(Part::One(_)))
 }
 
 /// The date the occurrence of the series' day `day` starts on here: what the owner is shown for
@@ -548,6 +591,9 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
     // says so; with nothing said, nothing is made.
     let people = if served(s, e.calendar) { e.attendees.len() } else { 0 };
     let kept_here = people > 0 && p::bool(v, "send") == Some(false);
+    if !kept_here {
+        remote::writable_for_new(s, e.calendar)?;
+    }
     if kept_here {
         e.calendar = own_calendar_or_new(s)?;
     } else if people > 0 && p::bool(v, "send") != Some(true) {
@@ -856,6 +902,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     } else if moved && served(s, e.calendar) {
         // One of the mailbox's own that goes into a server's calendar: a meeting is then one
         // the server sends invitations for.
+        writable(s, e.calendar)?;
         fits_server(s, &e)?;
         send = may_send(v, e.attendees.len(), TELLS_INVITE)?;
         if send {

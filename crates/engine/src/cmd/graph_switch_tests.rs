@@ -419,7 +419,7 @@ fn a_switched_account_has_no_calendar_and_contacts_server_of_its_own() {
     let dir = scratch("dav");
     s.path = Some(dir.join("mailbox.mailcraft"));
     s.dav_listed.insert(ids.account, 1);
-    s.dav_asked.insert(ids.account, 1);
+    s.dav_asked.insert(ids.account, (1, 1));
     s.dav_seen.insert(ids.account, Default::default());
     assert_eq!(answer(&mut s, ids.account, "switch").unwrap()["switched"], json!(true));
     assert!(s.mailbox.account(ids.account).unwrap().dav.is_none());

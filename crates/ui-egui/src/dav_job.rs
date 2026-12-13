@@ -38,6 +38,11 @@ use crate::{MailApp, now_ms};
 /// How long between two jobs when all is well, and the longest wait after trouble (milliseconds).
 const EVERY: f64 = 60_000.0;
 const LONGEST: f64 = 900_000.0;
+/// How long until the next job while an account has more than one run brings (milliseconds), and
+/// for how many such runs in a row: what an account's calendars hold here at most comes in fewer,
+/// and a server that has something new every time is then read in its turn.
+const SOON: f64 = 5_000.0;
+const MOST_SOON: u32 = 100;
 /// How long a server that refused the passwords it was given is left alone (milliseconds), unless
 /// the account has others by then.
 const REFUSED_FOR: f64 = 4.0 * 3_600_000.0;
@@ -85,6 +90,12 @@ pub(crate) struct DavSync {
     /// (nothing is sent again, so no lockout) until it has other passwords or settings, or for
     /// [`REFUSED_FOR`].
     pub(crate) refused: HashMap<Id, (u64, f64)>,
+    /// For each account whose last job needed a password it wasn't given: such a hash of what it was
+    /// given. Its back-off ends as soon as the account has other passwords.
+    needed: HashMap<Id, u64>,
+    /// For each account whose last job brought something and stopped at its limits: how many in a
+    /// row did.
+    more: HashMap<Id, u32>,
     /// The key of those hashes: this window's own, never written anywhere.
     key: RandomState,
     /// The settings the job in flight was asked under ([`mailcraft_model::DavServer::identity`]).
@@ -275,7 +286,8 @@ impl MailApp {
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
         let mut skip: Vec<Id> = Vec::new();
         for id in ids {
-            if self.dav.trouble.get(&id).is_some_and(|(_, next)| now < *next) {
+            let given = |needed: &u64| self.dav.mark(&self.dav_identity(id), &self.dav_passwords_of(id)) != *needed;
+            if self.dav.trouble.get(&id).is_some_and(|(_, next)| now < *next) && !self.dav.needed.get(&id).is_some_and(given) {
                 skip.push(id);
                 continue;
             }
@@ -323,6 +335,7 @@ impl MailApp {
     fn take_in_dav(&mut self, done: DavDone) {
         let download = done.download;
         let (account, mut problem, mut signed_in) = (download.account, download.problem, download.signed_in.clone());
+        let brought = download.collections.iter().any(|c| !c.changes.is_empty());
         let sent = std::mem::take(&mut self.dav.sent);
         let sent_under = std::mem::take(&mut self.dav.sent_under);
         // A job asked under settings that have changed since (another user name, server or
@@ -391,6 +404,11 @@ impl MailApp {
             }
         }
         let now = now_ms();
+        self.dav.needed.remove(&account);
+        if problem == DavProblem::NeedsPassword {
+            let mark = self.dav.mark(&sent_under, &sent);
+            self.dav.needed.insert(account, mark);
+        }
         if problem == DavProblem::WrongPassword {
             // Not held, not sent again (at every back-off: a lockout) until the owner gives
             // another, or for hours (a password changed on the server, a mistaken refusal). Only
@@ -426,6 +444,16 @@ impl MailApp {
         // That the account is full is said again once a run finds room (or the settings change).
         if problem != DavProblem::Full {
             self.dav.full_said.remove(&account);
+        }
+        // What is left comes soon.
+        let runs = self.dav.more.remove(&account).unwrap_or(0).saturating_add(1);
+        if problem == DavProblem::Limits && brought {
+            self.dav.more.insert(account, runs);
+        }
+        let mailbox = &self.session.mailbox;
+        self.dav.more.retain(|id, _| mailbox.account(*id).is_some_and(|a| a.dav.is_some()));
+        if self.dav.more.values().any(|runs| *runs <= MOST_SOON) {
+            self.dav.next = self.dav.next.min(now + SOON);
         }
         // (A run that stopped at its limits did what it could, and goes on at the next. So does
         // one that found the account full or met errors of the server's: held up, every other

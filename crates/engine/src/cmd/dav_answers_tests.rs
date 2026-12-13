@@ -920,3 +920,82 @@ fn a_changed_day_is_the_mails_whatever_zones_the_two_sides_write_it_in() {
         }
     }
 }
+
+/// Runs follow each other within seconds while a first read goes on: an answer the server took and
+/// doesn't show yet is not given up for that, only after its tries in their time.
+#[test]
+fn quick_runs_dont_use_up_the_tries_of_an_answer() {
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    accept(&mut s, "Review");
+    ask(&mut s, account);
+    apply(&mut s, account, None, Some(DavPutOver::Done), vec![]);
+    let mut later = |seconds: i64| {
+        s.clock.now = s.clock.now.map(|now| now + seconds);
+        assert!(ask(&mut s, account).answers.is_empty(), "never put again");
+        apply(&mut s, account, None, None, vec![change("\"1\"", &said("NEEDS-ACTION"))])["unanswered"].clone()
+    };
+    for n in 0..20 {
+        assert_eq!(later(5), json!([]), "run {n}");
+    }
+    let given_up = (0..super::dav_answers::MAX_TRIES).find(|_| later(60) != json!([]));
+    assert!(given_up.is_some(), "and not for ever");
+}
+
+/// A meeting on a calendar that a listing brought after a step of the owner's: undone, the step
+/// and the answer go and the calendar stays; done again, the one answer is there to send.
+#[test]
+fn an_answer_goes_and_comes_back_with_undo_on_a_calendar_that_came_after_a_step() {
+    let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+    let late = format!("{}late/", COLLECTION.trim_end_matches("work/"));
+    run(&mut s, "calendar.new", json!({"title": "Lunch", "start": "2026-11-20T12:00"}));
+    let mut both = listing(Some(true));
+    both.calendars.push(DavCalendar { href: late.clone(), name: "Late".into(), schedules: Some(true), ..Default::default() });
+    let account_now = s.mailbox.account(account).unwrap();
+    let (server, email) = (account_now.dav.as_ref().unwrap().identity(&account_now.email), account_now.email.clone());
+    let doc = said("NEEDS-ACTION").replace("SUMMARY:Review", "SUMMARY:Later");
+    let there = DavChange { href: format!("{late}m.ics"), etag: "\"1\"".into(), raw: Some(doc), gone: false };
+    let read = DavRead { href: late, state: DavReadState::Read, complete: true, sync_token: "t".into(), changes: vec![there], ..Default::default() };
+    let generation = s.dav_generation.get(&account).copied().unwrap_or(0);
+    let download = DavDownload { account, email, server, generation, listing: Some(both), collections: vec![read], ..Default::default() };
+    run(&mut s, "sync.applyDav", json!({"result": download}));
+    accept(&mut s, "Later");
+    for _ in 0..2 {
+        run(&mut s, "edit.undo", json!({}));
+    }
+    assert!(s.mailbox.events.values().all(|e| e.title != "Lunch") && s.mailbox.event_changes.is_empty());
+    assert_eq!(answer_of(&s, "Later"), Response::None);
+    for _ in 0..2 {
+        run(&mut s, "edit.redo", json!({}));
+    }
+    assert_eq!((answer_of(&s, "Later"), ask(&mut s, account).answers.len()), (Response::Accepted, 1));
+}
+
+/// The server names a changed day by the clock of another zone than the series': sent on and saved,
+/// the series has it on that very day, and doesn't skip it.
+#[test]
+fn a_series_sent_on_names_its_changed_day_as_the_server_does() {
+    // (Ten in New York is three in London.)
+    for (named, moved) in
+        [("TZID=Europe/London:20270614T150000", "Europe/London:20270615T110000"), ("TZID=Asia/Tokyo:20270614T230000", "Asia/Tokyo:20270616T090000")]
+    {
+        let doc = series("NEEDS-ACTION", "NEEDS-ACTION")
+            .replace("DTSTART:20261102T100000Z", "DTSTART;TZID=America/New_York:20270607T100000")
+            .replace("RECURRENCE-ID:20261109T100000Z", &format!("RECURRENCE-ID;{named}"))
+            .replace("DTSTART:20261110T100000Z", &format!("DTSTART;TZID={moved}"));
+        let (mut s, account, _kept) = with(&said("NEEDS-ACTION"));
+        (s.clock.offset, s.clock.zone) = (None, mailcraft_time::Zone::named("Europe/London"));
+        s.settle_zone();
+        apply(&mut s, account, None, None, vec![change("\"2\"", &doc)]);
+        let weekly = titled(&s, "Weekly").id;
+        run(&mut s, "calendar.forward", json!({"id": weekly, "to": "dana@example.org", "send": true}));
+        assert!(s.mailbox.event_changes.is_empty(), "nothing for the server");
+        let mail = s.mailbox.messages.values().find(|m| m.subject.starts_with("FW:")).unwrap();
+        let mailed = String::from_utf8_lossy(&mail.attachments[0].data).into_owned();
+        let saved = run(&mut s, "file.exportCalendar", json!({"id": weekly}));
+        let saved = String::from_utf8(crate::cmd::base64_decode(saved["data"].as_str().unwrap()).unwrap()).unwrap();
+        for text in [mailed, saved] {
+            assert!(text.contains("RECURRENCE-ID;TZID=America/New_York:20270614T100000\r\n") && !text.contains("EXDATE"), "{named}: {text}");
+            assert_eq!(text.matches("UID:s1\r\n").count(), 2, "{named}: {text}");
+        }
+    }
+}

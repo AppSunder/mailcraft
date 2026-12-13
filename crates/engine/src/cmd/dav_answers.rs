@@ -29,6 +29,9 @@ use crate::{CmdError, CmdResult, Session, p};
 
 /// An answer that still isn't seen on the server after this many tries is given up.
 pub(super) const MAX_TRIES: u32 = 5;
+/// Each at least this long (seconds) after the one before: runs follow each other within seconds
+/// while there is much to read, and a server may take a moment to show an answer.
+const TRY_EVERY: i64 = 30;
 /// And one whose calendar the server answers for, but never to the end, after this many runs and
 /// this long (seconds) between them: a server that is down often answers with errors, and is asked
 /// every minute. The time is added up from run to run, at most an hour for each, so that neither a
@@ -375,6 +378,12 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             (c.unread, c.unread_at, c.unread_for) = (0, None, 0);
         }
         let mut never_read = false;
+        // (While the answer is out, `retry_at` is when it may next count as not seen.)
+        let not_seen = |failures: &mut u32, next: &mut i64| {
+            if *next <= now {
+                (*failures, *next) = (failures.saturating_add(1), now.saturating_add(TRY_EVERY));
+            }
+        };
         let fate = match (c.out, seen) {
             // (A server may take a meeting off its calendar once it has the answer.)
             (Some(DavPutOver::Done), Look::Gone) => Fate::Through,
@@ -388,7 +397,7 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
                     Some(DavPutOver::NotNow) if same => Fate::Again,
                     // (Taken, and not seen yet: looked for again.)
                     Some(DavPutOver::Done) if same => {
-                        c.failures = c.failures.saturating_add(1);
+                        not_seen(&mut c.failures, &mut c.retry_at);
                         Fate::Waits
                     }
                     _ => Fate::Lost,
@@ -400,7 +409,7 @@ pub(super) fn settle(s: &mut Session, account: Id, download: &DavDownload, took:
             (Some(DavPutOver::Refused), Look::Nothing(true)) => Fate::Lost,
             (Some(_), Look::Nothing(whole)) => {
                 if outcome.is_none() && whole {
-                    c.failures = c.failures.saturating_add(1);
+                    not_seen(&mut c.failures, &mut c.retry_at);
                 } else if outcome.is_none() && reached(download.problem) {
                     c.unread = c.unread.saturating_add(1);
                     let since = now.saturating_sub(c.unread_at.unwrap_or(now)).clamp(0, UNREAD_STEP);

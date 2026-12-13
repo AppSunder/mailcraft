@@ -130,3 +130,75 @@ fn an_answer_given_up_is_kept_until_the_owner_has_seen_it() {
     a.note_sync_problems(account, &[], true);
     assert_eq!((kept(a), a.has_sync_problems()), (0, false));
 }
+
+/// What the owner is asked about a calendar server's events, with changes sent there and without:
+/// the answer to a meeting and to its invitation in the mail are, the first only where it can go;
+/// a series is never deleted before it is said that the whole of it is meant; and nothing is asked
+/// about what is refused.
+#[test]
+fn an_answer_keeps_its_question_and_what_is_refused_has_none() {
+    for writes in [true, false] {
+        let (mut a, event, _folder) = app(if writes { "asks-on" } else { "asks-off" }, true, "");
+        let (calendar, account) = a.session.mailbox.event(event).map(|e| (e.calendar, e.origin.account)).unwrap();
+        // A series of the owner's own there, with its document.
+        let doc = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:r\r\nDTSTART:20261201T180000Z\r\nDTEND:20261201T190000Z\r\nSUMMARY:Gym\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let have = a.session.mailbox.account(account).unwrap();
+        let change = DavChange { href: format!("{WORK}r.ics"), etag: "\"1\"".into(), raw: Some(doc.into()), gone: false };
+        let download = DavDownload {
+            account,
+            email: have.email.clone(),
+            server: have.dav.as_ref().unwrap().identity(&have.email),
+            generation: a.session.dav_generation.get(&account).copied().unwrap_or(0),
+            collections: vec![DavRead { href: WORK.into(), state: DavReadState::Read, complete: true, changes: vec![change], ..Default::default() }],
+            ..Default::default()
+        };
+        a.execute("sync.applyDav", json!({"result": download})).unwrap();
+        let gym = a.session.mailbox.events.values().find(|e| e.title == "Gym").unwrap().id;
+        let inbox = a.session.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+        let invite = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:m\r\nDTSTART:20261201T100000Z\r\nDTEND:20261201T110000Z\r\nSUMMARY:Board\r\n\
+ORGANIZER;CN=Bo:mailto:bo@example.org\r\nATTENDEE:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let mail = mailcraft_model::Message {
+            folder: inbox,
+            message_id: "i@example.org".into(),
+            from: mailcraft_model::Address::new("Bo", "bo@example.org"),
+            attachments: vec![mailcraft_model::Attachment::new("invite.ics", "text/calendar", invite.as_bytes().to_vec())],
+            ..Default::default()
+        };
+        let mail = a.session.mailbox.add_message(mail).unwrap();
+        if !writes {
+            a.session.switch_dav(None);
+        }
+        let mut asks = |id: &str, params: Value| {
+            a.session.sel.event = Some(gym);
+            a.session.sel.event_day = mailcraft_time::Date::new(2026, 12, 8);
+            let said = a.run(id, params);
+            (asked(&mut a).map(|(_, _, question)| question.title), said.is_err())
+        };
+        let refused = (None, true);
+        let only_on = |title: &str| if writes { (Some(title.to_string()), false) } else { refused.clone() };
+        let start = "2026-12-03T10:00";
+        assert_eq!(asks("calendar.respond", json!({"id": event, "response": "accept"})), only_on("Send a Response?"));
+        assert_eq!(asks("calendar.respond", json!({"message": mail, "response": "accept"})), (Some("Send a Response?".into()), false), "{writes}");
+        assert_eq!(asks("calendar.delete", json!({"id": gym})), only_on("Delete Recurring Item"));
+        assert_eq!(
+            asks("calendar.new", json!({"title": "New", "start": start, "attendees": "bo@example.org", "calendar": calendar})),
+            only_on("Send This Invitation?")
+        );
+        for (id, params) in [
+            ("calendar.delete", json!({"id": event})),
+            ("calendar.move", json!({"id": event, "start": start})),
+            ("calendar.move", json!({"id": gym, "start": start})),
+            ("calendar.edit", json!({"id": event, "title": "Other"})),
+            ("calendar.paste", json!({"items": [{"id": event}], "start": start, "cut": true})),
+            ("calendar.paste", json!({"items": [{"id": event}], "start": start, "calendar": calendar})),
+        ] {
+            assert_eq!(asks(id, params), refused, "{id}, {writes}");
+        }
+        assert!(a.session.mailbox.event_changes.is_empty(), "nothing before a yes");
+        // Forwarding goes by mail, and another time is never offered.
+        a.session.view.module = mailcraft_engine::Module::Calendar;
+        a.execute("calendar.select", json!({"id": event})).unwrap();
+        let home = crate::ribbon::describe_tab(&a, "Home");
+        assert!(!home.groups.iter().flat_map(|g| &g.items).any(|item| item.command.as_ref().is_some_and(|(id, _)| *id == "calendar.propose")));
+    }
+}

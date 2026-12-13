@@ -1585,7 +1585,7 @@ fn an_edit_that_drops_the_server_keeps_what_it_gave_as_the_mailboxs_own() {
             remote: format!("{COLLECTION}a.ics"),
             ..Default::default()
         });
-        s.dav_asked.insert(id, 1);
+        s.dav_asked.insert(id, (1, 1));
         s.dav_seen.entry(id).or_default();
         assert!(s.dav_listed.contains_key(&id), "{edit}");
         let generation = s.dav_generation.get(&id).copied().unwrap_or(0);
