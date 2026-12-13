@@ -1079,11 +1079,13 @@ pub(super) fn respond(s: &mut Session, v: &Value) -> CmdResult {
             };
             // (The copy keeps the instant its `RECURRENCE-ID` names, for when the server shows it; of a
             // whole-day series, midnight UTC of the day, also when the meeting is answered again.)
+            let of_whole_days =
+                with_uid(s, &invitation.event.uid, invitation.account, false).iter().any(|event| event.recurrence.is_some() && event.all_day);
             let original = match about {
                 About::Occurrence(series, day) if s.mailbox.event(series).is_some_and(|series| series.all_day) => {
                     Some(DateTime::at_midnight(day).to_timestamp(0))
                 }
-                About::Event(id) => s.mailbox.event(id).and_then(|have| have.origin.original).or(invitation.event.origin.original),
+                About::Event(id) if of_whole_days => s.mailbox.event(id).and_then(|have| have.origin.original).or(invitation.event.origin.original),
                 _ => invitation.event.origin.original,
             };
             let origin = Origin { original, ..Origin::default() };
