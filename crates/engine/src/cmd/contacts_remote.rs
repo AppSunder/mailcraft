@@ -124,10 +124,11 @@ pub(crate) fn note_contact(mailbox: &mut Mailbox, id: Id, server: Option<Contact
     let (change, origin) = match (&here, place, server) {
         (Some(_), Some((_, _, false)), _) => (None, None),
         (Some(_), Some((folder, account, true)), None) => {
-            // (A contacts server has the address of a new card chosen here.)
-            let in_dav = mailbox.account(account).is_some_and(mailcraft_model::Account::contacts_in_dav);
-            let place = mailbox.contact_folder(folder).filter(|_| in_dav).map(|f| super::dav_contacts_up::new_place(&f.remote)).unwrap_or_default();
-            let change = ContactChange { account, kind: ContactChangeKind::Create, contact: id, folder, place, ..Default::default() };
+            // (A contacts server had its card: it is made again.)
+            let again = here.as_ref().is_some_and(|c| {
+                !c.origin.id.is_empty() && mailbox.account(c.origin.account).is_some_and(mailcraft_model::Account::contacts_in_dav)
+            });
+            let change = ContactChange { account, kind: ContactChangeKind::Create, contact: id, folder, again, ..Default::default() };
             (Some(change), Some(Origin { account, ..Default::default() }))
         }
         (Some(c), Some((folder, account, true)), Some(s)) => {
@@ -188,6 +189,7 @@ fn put_note(mailbox: &mut Mailbox, at: Option<usize>, change: Option<ContactChan
                     if change.kind == ContactChangeKind::Create {
                         (change.unconfirmed, change.tried) = (old.unconfirmed, old.tried);
                         change.base = old.base.take();
+                        change.again |= old.again;
                         if change.folder == old.folder && !old.place.is_empty() {
                             change.place = std::mem::take(&mut old.place);
                         }
@@ -450,6 +452,20 @@ fn changed_there(merged: &mut Merged, c: &Contact) {
     }
 }
 
+/// The server took the card of contact `id` and has none of it: made again it could be there twice
+/// (a server may keep it under another address), so it is kept on this computer (one moved there
+/// goes back), and that is said.
+pub(super) fn kept_from(mailbox: &mut Mailbox, id: Id) -> Vec<String> {
+    let mut applied = ContactsApplied::default();
+    let at = mailbox.contact_changes.iter().position(|c| c.contact == id);
+    if let Some(note) = at.and_then(|at| mailbox.contact_changes.get_mut(at)) {
+        note.kind = ContactChangeKind::Create;
+    }
+    let error = "the server took its card, and has none of it".to_string();
+    give_up(mailbox, at, &mailcraft_model::contact_sync::ContactOutcome { error, ..Default::default() }, &mut applied);
+    applied.messages
+}
+
 /// The retry state of a note: kept when a download leaves what it says as it was.
 fn retry_state(change: &ContactChange) -> (u32, i64, bool, String) {
     (change.attempts, change.next_try, change.denied, change.error.clone())
@@ -650,6 +666,13 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         // (Nothing of the owner's waits but the news of a change taken back since.)
         let nothing_waits =
             |c: &ContactChange| c.contact == id && c.fields.is_empty() && c.unsure.as_deref().is_some_and(|u| !u.deleted) && !c.remote.is_empty();
+        let taken = |c: &ContactChange| c.contact == id && c.unsure.as_deref().is_some_and(|u| u.arrived);
+        if mailbox.contact_changes.iter().any(taken) {
+            let room = MAX_MESSAGES.saturating_sub(merged.messages.len());
+            merged.messages.extend(kept_from(mailbox, id).into_iter().take(room));
+            merged.updated += 1;
+            continue;
+        }
         mailbox.contact_changes.retain(|c| !nothing_waits(c));
         settled(mailbox, id);
         if not_sent(mailbox, id) {
@@ -659,6 +682,9 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 c.origin.change_key.clear();
             }
             let _ = note_contact(mailbox, id, None);
+            if owner_in_dav && let Some(note) = mailbox.contact_changes.iter_mut().find(|c| c.contact == id) {
+                note.again = true;
+            }
             merged.updated += 1;
         } else if mailbox.remove_contact(id).is_ok() {
             merged.removed += 1;

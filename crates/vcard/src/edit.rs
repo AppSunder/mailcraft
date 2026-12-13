@@ -11,7 +11,7 @@
 //!
 //! vCard 3.0 (RFC 2426) and 4.0 (RFC 6350); a 2.1 card is never changed.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::contact_sync::ContactField;
 use mailcraft_model::remote::RemoteContact;
@@ -25,6 +25,9 @@ use crate::write::{labeled, one_card, phone_type, place_type};
 
 /// Largest card given out, in bytes.
 const MAX_CARD: usize = 1 << 20;
+/// Most content lines of a card that is changed: a line is looked at several times, on the window's
+/// thread.
+const MAX_LINES: usize = 10_000;
 
 /// The card can't be changed as asked without losing something of it, or would be too large.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,10 +79,17 @@ pub fn new_card(c: &Contact, uid: &str, v4: bool) -> Result<String, CannotEdit> 
     if raw.len() <= MAX_CARD { Ok(raw) } else { Err(CannotEdit) }
 }
 
-/// The server's card `raw` with `fields` of it as `to` has them.
+/// The server's card `raw` with `fields` of it as `to` has them. One it reads as already stays as
+/// it is written: what is shown of it may be less than it says (a birthday without a year, a list
+/// of nicknames).
 pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Result<String, CannotEdit> {
+    // (Bytes that were no text: they would go back as this.)
+    if raw.contains(char::REPLACEMENT_CHARACTER) {
+        return Err(CannotEdit);
+    }
     let from = person(raw)?;
-    let before = tidy(&from);
+    let (before, wanted) = (tidy(&from), tidy(to));
+    let fields: BTreeSet<ContactField> = fields.iter().copied().filter(|f| f.differs(&before, &wanted)).collect();
     let has = |f: ContactField| fields.contains(&f);
     // (A note longer than is kept here would lose its end.)
     if has(ContactField::Notes) && from.notes.trim().chars().count() > before.notes.chars().count() {
@@ -119,7 +129,7 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
     let out = doc.write(raw.contains("\r\n"));
     // Read back: what was to change did, and nothing else did.
     let after = person(&out)?;
-    let expected = ContactField::merged(&want, &before, fields);
+    let expected = ContactField::merged(&want, &before, &fields);
     let same = ContactField::changed(&expected, &tidy(&after)).is_empty()
         && (&after.uid, &after.keys, after.favorite) == (&from.uid, &from.keys, from.favorite);
     if same && out.len() <= MAX_CARD { Ok(out) } else { Err(CannotEdit) }
@@ -317,6 +327,9 @@ impl Doc {
         let mut lines = Lines::new(text);
         let (mut rows, mut at) = (Vec::new(), 0usize);
         while let Some(logical) = lines.next_line(false) {
+            if rows.len() >= MAX_LINES {
+                return Err(CannotEdit);
+            }
             let end = text.len().saturating_sub(lines.left());
             let raw = text.get(at..end).ok_or(CannotEdit)?.to_string();
             at = end;
@@ -411,7 +424,9 @@ impl Doc {
     }
 
     fn birthday(&mut self, day: Option<&str>) {
-        let at = self.find("BDAY", |r| birthday(&r.value()).is_some());
+        // (One that can't be shown isn't what was taken away.)
+        let read = |r: &Row| birthday(&r.value()).is_some();
+        let at = self.find("BDAY", read).filter(|at| day.is_some() || self.rows.get(*at).is_some_and(read));
         self.set(at, "BDAY", day.unwrap_or_default(), &["X-APPLE-OMIT-YEAR", "CALSCALE"]);
     }
 
@@ -447,9 +462,10 @@ impl Doc {
     }
 
     /// What the line at `at` gives a contact, as it is kept here; none when it gives nothing.
-    fn item(&self, at: usize, property: &str) -> Option<Item> {
+    /// `labels` is the label line of each group.
+    fn item(&self, at: usize, property: &str, labels: &HashMap<&str, usize>) -> Option<Item> {
         let row = self.rows.get(at)?;
-        let label = self.label_row(row.group()).and_then(|i| self.rows.get(i)).map_or("", |r| r.text.as_str());
+        let label = labels.get(row.group()).and_then(|i| self.rows.get(*i)).map_or("", |r| r.text.as_str());
         let alone = crate::parse(&format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\n{}\r\n{label}\r\nEND:VCARD\r\n", row.text)).pop()?;
         items(&tidy(&alone), property).pop()
     }
@@ -461,27 +477,44 @@ impl Doc {
 
     /// A list of the card: the first `shown` lines that give an entry are its entries here, the
     /// rest of the property's lines stay as they are. Each entry wanted keeps the line it was read
-    /// from (its own, else the one in its place); the others go, with their group's own labels.
+    /// from: its own, else the one in its place. With fewer wanted than there were the places say
+    /// nothing: then the one line left with its label, and else a line of its own, never what
+    /// another line says of another entry (that it is the preferred one). The others go, with their
+    /// group's own labels.
     fn list(&mut self, property: &str, shown: usize, want: Vec<Item>) {
+        let mut labels: HashMap<&str, usize> = HashMap::new();
+        for (i, r) in self.rows.iter().enumerate().filter(|(_, r)| r.is("X-ABLABEL") && !r.group().is_empty()) {
+            labels.entry(r.group()).or_insert(i);
+        }
         let slots: Vec<(usize, Item)> = (0..self.rows.len())
             .filter(|i| self.rows.get(*i).is_some_and(|r| r.is(property)))
-            .filter_map(|i| self.item(i, property).map(|item| (i, item)))
+            .filter_map(|i| self.item(i, property, &labels).map(|item| (i, item)))
             .take(shown)
             .collect();
         let mut from: Vec<Option<usize>> = vec![None; want.len()];
         let mut used: HashSet<usize> = HashSet::new();
+        let fewer = want.len() < slots.len();
         for pass in 0..3 {
             for (j, item) in want.iter().enumerate() {
-                let Some(source) = from.get_mut(j).filter(|f| f.is_none()) else { continue };
-                let found = slots.iter().enumerate().find(|(k, (_, old))| {
+                if from.get(j).is_none_or(Option::is_some) {
+                    continue;
+                }
+                let left = |label: &str| want.iter().zip(&from).filter(|(w, f)| f.is_none() && w.label() == label).count();
+                let alone = pass == 2 && fewer && left(item.label()) == 1;
+                let mut found = slots.iter().enumerate().filter(|(k, (_, old))| {
                     !used.contains(k)
                         && match pass {
                             0 => old == item,
                             1 => old.same_value(item),
+                            _ if fewer => alone && old.label() == item.label(),
                             _ => *k == j,
                         }
                 });
-                if let Some((k, _)) = found {
+                let first = found.next();
+                if alone && found.next().is_some() {
+                    continue;
+                }
+                if let (Some((k, _)), Some(source)) = (first, from.get_mut(j)) {
                     used.insert(k);
                     *source = Some(k);
                 }

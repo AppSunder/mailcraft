@@ -62,6 +62,28 @@ pub struct DavKnown {
     pub etag: String,
 }
 
+/// Whether `tag` is one entity-tag (RFC 9110 §8.8.3) and no more: never a wildcard or a list.
+pub fn valid_entity_tag(tag: &str) -> bool {
+    if tag.len() > 1_024 {
+        return false;
+    }
+    let quoted = tag.strip_prefix("W/").unwrap_or(tag);
+    let bytes = quoted.as_bytes();
+    if bytes.len() < 2 || bytes.first() != Some(&b'"') || bytes.last() != Some(&b'"') {
+        return false;
+    }
+    let Some(opaque) = bytes.get(1..bytes.len() - 1) else {
+        return false;
+    };
+    opaque.iter().all(|b| matches!(*b, 0x21 | 0x23..=0x7e) || *b >= 0x80)
+}
+
+/// Whether a change can be made on the version `tag` names (`If-Match`): a strong entity-tag, as a
+/// weak one never matches (RFC 9110 §13.1.1).
+pub fn strong_entity_tag(tag: &str) -> bool {
+    valid_entity_tag(tag) && tag.starts_with('"') && tag.len() > 2
+}
+
 /// Most contacts one job sends something of.
 pub const MAX_WRITES: usize = 50;
 

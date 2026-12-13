@@ -189,6 +189,80 @@ fn a_new_card_has_its_uid_and_neither_keys_nor_the_favourite_mark() {
     assert_eq!(new_card(&c, "u-1", false), Err(CannotEdit));
 }
 
+fn all() -> BTreeSet<ContactField> {
+    ContactField::ALL.into_iter().collect()
+}
+
+/// A card made again or moved is written with every field: one it reads as already isn't touched,
+/// as what is shown of it may be less than it says.
+#[test]
+fn what_is_shown_as_less_than_it_says_stays_as_it_is_written() {
+    let card = CARD
+        .replace("N:Okafor", "N;SORT-AS=\"Okafor,Nadia\":Okafor")
+        .replace("UID:", "NICKNAME:Nadi,Doc\r\nUID:")
+        .replace("ORG:Example", "ORG;SORT-AS=\"Example\":Example");
+    for birthday in ["BDAY:--0412", "BDAY;VALUE=text:circa 1800", "BDAY;X-APPLE-OMIT-YEAR=1604:1604-04-12", "BDAY:1985-04"] {
+        let card = card.replace("UID:", &format!("{birthday}\r\nUID:"));
+        assert_eq!(edit_card(&card, &of(&card), &all()).unwrap(), card);
+        let out = edit_card(&card, &Contact { title: "Lead".into(), ..of(&card) }, &all()).unwrap();
+        assert_eq!(out, card.replace("END:VCARD", "TITLE:Lead\r\nEND:VCARD"), "{birthday}");
+    }
+    // A note longer than is kept here is no reason to refuse when it isn't what changed.
+    let long = CARD.replace("NOTE:", &format!("NOTE:{}", "n".repeat(100_001)));
+    assert!(edit_card(&long, &Contact { title: "Lead".into(), ..of(&long) }, &all()).is_ok());
+    // A birthday taken away is the one that was shown.
+    let two = CARD.replace("UID:", "BDAY:--0412\r\nBDAY:1985-04-12\r\nUID:");
+    let out = edit_card(&two, &Contact { birthday: None, ..of(&two) }, &all()).unwrap();
+    assert!(out.contains("BDAY:--0412\r\n") && !out.contains("1985"));
+}
+
+/// Bytes that were no text are in the copy as this character: written back, it would take their place.
+#[test]
+fn a_card_whose_bytes_were_not_text_is_not_edited() {
+    let card = CARD.replace("X-PHONETIC-LAST-NAME:o-KA-for", "X-PHONETIC-LAST-NAME:o-\u{fffd}");
+    assert_eq!(edit_card(&card, &Contact { title: "Lead".into(), ..of(&card) }, &all()), Err(CannotEdit));
+}
+
+/// The new number isn't the preferred one because the one before it was.
+#[test]
+fn an_entry_changed_while_another_goes_keeps_its_own_line() {
+    let (_, went, came) = edit(CARD, |c| {
+        c.phones.remove(0);
+        c.phones[0].value = "1".into();
+    });
+    assert_eq!((went.len(), came), (2, vec!["item3.TEL:1".to_string()]));
+    // Which of two alike it was can't be told: a line of its own.
+    let alike = CARD.replace("item3.TEL:", "TEL;type=CELL;X-NOTE=b:").replace("item3.X-ABLabel:_$!<Other>!$_\r\n", "");
+    let (out, ..) = edit(&alike, |c| {
+        c.phones.remove(0);
+        c.phones[0].value = "1".into();
+    });
+    assert!(out.contains("\r\nTEL;TYPE=CELL:1\r\n") && out.matches("TEL").count() == 1, "{out}");
+    // One added beside a changed one leaves each in its place.
+    let (_, _, came) = edit(CARD, |c| {
+        c.phones[0].value = "1".into();
+        c.phones.push(Labeled::new("home", "2"));
+    });
+    assert_eq!(came, ["TEL;type=CELL;type=VOICE;type=pref:1", "TEL;TYPE=HOME:2"]);
+}
+
+/// A card of as many grouped lines as fit is edited (or refused) in a moment: it is done on the
+/// window's thread.
+#[test]
+fn a_hostile_card_takes_no_time() {
+    let line = "a.TEL:\r\n";
+    let full = line.repeat(MAX_LINES - 10);
+    for filler in [full, line.repeat(MAX_CARD / line.len() - 20), (0..MAX_CARD / 40).map(|i| format!("g{i}.TEL:\r\ng{i}.X-ABLabel:L{i}\r\n")).collect()] {
+        let card = format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\n{filler}b.TEL:5\r\nb.X-ABLabel:Boat\r\nEND:VCARD\r\n");
+        let mut to = of(&card);
+        assert_eq!(to.phones.len(), 1);
+        to.phones[0].value = "6".into();
+        let start = std::time::Instant::now();
+        let _ = edit_card(&card, &to, &all());
+        assert!(start.elapsed() < std::time::Duration::from_secs(5), "{:?}", start.elapsed());
+    }
+}
+
 proptest::proptest! {
     #[test]
     fn a_change_is_made_whole_or_refused(junk in "(\\PC|[\n;:,\\\\\"=]){0,60}", name in "\\PC{0,20}", phone in "\\PC{1,20}", pick in 0usize..4) {

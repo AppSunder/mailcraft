@@ -319,12 +319,16 @@ pub struct ContactChange {
     /// Only a list read after that can say the server doesn't have it.
     #[serde(skip_serializing_if = "is_zero_time")]
     pub tried: Timestamp,
-    /// For a new contact of a contacts server (CardDAV): the address it is made at, chosen once
-    /// with the change, so that making it twice makes one. Empty for any other.
+    /// For a new contact of a contacts server (CardDAV): the address it is made at, chosen once as
+    /// it is first sent, so that making it twice makes one. Empty for any other.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub place: String,
-    /// What was handed out to be sent of it to a contacts server (CardDAV) with no answer yet: its
-    /// card is looked at before anything more is sent, and [`ContactChange::stands`] says what
+    /// For a new contact of a contacts server: a contacts server had a card of it before, with
+    /// more in it than is kept here, perhaps (an Undo of its deletion, a move).
+    #[serde(skip_serializing_if = "is_false")]
+    pub again: bool,
+    /// The one request of it handed out to a contacts server (CardDAV) with no answer yet: its card
+    /// is looked at before anything more is sent, a deletion too, and [`ContactChange::stands`] says what
     /// stands.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unsure: Option<Box<Unsure>>,
@@ -340,7 +344,7 @@ pub struct Unsure {
     /// That card, as it reads back: what the server has if it arrived.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<Box<Contact>>,
-    /// Its deletion was sent (after the card, if there is one).
+    /// Its deletion was sent, and no card.
     #[serde(skip_serializing_if = "is_false")]
     pub deleted: bool,
     /// The server said it took the card.
@@ -357,35 +361,36 @@ impl ContactChange {
     /// the owner's word only as far as it didn't arrive:
     /// - changed here since it was sent: here. (Taken back to what it was before is no change,
     ///   unless what was sent did arrive.)
-    /// - it arrived: the server's, be it what was sent or a later change there.
-    /// - it didn't: here, and it goes again.
-    ///
-    /// A card arrives whole or not at all: one field as it was sent says it did, one as it was
-    /// before, with none as it was sent, that it didn't. With neither, the server's stands, as a
-    /// change there may never be overwritten unseen.
+    /// - the server said it took it: the server's, be it what was sent or a later change there.
+    /// - nobody knows, and the field is as it was before it was sent: here, and it goes again.
+    ///   Nothing is overwritten that the owner didn't see.
+    /// - nobody knows, and it is neither: the server's stands, as a change there may never be
+    ///   overwritten unseen, and the owner is told.
     pub fn stands(&self, here: &Contact, theirs: &Contact) -> (BTreeSet<ContactField>, bool) {
         let Some((sent, card, arrived)) = self.unsure.as_deref().and_then(|u| Some((u.sent.as_deref()?, u.card.as_deref()?, u.arrived))) else {
             return (self.fields.clone(), false);
         };
         // (Of a new contact, whatever the server has under its address is what was sent, or later.)
         let base = self.base.as_deref().filter(|_| self.kind != ContactChangeKind::Create);
-        let changed: Vec<ContactField> = ContactField::ALL.into_iter().filter(|f| base.is_none_or(|b| f.differs(b, card))).collect();
-        let as_sent = changed.iter().any(|f| !f.differs(card, theirs));
-        let as_before = base.is_some_and(|b| changed.iter().any(|f| !f.differs(b, theirs)));
-        let (arrived, lost) = (arrived || base.is_none() || as_sent, !as_sent && as_before);
-        let lost = lost && !arrived;
+        let arrived = arrived || base.is_none();
+        let was_sent = |f: &ContactField| base.is_none_or(|b| f.differs(b, card));
+        // (A card arrives whole: one field as it was sent says it did, unless by chance.)
+        let as_sent = ContactField::ALL.iter().any(|f| was_sent(f) && !f.differs(card, theirs));
         let mut told = false;
         let stays = |f: &ContactField| {
+            let as_before = base.is_some_and(|b| !f.differs(b, theirs));
             if f.differs(here, sent) {
                 // Changed here since.
                 let back = base.is_some_and(|b| !f.differs(here, b));
-                return !back || !f.differs(card, theirs);
+                let stays = !back || arrived || as_sent;
+                told |= !stays && !as_before;
+                return stays;
             }
-            if !changed.contains(f) {
+            if !was_sent(f) || arrived || !f.differs(card, theirs) {
                 return false;
             }
-            told |= !arrived && !lost && f.differs(card, theirs);
-            lost
+            told |= !as_before;
+            as_before
         };
         (ContactField::ALL.into_iter().filter(stays).collect(), told)
     }

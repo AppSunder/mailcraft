@@ -137,8 +137,13 @@ fn move_one(mailbox: &mut Mailbox, id: Id, to: Id) -> Result<Option<Id>, CmdErro
     let moved = Contact { id: 0, folder: to, origin: Origin { account, ..Default::default() }, moved_from: if to == 0 { 0 } else { id }, ..c };
     let new = mailbox.add_contact(moved);
     mailbox.remove_contact(id)?;
+    // (Made from the card its contacts server has: more is in it than is kept here, perhaps.)
+    let from_dav = server.as_ref().and_then(|s| mailbox.account(s.origin.account)).is_some_and(mailcraft_model::Account::contacts_in_dav);
     note_contact(mailbox, id, server)?;
     note_contact(mailbox, new, None)?;
+    if from_dav && let Some(note) = mailbox.contact_changes.iter_mut().find(|n| n.contact == new) {
+        note.again = true;
+    }
     Ok(Some(new))
 }
 

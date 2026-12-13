@@ -1462,6 +1462,9 @@ fn a_lost_answer_is_said_and_the_write_is_not_sent_twice() {
         (507, DavWriteResult::Refused, DavProblem::None),
         (403, DavWriteResult::Refused, DavProblem::None),
         (409, DavWriteResult::Refused, DavProblem::None),
+        (423, DavWriteResult::NotSent, DavProblem::ServerErrors),
+        (425, DavWriteResult::NotSent, DavProblem::ServerErrors),
+        (408, DavWriteResult::Unsure, DavProblem::ServerErrors),
     ] {
         let wire = Lossy { server: &s, lose_answer: false, instead: Some((status, "/dav/card/owner/")) };
         let out = send(&s, &wire, vec![write(&s, DavWriteKind::Change, "a.vcf", &card("d"))]);
@@ -1483,6 +1486,24 @@ fn a_lost_answer_is_said_and_the_write_is_not_sent_twice() {
     let out = send(&s, &wire, vec![write(&s, DavWriteKind::Change, "a.vcf", &card("d"))]);
     assert_ne!(out.written[0].result, DavWriteResult::Written);
     assert_eq!(s.body_of("people", "a.vcf").unwrap(), card("b"));
+}
+
+/// A new card a server sends on to another address of its own goes there, once.
+#[test]
+fn a_new_card_goes_where_the_server_sends_it_on_to() {
+    let home = "https://dav.example.org/card/ada/people/";
+    let x = Scripted::new(|request| {
+        let there = request.url().ends_with("/card/moved/n.vcf");
+        match (request.method().as_str(), there) {
+            (_, false) => HttpResponse::new(307, Vec::new()).with_field("location", "/card/moved/n.vcf"),
+            ("PUT", true) => HttpResponse::new(201, Vec::new()),
+            _ => HttpResponse::new(200, card("n").into_bytes()).with_field("etag", "\"1\""),
+        }
+    });
+    let one = DavWrite { contact: 3, kind: DavWriteKind::Create, href: format!("{home}n.vcf"), collection: home.into(), raw: card("n"), ..Default::default() };
+    let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    assert_eq!((out.written[0].result, out.problem, x.seen.borrow().len()), (DavWriteResult::Written, DavProblem::None, 4));
 }
 
 #[test]

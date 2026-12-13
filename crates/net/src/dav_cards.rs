@@ -48,12 +48,12 @@ impl Run<'_> {
         }
         let put = match write.kind {
             DavWriteKind::Look => return self.read_back(site, write, out, DavWriteResult::Looked),
-            DavWriteKind::Create => {
-                let name = write.href.rsplit('/').next().and_then(|n| n.strip_suffix(".vcf")).unwrap_or_default().to_string();
-                self.call(site, &write.href, &move |ep, _| {
-                    ep.put_create(Kind::AddressBook, &write.collection, &name, &write.raw).map(|(_, request)| request)
-                })
-            }
+            // (At the address asked, or the one on the same origin the server sent it on to.)
+            DavWriteKind::Create => self.call(site, &write.href, &|ep, url| {
+                let (folder, file) = url.rsplit_once('/').unwrap_or_default();
+                let name = file.strip_suffix(".vcf").unwrap_or_default();
+                ep.put_create(Kind::AddressBook, &format!("{folder}/"), name, &write.raw).map(|(_, request)| request)
+            }),
             DavWriteKind::Change => {
                 self.call(site, &write.href, &|ep, url| ep.put_change(Kind::AddressBook, &write.collection, url, &write.etag, &write.raw))
             }
@@ -86,8 +86,13 @@ impl Run<'_> {
                 Ok(())
             }
             412 => self.read_back(site, write, out, DavWriteResult::Conflict),
-            // (The server's own trouble: it may have done what was asked all the same.)
-            500..=599 if !matches!(response.status(), 501 | 507) => {
+            // (Locked, or not now: it did nothing, and may later.)
+            423 | 425 => {
+                self.errors = true;
+                Ok(())
+            }
+            // (The server's own trouble, or it gave up waiting: it may have done what was asked.)
+            408 | 500..=599 if !matches!(response.status(), 501 | 507) => {
                 out.result = DavWriteResult::Unsure;
                 self.errors = true;
                 Ok(())

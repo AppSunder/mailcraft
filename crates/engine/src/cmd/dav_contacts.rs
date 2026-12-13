@@ -543,7 +543,10 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
         }
         room.put(change.href.clone(), size);
         download.contacts.push(remote);
-        let kept = cards.as_mut().is_none_or(|cards| cards.keep(href, &change.etag, raw));
+        // (Deleted or moved here and not yet there: the card it was deleted as stays, to make the
+        // moved one from and to see whether somebody changed it since.)
+        let going = s.mailbox.contact_changes.iter().any(|n| n.kind == ContactChangeKind::Delete && n.account == account && n.remote == href);
+        let kept = cards.as_mut().is_none_or(|cards| (going && cards.has(href)) || cards.keep(href, &change.etag, raw));
         s.dav_contacts.note(account, href, (change.etag.is_empty() || !kept).then(|| seen(false)));
     }
     // What a whole listing of the address book doesn't name is gone.
@@ -573,5 +576,6 @@ fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option
     took.updated += merged.updated;
     took.removed += merged.removed;
     took.skipped += merged.skipped;
+    took.messages.extend(merged.messages);
     Ok(all && !emptied)
 }
