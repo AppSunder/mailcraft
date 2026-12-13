@@ -27,6 +27,13 @@ fn a_part_of_a_card_several_or_none_says_nothing() {
     }
 }
 
+/// What comes after the card's end is no part of it, nor is what is before such a part all of it.
+#[test]
+fn a_card_with_something_after_its_end_says_nothing() {
+    assert_eq!(read_card("BEGIN:VCARD\nFN:Partial\nEND:VCARD\nFN:Trailing\nEND:VCARD"), ServerCard::Unreadable);
+    assert!(matches!(read_card(&format!("{ADA}\r\n \r\n")), ServerCard::Person(_)), "blank lines are nothing");
+}
+
 proptest::proptest! {
     #[test]
     fn any_text_is_read_without_a_panic(text in proptest::prelude::any::<String>()) {

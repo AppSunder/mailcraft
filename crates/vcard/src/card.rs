@@ -23,7 +23,7 @@ pub enum ServerCard {
 pub fn read_card(raw: &str) -> ServerCard {
     let trimmed = raw.trim_start_matches('\u{feff}').trim();
     let mut lines = Lines::new(trimmed);
-    let (mut first, mut last, mut cards, mut group) = (None, String::new(), 0usize, false);
+    let (mut first, mut last, mut cards, mut ends, mut group) = (None, String::new(), 0usize, 0usize, false);
     while let Some(line) = lines.next_line(false) {
         if line.trim().is_empty() {
             continue;
@@ -31,12 +31,13 @@ pub fn read_card(raw: &str) -> ServerCard {
         if let Some(line) = ContentLine::parse(&line) {
             let value = line.value.trim();
             cards = cards.saturating_add(usize::from(line.name == "BEGIN" && value.eq_ignore_ascii_case("VCARD")));
+            ends = ends.saturating_add(usize::from(line.name == "END" && value.eq_ignore_ascii_case("VCARD")));
             group |= matches!(line.name.as_str(), "KIND" | "X-ADDRESSBOOKSERVER-KIND") && value.eq_ignore_ascii_case("group");
         }
         first.get_or_insert_with(|| line.trim().to_ascii_uppercase());
         last = line;
     }
-    let whole = first.as_deref() == Some("BEGIN:VCARD") && last.trim().eq_ignore_ascii_case("END:VCARD") && cards == 1;
+    let whole = first.as_deref() == Some("BEGIN:VCARD") && last.trim().eq_ignore_ascii_case("END:VCARD") && (cards, ends) == (1, 1);
     if !whole {
         return ServerCard::Unreadable;
     }
