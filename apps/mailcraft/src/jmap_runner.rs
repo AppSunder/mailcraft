@@ -89,6 +89,8 @@ pub(crate) fn patience(kind: RequestKind) -> Duration {
         RequestKind::Upload => 300,
         // (The desktop app listens to no event source: the head of an answer alone, as a session's.)
         RequestKind::EventSource => 30,
+        // (As long as one downloaded directly.)
+        RequestKind::Picture => 30,
     })
 }
 

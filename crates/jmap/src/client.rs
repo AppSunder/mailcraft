@@ -227,6 +227,17 @@ impl Client {
         Ok(Some(HttpRequest::new(Method::Get, address, RequestKind::EventSource, self.credentials.authorization())))
     }
 
+    /// The HTTP request that has the server fetch the picture at `url`, an address a message gave
+    /// ([`EncryptedBodies::image_proxy`](crate::EncryptedBodies::image_proxy)). `None` when the server
+    /// doesn't offer to. The picture's address goes in as one value; the credentials travel in the
+    /// `Authorization` field, to the session's own origin.
+    pub fn picture_request(&self, url: &str) -> Result<Option<HttpRequest>, Error> {
+        let Some(server) = self.session.encrypted_bodies() else { return Ok(None) };
+        let Some(template) = server.image_proxy()? else { return Ok(None) };
+        let address = template.expand(&[("url", &crate::pictures::address(url)?)])?;
+        Ok(Some(HttpRequest::new(Method::Get, address, RequestKind::Picture, self.credentials.authorization())))
+    }
+
     /// Reads the response to a [`Client::upload_request`]: the id of the blob the server made of the octets
     /// (RFC 8620 §6.1 `blobId`).
     pub fn read_upload(&self, request: &HttpRequest, response: &HttpResponse) -> Result<Id, Error> {

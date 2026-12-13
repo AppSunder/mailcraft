@@ -17,6 +17,8 @@ mailcraft-model = { workspace = true }
 mailcraft-mime-model = { workspace = true }
 # The JMAP request, response and object types, shared with code outside the client.
 mailcraft-jmap-types = { workspace = true }
+# A picture's address, read as strictly as a link's before the server is asked to fetch it.
+mailcraft-link = { workspace = true }
 log = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
