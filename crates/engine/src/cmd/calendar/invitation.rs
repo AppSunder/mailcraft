@@ -184,11 +184,11 @@ fn tidy(mut event: Event, offset_at: &dyn Fn(Timestamp) -> i32) -> (Event, Optio
 }
 
 /// An event of a file the owner imports, cut to size as an invitation is. What the owner filed it
-/// under and the calendar it goes to are kept; a changed day of a series keeps its `<uid>#<day>`.
+/// under and the calendar it goes to are kept; a changed day of a series keeps its `<uid>#<day>`
+/// and the instant that names.
 pub(crate) fn tidy_imported(event: Event, offset_at: &dyn Fn(Timestamp) -> i32) -> Event {
     let categories = event.categories.clone();
     let (mut event, instance) = tidy(event, offset_at);
-    event.origin = Origin::default();
     if let Some((written, _)) = instance
         && !event.uid.is_empty()
     {
@@ -1227,17 +1227,22 @@ pub(super) fn forward_message(s: &Session, event: &Event, to: &[Address], note: 
         ..event.clone()
     };
     let series = item(event);
-    let here = remote::offset_of(s);
-    // (Such a day is an event whose uid is the series', `#` and its `RECURRENCE-ID`.)
+    // (Such a day is an event whose uid is the series', `#` and its `RECURRENCE-ID`, with the instant
+    // that names. One with only the uid may be anything, and stays here.)
     let of = |other: &&Event| {
-        let day = || other.uid.rsplit_once('#').is_some_and(|(uid, written)| uid == event.uid && instance_day(written, &here).is_some());
+        let day = || other.origin.original.is_some() && other.uid.rsplit_once('#').is_some_and(|(uid, _)| uid == event.uid);
         other.calendar == event.calendar && (event.private || !other.private) && day()
     };
+    let most = crate::cmd::dav_sync::MAX_PER_RESOURCE;
     let changed: Vec<Event> = if event.recurrence.is_some() && !event.uid.is_empty() {
-        s.mailbox.events.values().map(|other| other.as_ref()).filter(of).take(crate::cmd::dav_sync::MAX_PER_RESOURCE).map(item).collect()
+        s.mailbox.events.values().map(|other| other.as_ref()).filter(of).take(most + 1).map(item).collect()
     } else {
         Vec::new()
     };
+    // (Without some of them the file would only say that those days are skipped.)
+    if changed.len() > most {
+        return Err(fail("this series has too many changed days"));
+    }
     let now = s.now();
     // (With its times as the item has them: in its own zone, or the one the calendar is shown in.)
     let ics = mailcraft_ical::write_series(&series, &changed, &WriteOptions { method: "PUBLISH".into(), now }, Some(s.zone()));
