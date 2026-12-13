@@ -1704,3 +1704,48 @@ fn a_contact_whose_card_is_being_removed_is_this_computers() {
     let said = d.s.run("people.moveToFolder", &json!({"ids": [id], "folder": to})).unwrap_err().to_string();
     assert!(said.contains("still being sent"), "{said}");
 }
+
+/// A card that a server's pages name as deleted and then as there again, while something of the
+/// owner's waits for it: it is the card it was, and the change goes into it as ever, or the
+/// deletion to it.
+#[test]
+fn a_card_deleted_and_there_again_in_one_read_keeps_what_waits_for_it() {
+    let href = format!("{BOOK}ada.vcf");
+    let again = |d: &mut Desk| {
+        let gone = DavChange { href: href.clone(), gone: true, ..Default::default() };
+        let changes = vec![gone, d.server.now(&href)];
+        let read = DavRead {
+            href: BOOK.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: d.server.tags.to_string(),
+            changes,
+            ..Default::default()
+        };
+        d.take_in(DavDownload { collections: vec![read], ..Default::default() });
+        d.sound();
+    };
+    for (other, lost) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut d = desk(&format!("again-{other}-{lost}"));
+        d.set("title", "Chief");
+        if lost {
+            d.send(Wire::LostAnswer);
+        }
+        if other {
+            d.server.edit("NOTE:Old", "NOTE:Theirs");
+        }
+        again(&mut d);
+        assert_eq!(d.here().title, "Chief", "{other} {lost}");
+        d.settle_all();
+        let card = d.server.one().to_string();
+        assert!(card.contains("TITLE:Chief") && card.contains("X-PHONETIC-FIRST-NAME:AY-da"), "{other} {lost}: {card}");
+        assert!(card.contains(if other { "NOTE:Theirs" } else { "NOTE:Old" }), "{other} {lost}: {card}");
+        assert!(d.server.cards.contains_key(&href) && d.s.mailbox.contacts.len() == 1 && d.said.is_empty(), "{other} {lost}: {:?}", d.said);
+    }
+    let mut d = desk("again-deleted");
+    d.delete();
+    again(&mut d);
+    assert!(d.s.mailbox.contacts.is_empty());
+    d.settle();
+    assert!(d.server.cards.is_empty());
+}

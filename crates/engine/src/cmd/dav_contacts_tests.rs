@@ -324,3 +324,49 @@ fn a_read_that_got_part_of_the_way_goes_on_though_it_brought_nothing() {
         assert_eq!(next["collections"][0]["syncToken"] == token, goes_on, "{next}");
     }
 }
+
+/// A read that names one address more than once, on one page and on a later one: the last word
+/// stands. What is there again is the contact it was, with what only this computer keeps of it.
+#[test]
+fn the_last_word_on_an_address_named_twice_stands() {
+    let group = "BEGIN:VCARD\r\nVERSION:4.0\r\nKIND:group\r\nFN:Team\r\nEND:VCARD\r\n";
+    for (changes, left) in [
+        (vec![gone("a.vcf"), change("a.vcf", "\"1\"", &card("a", "Ada"))], vec!["Ada", "Bea"]),
+        (vec![gone("a.vcf"), change("a.vcf", "\"3\"", &card("a", "Ada Two"))], vec!["Ada Two", "Bea"]),
+        (vec![change("a.vcf", "\"3\"", &card("a", "Ada Two")), gone("a.vcf")], vec!["Bea"]),
+        (vec![gone("a.vcf"), change("a.vcf", "\"3\"", group)], vec!["Bea"]),
+        (
+            vec![change("c.vcf", "\"1\"", &card("c", "Cleo")), gone("c.vcf"), change("c.vcf", "\"2\"", &card("c", "Cleo Two"))],
+            vec!["Ada", "Bea", "Cleo Two"],
+        ),
+    ] {
+        let (mut s, id) = session();
+        first(&mut s, id);
+        let ada = s.mailbox.contacts.values().find(|c| c.name() == "Ada").unwrap().id;
+        s.mailbox.contact_mut(ada).unwrap().favorite = true;
+        apply(&mut s, id, None, vec![read(changes, false, true, "tok-2")]);
+        assert_eq!((names(&s), token(&s, id).as_str()), (left.iter().map(|n| n.to_string()).collect(), "tok-2"));
+        assert_eq!(s.mailbox.contact(ada).is_some_and(|c| c.favorite), left[0].starts_with("Ada"), "{left:?}");
+    }
+}
+
+/// A card the server fails with every time, beside a deletion that so comes again at every read:
+/// once that has nothing new, the address book is read in its quarter of an hour. While there is
+/// something new, it goes on at the next turn.
+#[test]
+fn a_card_that_always_fails_does_not_have_the_book_read_every_minute() {
+    let (mut s, id) = session();
+    first(&mut s, id);
+    for (changes, goes_on) in [
+        (vec![gone("b.vcf"), change("c.vcf", "\"1\"", &card("c", "Cleo"))], true),
+        (vec![gone("b.vcf"), change("d.vcf", "\"1\"", &card("d", "Dana"))], true),
+        (vec![gone("b.vcf")], false),
+    ] {
+        ask(&mut s, json!({"account": id}));
+        let mut brought = download(&s, id, None, vec![read(changes, false, false, "tok-1")]);
+        brought.problem = mailcraft_model::DavProblem::ServerErrors;
+        s.run("sync.applyDav", &json!({"result": brought})).unwrap();
+        assert_eq!(ask(&mut s, json!({})).is_object(), goes_on);
+    }
+    assert_eq!(names(&s), ["Ada", "Cleo", "Dana"]);
+}

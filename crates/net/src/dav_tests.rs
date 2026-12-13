@@ -547,6 +547,26 @@ fn an_address_that_is_both_deleted_and_changed_is_read() {
     }
 }
 
+/// Deleted on one page and there again on a later one, as the same version as was here: it is read.
+#[test]
+fn what_a_later_page_names_again_after_its_deletion_is_read() {
+    let x = Scripted::new(move |request| match kind(request) {
+        "sync" if String::from_utf8_lossy(request.body()).contains(">t1<") => multistatus(&format!(
+            "{}<d:response><d:href>/cal/work/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>t2</d:sync-token>",
+            gone("0.ics")
+        )),
+        "sync" => multistatus(&format!("{}<d:sync-token>t3</d:sync-token>", listing_of(2))),
+        "state" => multistatus(""),
+        _ => documents(request),
+    });
+    let out = run(&from_token(&["0.ics", "1.ics"]), &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let work = &out.collections[0];
+    assert!(work.complete && work.sync_token == "t3", "{work:?}");
+    // (The other one is as it was here: not asked for.)
+    let said: Vec<(bool, bool)> = work.changes.iter().map(|c| (c.gone, c.href.ends_with("/0.ics"))).collect();
+    assert_eq!(said, [(true, true), (false, true)], "{work:?}");
+}
+
 /// What a later page fails with doesn't throw away the pages before it: the next run goes on from
 /// there, and lists the collection when the failure is the first thing it meets.
 #[test]
