@@ -2,6 +2,7 @@
 /*
   X-Content-Type-Options: nosniff
   Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 
 /*.wasm
   Content-Type: application/wasm

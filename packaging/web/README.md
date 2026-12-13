@@ -1,6 +1,6 @@
 # Hosting MailCraft for the web
 
-`mailcraft-web-<version>.zip` (from the GitHub release, or `packaging/web/package.sh`) holds a
+`mailcraft-web-<version>.tar.gz` (from the GitHub release, or `packaging/web/package.sh`) holds a
 static site in `mailcraft-web-<version>/`:
 
 | File | What it is |
@@ -12,9 +12,30 @@ static site in `mailcraft-web-<version>/`:
 | `OFL-NotoSansGeorgian.txt` | The font's licence (SIL OFL 1.1), kept beside it |
 | `NOTICE` | Third-party notices, including the US English spelling dictionary |
 | `LICENSE-en_US-dictionary.txt` | That dictionary's copyright notice (SCOWL `en_US`, unmodified README) |
-| `_headers`, `.htaccess` | Sample header rules for Netlify/Cloudflare Pages and Apache |
+| `style.css` hashed as `style-<hash>.css`, `init-<hash>.js` | The page's style sheet and the script that starts the app: files of their own, so the page needs no inline script or style |
+| `manifest.json` | Every other file's SHA-256, sorted, and the version (see below) |
+| `_headers`, `.htaccess` | Sample header rules for Netlify/Cloudflare Pages and Apache, with the Content-Security-Policy below |
 
 There is no server-side code. Upload the folder's contents anywhere that serves static files.
+
+## Content-Security-Policy
+
+Nothing in the build loads anything from another origin, and the page has no inline script or
+style, so it runs under
+
+```
+default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+```
+
+`connect-src` needs widening only to the origins of the JMAP servers the site's owners use.
+
+## Checking the files
+
+`manifest.json` is `{"version": "…", "files": {"<path>": "<sha256>", …}}`: every file in the
+folder except itself, paths relative to the folder, sorted. The release notes carry the
+manifest's own SHA-256. To check a download or to sign it, see "Reproducible builds" in
+[docs/releasing.md](https://github.com/UCSLabs/mailcraft/blob/main/docs/releasing.md); a host adds
+its own detached signature as `manifest.json.minisig`.
 
 ## Any path works
 
@@ -79,6 +100,8 @@ Local test: `python3 -m http.server 8765` inside the folder, then open http://lo
   `allow-same-origin` there's no storage. Without `allow-downloads`, Save and Export (browser
   downloads) are blocked.
 - Don't send `X-Frame-Options: DENY` or a `frame-ancestors` CSP that excludes the embedding page.
+  The sample header files send `frame-ancestors 'none'`: to embed the app, replace it with the
+  embedding page's origin.
 
 ## JMAP accounts
 
