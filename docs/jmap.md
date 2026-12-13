@@ -18,6 +18,20 @@ to its server, and sends mail through it. The command line has no way to reach a
 - **A message comes whole** when you open it, before Reply, Reply All, Forward, saving it or one of
   its attachments, and in the background for the Inbox's forty newest (one larger than 10 MB waits
   until it is opened).
+- **A server that stores every message encrypted** (#1520) says so in its session, with the
+  capability `urn:mailcraft:params:jmap:encrypted-bodies` and the list of the properties it serves
+  of a message (`emailProperties`). It is asked for those alone: who a message is from and to, its
+  subject, dates, size and marks. (A list that can't be used, or one without the id, the blob, the
+  mailboxes, the marks, the size or the arrival date, stands for `id`, `blobId`, `threadId`,
+  `mailboxIds`, `keywords`, `size`, `receivedAt`, `sentAt`, `subject`, `from`, `to`, `messageId` and
+  `references`.) The rest is in the message, which comes down whole as any other does and is opened
+  as any Encrypted message is: in the desktop app, when you open it, with a key GnuPG has on
+  this computer. Then the list shows its first words and its paperclip, and its Cc and Reply-To are
+  shown; all of that is in memory only and goes when the app closes, or sooner when many others are
+  opened after it. Until then its row says neither. With no key at hand the message says that it
+  can't be opened and why, and stays as it is. What the server listed stays, also where the header
+  of the encrypted message says less. A search runs on this computer, as it does for every JMAP
+  account, and finds such a message by what the server lists of it, not by its encrypted text.
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
   and mail gone from a mailbox small enough to be read whole in a run (no more messages than
   Messages to download per folder, nor than the server takes in one request).
