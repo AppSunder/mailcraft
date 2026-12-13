@@ -128,7 +128,7 @@ pub use error::{BuildError, Error, LimitName, RequestProblem, Unusable};
 pub use host::{Host, HostScope};
 pub use http::{HttpExchange, HttpRequest, HttpResponse, Method, RequestKind, TransportError};
 pub use id::{Id, IdError};
-pub use mail::{failed_run, sync_mail};
+pub use mail::{Seal, failed_run, sync_mail, sync_mail_sealing};
 pub use redact::{Excerpt, Redactor};
 pub use request::{ApiRequest, CallId, ResultReference};
 pub use response::{ApiResponse, CallFailure, MethodError, MethodErrorKind, MethodResponse};

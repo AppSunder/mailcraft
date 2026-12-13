@@ -332,3 +332,44 @@ proptest! {
         }
     }
 }
+
+/// A server that stores messages encrypted (#1523) takes nothing in the clear to keep, sends the upload named
+/// beside the copy, and uses both uploads up.
+#[test]
+fn a_server_that_stores_messages_encrypted_takes_an_encrypted_copy_and_the_message_beside_it() {
+    let (stand_in, ids) = filled();
+    let says = json!({"emailImportArguments": ["header"], "emailSubmissionArguments": ["plaintextBlobId"]});
+    stand_in.with(|d| d.encrypted_bodies = Some(says.clone()));
+    let encrypted = b"From: ada@example.org\r\nMIME-Version: 1.0\r\nContent-Type: multipart/encrypted; protocol=\"application/pgp-encrypted\"; boundary=b\r\n\r\n\
+        --b\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n--b\r\nContent-Type: application/octet-stream\r\n\r\n\
+        -----BEGIN PGP MESSAGE-----\r\n\r\nAAAA\r\n-----END PGP MESSAGE-----\r\n--b--\r\n";
+    let blob = |octets: &[u8]| upload(&stand_in, octets).1["blobId"].as_str().unwrap().to_string();
+    let call = |using: Value, method: &str, mut args: Value| {
+        args["accountId"] = json!(ACCOUNT);
+        raw_using(&stand_in, using, json!([[method, args, "c0"]])).1["methodResponses"][0][1].clone()
+    };
+    let all = || json!([CORE, MAIL, SUBMISSION, CAPABILITY_ENCRYPTED_BODIES]);
+    let import = |using: Value, blob: &str, header: Value| {
+        call(using, "Email/import", json!({"emails": {"m": {"blobId": blob, "mailboxIds": {ids.sent.clone(): true}, "header": header}}}))
+    };
+    let kind = |answer: &Value, of: &str| answer["notCreated"][of]["type"].as_str().unwrap_or_default().to_string();
+    let (plain, copy) = (blob(&mail(ME, "bob@example.org")), blob(encrypted));
+    assert_eq!(kind(&import(all(), &plain, json!({})), "m"), "invalidEmail", "nothing in the clear is kept");
+    assert_eq!(kind(&import(all(), &copy, json!({"cc": []})), "m"), "invalidProperties", "what isn't listed isn't taken");
+    assert_eq!(kind(&import(json!([CORE, MAIL]), &copy, json!({})), "m"), "invalidProperties", "nor without the capability in use");
+    let made = import(all(), &copy, json!({"subject": "Lunch"}))["created"]["m"]["id"].as_str().unwrap().to_string();
+    assert_eq!(kind(&import(all(), &copy, json!({})), "m"), "blobNotFound", "used up");
+
+    let submit = |beside: Option<&str>| {
+        let mut submission =
+            json!({"emailId": made, "identityId": ids.me, "envelope": {"mailFrom": {"email": ME}, "rcptTo": [{"email": "bob@example.org"}]}});
+        if let Some(blob) = beside {
+            submission["plaintextBlobId"] = json!(blob);
+        }
+        call(all(), "EmailSubmission/set", json!({"create": {"s": submission}}))
+    };
+    assert_eq!(kind(&submit(None), "s"), "invalidProperties");
+    assert!(submit(Some(&plain))["created"]["s"]["id"].is_string());
+    assert_eq!(kind(&submit(Some(&plain)), "s"), "blobNotFound", "used up");
+    stand_in.with(|d| assert_eq!((d.submitted.len(), d.submitted[0].raw.clone()), (1, mail(ME, "bob@example.org"))));
+}

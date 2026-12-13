@@ -174,6 +174,8 @@ const ENCRYPTED_PROPERTIES: [&str; 13] =
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EncryptedBodies {
     email_properties: BTreeSet<String>,
+    import_header: bool,
+    submits_plaintext: bool,
 }
 
 impl EncryptedBodies {
@@ -187,13 +189,33 @@ impl EncryptedBodies {
         if !NEEDED_PROPERTIES.iter().all(|name| email_properties.contains(*name)) {
             email_properties = ENCRYPTED_PROPERTIES.iter().map(|name| (*name).to_owned()).collect();
         }
-        EncryptedBodies { email_properties }
+        let takes = |arguments: &str, name: &str| {
+            let listed = value.get(arguments).and_then(Value::as_array).into_iter().flatten().take(MAX_EMAIL_PROPERTIES);
+            listed.filter_map(Value::as_str).any(|listed| listed == name)
+        };
+        EncryptedBodies {
+            import_header: takes("emailImportArguments", "header"),
+            submits_plaintext: takes("emailSubmissionArguments", "plaintextBlobId"),
+            email_properties,
+        }
     }
 
     /// Whether `Email/get` may ask for `property`. Always so for the id, the blob, the mailboxes, the
     /// keywords, the size and the arrival date.
     pub fn serves(&self, property: &str) -> bool {
         self.email_properties.contains(property)
+    }
+
+    /// Whether `Email/import` takes a `header` beside the encrypted message: what the server may list of it
+    /// (`emailImportArguments`).
+    pub fn import_takes_header(&self) -> bool {
+        self.import_header
+    }
+
+    /// Whether `EmailSubmission/set` takes a `plaintextBlobId`: the message as it goes to others, uploaded by
+    /// itself (`emailSubmissionArguments`).
+    pub fn submission_takes_plaintext(&self) -> bool {
+        self.submits_plaintext
     }
 }
 

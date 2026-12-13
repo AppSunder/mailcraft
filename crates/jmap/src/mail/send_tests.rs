@@ -444,13 +444,12 @@ fn a_submission_the_server_refuses_holds_the_message_with_why_and_takes_the_copy
     let cases = [
         ("forbiddenFrom", "the server does not let this account send with that From address"),
         ("forbiddenMailFrom", "the server does not let this account send from its address"),
-        ("forbiddenToSend", "the server does not let this account send mail"),
         ("tooManyRecipients", "the message has more recipients than the server takes"),
         ("invalidRecipients", "the server says a recipient's address is not valid"),
         ("noRecipients", NO_RECIPIENTS),
         ("tooLarge", TOO_LARGE),
         ("overQuota", "the account is over its quota on the server"),
-        ("invalidEmail", "the server says the message is not one it can send"),
+        ("invalidEmail", "the server says the message is not one it can take"),
     ];
     for (kind, why) in cases {
         let (stand_in, _) = world();
@@ -461,6 +460,12 @@ fn a_submission_the_server_refuses_holds_the_message_with_why_and_takes_the_copy
         assert_eq!(stand_in.with(|d| (d.emails.len(), d.submitted.len())), (0, 0), "{kind}");
         assert_eq!(stand_in.calls()[2..5], ["Email/import", "EmailSubmission/set", "Email/set"], "{kind}");
         assert!(last(&pieces).whole && last(&pieces).errors.is_empty(), "{kind}");
+    }
+    // One that may have a limit behind it says what the server says of it, when it says anything.
+    for (says, why) in [("", ""), ("the limit is reached; try after 14:00 UTC", " now: the limit is reached; try after 14:00 UTC")] {
+        let (stand_in, _) = world();
+        stand_in.with(|d| d.refuse_submission = Some(("forbiddenToSend".into(), says.into())));
+        assert_eq!(sent_of(&send(&stand_in, vec![simple(41)])), [is(41, held(&format!("the server does not let this account send mail{why}")))]);
     }
     // An error the standard does not name: the server's words, cleaned of every address and of the secret.
     let (stand_in, _) = world();
@@ -480,7 +485,7 @@ fn a_submission_the_server_refuses_holds_the_message_with_why_and_takes_the_copy
     let (stand_in, _) = world();
     stand_in.with(|d| d.max_recipients = 1);
     let pieces = send(&stand_in, vec![outbox(41, message(&["bob@example.org", "carol@example.org"], &[], &[])), simple(42)]);
-    assert_eq!(sent_of(&pieces), [is(41, held("the message has more recipients than the server takes")), is(42, SendOutcome::Sent)]);
+    assert_eq!(sent_of(&pieces), [is(41, held("the message has more recipients than the server takes (1 at the most)")), is(42, SendOutcome::Sent)]);
     assert_eq!(stand_in.with(|d| (d.emails.len(), d.submitted.len())), (1, 1));
 }
 
@@ -495,7 +500,7 @@ fn a_blob_the_server_will_not_import_holds_the_message_and_sends_nothing() {
     // (Why the import failed is why: the submission only failed for want of it.)
     let sent = sent_of(&pieces);
     let SendOutcome::Held { lost: false, why } = &sent[0].outcome else { panic!("not held: {sent:?}") };
-    assert!(why.starts_with("the server would not take the message: no room for") && !why.contains(ME), "{why:?}");
+    assert_eq!(why, "the server would not take the message: the account is over its quota on the server");
     assert!(fake.args_of("Email/set").is_empty(), "nothing was imported, so nothing is taken away");
 
     // The import fails as a call, and the submission that needed it with it.

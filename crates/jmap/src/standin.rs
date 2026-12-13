@@ -143,6 +143,8 @@ pub struct Email {
     pub received: String,
     /// The message, as it was delivered.
     pub raw: Vec<u8>,
+    /// What an import said of it (`header`), which is then what is listed of it.
+    pub header: Option<Value>,
 }
 
 /// What may be shown of an email: not the message (mail is private, even a test's).
@@ -260,8 +262,14 @@ pub struct Data {
     /// The server stores every message encrypted: the session has the capability that says so, with this
     /// object, and `Email/get` serves the properties its `emailProperties` lists, or
     /// [`ENCRYPTED_PROPERTIES`] when that is no list of names, and refuses any other. The messages
-    /// themselves are the test's to deliver encrypted.
+    /// themselves are the test's to deliver encrypted. Such a server takes nothing but PGP/MIME in an import,
+    /// and an upload is used up by the import or the submission it was for (`standin/sending.rs`).
     pub encrypted_bodies: Option<Value>,
+    /// Every import is refused with the error of this `type` and `description`.
+    pub refuse_import: Option<(String, String)>,
+    /// The next imports and submissions of such a server find their uploads gone (`blobNotFound`), as one that
+    /// was started again finds them.
+    pub lose_uploads: usize,
     /// What the next requests to the API are answered with instead of being run, oldest first: `Some`
     /// refuses one with an HTTP status (429 and 503 are the ones a client waits out) and a `Retry-After`
     /// of that many seconds; `None` lets that one through.
@@ -342,6 +350,8 @@ impl Data {
             token: Some(TOKEN.into()),
             profile: Profile::standard(),
             encrypted_bodies: None,
+            refuse_import: None,
+            lose_uploads: 0,
             refuse_next: VecDeque::new(),
             drop_token_after: None,
             broken_mailboxes: BTreeMap::new(),
@@ -400,6 +410,7 @@ impl Data {
             keywords: keywords.iter().map(|k| k.to_string()).collect(),
             received: received.into(),
             raw: raw.to_vec(),
+            header: None,
         });
         self.version = self.version.saturating_add(1);
         self.mail_changed(true);
@@ -650,6 +661,7 @@ impl Data {
         };
         let known = |capability: &str| {
             matches!(capability, CORE | MAIL)
+                || (self.encrypted_bodies.is_some() && capability == CAPABILITY_ENCRYPTED_BODIES)
                 || (self.submission && capability == SUBMISSION)
                 || (self.contacts.on && capability == CONTACTS)
                 || (self.calendars.on && capability == CALENDARS)
@@ -711,9 +723,9 @@ impl Data {
             "Mailbox/set" => by_place::mailbox_set(&args, &self.state()),
             "Email/query" => self.email_query(&args),
             "Email/set" => self.email_set(&args),
-            "Email/import" => self.email_import(&args),
+            "Email/import" => self.email_import(&args, using.contains(&CAPABILITY_ENCRYPTED_BODIES)),
             "Identity/get" => self.identity_get(&args),
-            "EmailSubmission/set" => self.submission_set(&args),
+            "EmailSubmission/set" => self.submission_set(&args, using.contains(&CAPABILITY_ENCRYPTED_BODIES)),
             "Email/get" => self.email_get(&args),
             "Calendar/get" | "CalendarEvent/query" | "CalendarEvent/get" => self.calendars_method(name, &args),
             _ => self.contacts_method(name, &args),
@@ -1066,6 +1078,9 @@ fn email_json(email: &Email, properties: &[String]) -> Value {
             "preview" => json!(body.split_whitespace().collect::<Vec<&str>>().join(" ").chars().take(MAX_PREVIEW).collect::<String>()),
             "headers" => Value::Array(fields.iter().map(|(name, value)| json!({"name": name, "value": value})).collect()),
             "threadId" => json!(thread_of(email)),
+            listed if email.header.is_some() && EMAIL_PARSED.contains(&listed) => {
+                email.header.as_ref().and_then(|header| header.get(listed)).cloned().unwrap_or_default()
+            }
             parsed_property if EMAIL_PARSED.contains(&parsed_property) => parsed.as_ref().map_or(Value::Null, |m| parsed_field(parsed_property, m)),
             _ => continue,
         };

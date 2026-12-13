@@ -12,6 +12,7 @@ use mailcraft_model::{Address, Body, Message};
 use proptest::prelude::*;
 use serde_json::json;
 
+use super::sealed::CANT_TAKE;
 use super::*;
 use crate::connection::tests::any_json;
 use crate::fetch::fetch_messages;
@@ -105,21 +106,22 @@ fn every_step(says: Option<Value>) -> (StandIn, Vec<JmapMailResult>) {
     (stand_in, pieces)
 }
 
-/// Every step came to what it is for.
-fn all_done(pieces: &[JmapMailResult]) {
+/// Every step came to what it is for, and the message to `outcome`.
+fn all_done(pieces: &[JmapMailResult], outcome: &SendOutcome) {
     let last = pieces.last().unwrap();
     assert!(last.whole && last.errors.is_empty(), "{:?}", last.errors);
     let changes: Vec<&JmapOutcome> = pieces.iter().flat_map(|piece| &piece.changes).map(|done| &done.outcome).collect();
     assert_eq!(changes, [&JmapOutcome::Gone]);
     let sent: Vec<&SendOutcome> = pieces.iter().flat_map(|piece| &piece.sent).map(|done| &done.outcome).collect();
-    assert_eq!(sent, [&SendOutcome::Sent]);
+    assert_eq!(sent, [outcome]);
     assert!(last.threads.len() == 1 && !last.threads[0].thread.is_empty());
 }
 
 #[test]
 fn every_email_get_asks_only_for_what_the_server_lists() {
     let (stand_in, pieces) = every_step(own_list());
-    all_done(&pieces);
+    // (It says nothing of how it takes a message to send, so it is sent none: `sealed_tests`.)
+    all_done(&pieces, &SendOutcome::Held { lost: false, why: CANT_TAKE.into() });
     assert!(pieces.iter().all(|piece| piece.encrypted_bodies == Some(true)));
     let gets = gets(&stand_in);
     let listed = |name: &String| ENCRYPTED_PROPERTIES.contains(&name.as_str());
@@ -132,7 +134,6 @@ fn every_email_get_asks_only_for_what_the_server_lists() {
             vec!["blobId", "size"],
             vec!["id"],
             vec!["id", "blobId", "keywords", "mailboxIds", "size", "receivedAt", "threadId", "messageId", "subject", "from", "to", "sentAt"],
-            vec!["id", "blobId", "size", "mailboxIds"],
             vec!["id", "keywords", "mailboxIds"],
             vec!["id", "threadId"],
         ]
@@ -142,7 +143,7 @@ fn every_email_get_asks_only_for_what_the_server_lists() {
 #[test]
 fn a_server_without_the_capability_is_asked_what_it_always_was() {
     let (stand_in, pieces) = every_step(None);
-    all_done(&pieces);
+    all_done(&pieces, &SendOutcome::Sent);
     assert!(pieces.iter().all(|piece| piece.encrypted_bodies == Some(false)));
     let gets = gets(&stand_in);
     let kinds: BTreeSet<&Vec<String>> = gets.iter().collect();

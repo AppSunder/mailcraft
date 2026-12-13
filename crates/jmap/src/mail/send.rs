@@ -19,6 +19,17 @@
 //!    once), with `onSuccessUpdateEmail` taking `$draft` off again. (A server that takes one call to a
 //!    request is asked in two: the import, then the submission.)
 //!
+//! **To a server that stores every message encrypted** ([`EncryptedBodies`](crate::EncryptedBodies)), two blobs
+//! go up: the message encrypted to the owner's own key ([`super::sealed`]), which alone is imported, with what
+//! the server lists of it (`header`); and the message as it goes to others, which the submission names
+//! (`plaintextBlobId`) and nothing else does. Both are up before anything is imported, so that an upload that
+//! fails leaves no copy behind. Where the first can't be made (no key, a host that can't encrypt, a server that
+//! doesn't say it takes both arguments), the message is held and nothing of it goes up. An upload the server lost
+//! before its use (`blobNotFound`) is made once more, both of them, when the answer says nothing was sent.
+//! (No two encrypted copies are alike, so one a first run left is never found again: an import of one by itself
+//! whose answer is lost holds the message. One left by a run that ended between the import and the
+//! submission, on a server that takes one call to a request, stays in Sent with its draft mark.)
+//!
 //! **The message** is written by the program's own writer, without a `Bcc` field: who is named there is in
 //! the envelope only. Every recipient is checked before anything is asked (an address with a space, a line
 //! break, a control character or angle brackets in it is none, and the message is held), and so are the
@@ -83,12 +94,13 @@ use mailcraft_model::Message;
 use mailcraft_model::sync::{JmapMailResult, MAX_LISTED_FOLDERS, MAX_SENDS, SendDone, SendOutcome, SendUp};
 use serde_json::{Map, Value, json};
 
+use super::sealed::{Sealed, sealed};
 use super::{LIST_BYTES, Outcome, Run, Stop, arguments, get, mail_request, refusal, said};
 use crate::connection::unusable;
 use crate::fetch::{MESSAGE_NAME, MESSAGE_TYPE};
 use crate::{
-    ApiRequest, BuildError, CAPABILITY_MAIL, CAPABILITY_SUBMISSION, CallFailure, Error, Failure, HttpExchange, Id, MethodError, MethodErrorKind,
-    MethodResponse, Redactor, TransportError,
+    ApiRequest, BuildError, CAPABILITY_ENCRYPTED_BODIES, CAPABILITY_MAIL, CAPABILITY_SUBMISSION, CallFailure, Error, Failure, HttpExchange, Id,
+    MethodError, MethodErrorKind, MethodResponse, Redactor, TransportError,
 };
 
 /// Most recipients one message is sent to.
@@ -117,6 +129,11 @@ pub(super) const NOT_SIGNED: &str = "it was to be Digitally signed and wasn't, s
 pub(super) const NO_RECIPIENTS: &str = "the message has no recipients";
 pub(super) const BAD_RECIPIENT: &str = "a recipient's address isn't one mail can be sent to";
 pub(super) const TOO_MANY: &str = "the message has more recipients than can be sent to at once";
+/// Why a message whose copy may have been filed, and which did not go, is not tried again by itself.
+pub(super) const COPY_LOST: &str =
+    "the connection was lost while its copy was being filed, so it wasn't sent; a copy marked as a draft may be in Sent";
+/// An upload the server no longer has when it is to be used: nothing was made of it.
+const UPLOAD_LOST: &str = "the server lost what was uploaded before it could use it";
 pub(super) const TOO_LARGE: &str = "the message is larger than the server takes";
 
 /// Whether `email` is an address a message can be sent to or from, as it goes into an envelope: one `@`
@@ -206,14 +223,29 @@ pub(super) fn filing_of(answer: &Value) -> Option<String> {
     with_role("sent").or_else(|| with_role("drafts"))
 }
 
-/// The arguments of the `Email/import` that makes an email of the blob `blob` in `mailbox`.
-pub(super) fn import_arguments(account: &str, blob: &str, mailbox: &str) -> Value {
+/// A message on its way: what was uploaded of it, and who sends it to whom.
+struct Going<'a> {
+    /// The blob that is imported, and its octets.
+    blob: &'a str,
+    octets: &'a [u8],
+    /// Where that one is an encrypted copy ([`sealed`]): the blob of the message itself, which is submitted
+    /// and never imported, and what the server is told of the copy.
+    beside: Option<(&'a str, &'a Value)>,
+    identity: &'a str,
+    mailbox: &'a str,
+    to: &'a [String],
+}
+
+/// The arguments of the `Email/import` that makes an email of the blob of `going` in its mailbox.
+fn import_arguments(account: &str, going: &Going<'_>) -> Value {
+    let Going { blob, mailbox, beside, .. } = going;
     let mut mailboxes = Map::new();
     mailboxes.insert(mailbox.to_string(), Value::Bool(true));
-    json!({
-        "accountId": account,
-        "emails": {EMAIL: {"blobId": blob, "mailboxIds": mailboxes, "keywords": {"$seen": true, "$draft": true}}},
-    })
+    let mut email = json!({"blobId": blob, "mailboxIds": mailboxes, "keywords": {"$seen": true, "$draft": true}});
+    if let (Some((_, header)), Some(email)) = (beside, email.as_object_mut()) {
+        email.insert("header".to_string(), (*header).clone());
+    }
+    json!({"accountId": account, "emails": {EMAIL: email}})
 }
 
 /// How an email that was there before is filed, once it is sent, in the Sent (or Drafts) mailbox.
@@ -264,21 +296,22 @@ pub(super) fn sent_patch(filing: Option<&Filing>) -> Value {
 }
 
 /// The arguments of the `EmailSubmission/set` that sends the email `email` (an id, or `#` and the creation
-/// id of its import in the same request) as `identity`, from `from` to `to`, filing it as `filing` says,
+/// id of its import in the same request) as `going` has it, from `from`, filing it as `filing` says,
 /// when it says anything.
-pub(super) fn submission_arguments(account: &str, email: &str, identity: &str, from: &str, to: &[String], filing: Option<&Filing>) -> Value {
+fn submission_arguments(account: &str, email: &str, from: &str, going: &Going<'_>, filing: Option<&Filing>) -> Value {
+    let Going { identity, to, beside, .. } = going;
     let to: Vec<Value> = to.iter().map(|email| json!({"email": email, "parameters": null})).collect();
     let mut on_success = Map::new();
     on_success.insert(format!("#{SUBMISSION}"), sent_patch(filing));
-    json!({
-        "accountId": account,
-        "create": {SUBMISSION: {
-            "emailId": email,
-            "identityId": identity,
-            "envelope": {"mailFrom": {"email": from, "parameters": null}, "rcptTo": to},
-        }},
-        "onSuccessUpdateEmail": on_success,
-    })
+    let mut submission = json!({
+        "emailId": email,
+        "identityId": identity,
+        "envelope": {"mailFrom": {"email": from, "parameters": null}, "rcptTo": to},
+    });
+    if let (Some((message, _)), Some(submission)) = (beside, submission.as_object_mut()) {
+        submission.insert("plaintextBlobId".to_string(), json!(message));
+    }
+    json!({"accountId": account, "create": {SUBMISSION: submission}, "onSuccessUpdateEmail": on_success})
 }
 
 /// What the answers to the import and the submission of one message come to.
@@ -300,19 +333,30 @@ fn lost() -> SendOutcome {
     SendOutcome::Held { lost: true, why: String::new() }
 }
 
-/// Why the server would not make the submission, in plain words for the errors the standard names
-/// (RFC 8621 §7.5), else in the server's own, cleaned.
-fn submission_refusal(secrets: &Redactor, error: &Value) -> String {
+/// Why the server would not take the message or send it, in plain words for the errors the standard names
+/// (RFC 8621 §4.8 and §7.5), else in the server's own, cleaned.
+fn plain_refusal(secrets: &Redactor, error: &Value) -> String {
     let plain = match error.get("type").and_then(Value::as_str).unwrap_or_default() {
         "forbiddenFrom" => "the server does not let this account send with that From address",
         "forbiddenMailFrom" => "the server does not let this account send from its address",
+        // (Its own words say which limit was reached, and until when.)
+        "forbiddenToSend" if error.get("description").and_then(Value::as_str).is_some_and(|text| !text.trim().is_empty()) => {
+            return format!("the server does not let this account send mail now: {}", refusal(secrets, error));
+        }
         "forbiddenToSend" => "the server does not let this account send mail",
-        "tooManyRecipients" => "the message has more recipients than the server takes",
+        "tooManyRecipients" => {
+            let why = "the message has more recipients than the server takes";
+            return match error.get("maxRecipients").and_then(Value::as_u64) {
+                Some(most) => format!("{why} ({most} at the most)"),
+                None => why.to_string(),
+            };
+        }
         "noRecipients" => NO_RECIPIENTS,
         "invalidRecipients" => "the server says a recipient's address is not valid",
         "tooLarge" => TOO_LARGE,
         "overQuota" => "the account is over its quota on the server",
-        "invalidEmail" => "the server says the message is not one it can send",
+        "invalidEmail" => "the server says the message is not one it can take",
+        "blobNotFound" => UPLOAD_LOST,
         _ => return refusal(secrets, error),
     };
     plain.to_string()
@@ -411,7 +455,7 @@ pub(super) fn settled(
     match &imported {
         Ok(answer) => {
             if let Some(error) = of(answer, "notCreated", EMAIL) {
-                return is(held(format!("the server would not take the message: {}", refusal(secrets, &error))), None);
+                return is(held(format!("the server would not take the message: {}", plain_refusal(secrets, &error))), None);
             }
         }
         // Some of the import may have happened: what the submission's own answer says decides.
@@ -425,7 +469,7 @@ pub(super) fn settled(
     if let Ok(answer) = &submitted
         && let Some(error) = of(answer, "notCreated", SUBMISSION)
     {
-        return is(held(submission_refusal(secrets, &error)), orphan);
+        return is(held(plain_refusal(secrets, &error)), orphan);
     }
     match submitted {
         // Some of what the call asked happened, and it does not say what (RFC 8620 §3.6.2): the submission
@@ -564,16 +608,59 @@ impl<H: HttpExchange> Run<'_, H> {
         if u64::try_from(octets.len()).unwrap_or(u64::MAX) > limit {
             return (Some(held(TOO_LARGE)), None);
         }
-        // (The octets are kept: an email the server says it has already is compared with them.)
-        let blob = match self.connection.upload(MESSAGE_TYPE, octets.clone(), &self.secrets).await {
-            Ok(blob) => blob,
-            Err(error) => return self.not_uploaded(error),
+        let Some(server) = self.encrypted else {
+            // (The octets are kept: an email the server says it has already is compared with them.)
+            let blob = match self.upload(octets.clone()).await {
+                Ok(blob) => blob,
+                Err(fate) => return *fate,
+            };
+            return self.submit(&Going { blob: blob.as_str(), octets: &octets, beside: None, identity, mailbox, to: &to }).await;
         };
-        // Nothing is sent yet: a run stopped here leaves a blob the server forgets.
-        if let Err(stop) = self.check() {
-            return (None, Some(stop));
+        // A server that stores every message encrypted: it is given the copy to keep encrypted, and the message
+        // beside it to send. Without the copy it is given nothing (#1523).
+        let Sealed { octets: copy, header } = match sealed(server, self.seal, &self.request.email, &octets) {
+            Ok(sealed) => sealed,
+            Err(why) => return (Some(held(self.said(&why))), None),
+        };
+        if u64::try_from(copy.len()).unwrap_or(u64::MAX) > limit {
+            return (Some(held(TOO_LARGE)), None);
         }
-        let (outcome, stop, tidy) = self.submit(blob.as_str(), &octets, identity, mailbox, &to).await;
+        let mut again = true;
+        loop {
+            // (Encrypting may have taken a while.)
+            if let Err(stop) = self.check() {
+                return (None, Some(stop));
+            }
+            let blob = match self.upload(copy.clone()).await {
+                Ok(blob) => blob,
+                Err(fate) => return *fate,
+            };
+            let message = match self.upload(octets.clone()).await {
+                Ok(message) => message,
+                Err(fate) => return *fate,
+            };
+            let beside = Some((message.as_str(), &header));
+            let fate = self.submit(&Going { blob: blob.as_str(), octets: &copy, beside, identity, mailbox, to: &to }).await;
+            // An upload is gone once it is used, or after a while. Held for want of one, and not as one that
+            // may have gone, the message was not sent: both go up again, once.
+            match &fate {
+                (Some(SendOutcome::Held { lost: false, why }), None) if again && why.ends_with(UPLOAD_LOST) => again = false,
+                _ => return fate,
+            }
+        }
+    }
+
+    /// Upload `octets`; or what it means that it failed, or that the run was stopped meanwhile: nothing is sent
+    /// yet, and what was uploaded is a blob the server forgets.
+    async fn upload(&self, octets: Vec<u8>) -> Result<Id, Box<Fate>> {
+        let blob = self.connection.upload(MESSAGE_TYPE, octets, &self.secrets).await.map_err(|error| Box::new(self.not_uploaded(error)))?;
+        self.check().map_err(|stop| Box::new((None, Some(stop))))?;
+        Ok(blob)
+    }
+
+    /// Submit what was uploaded, and tidy up after it.
+    async fn submit(&self, going: &Going<'_>) -> Fate {
+        let (outcome, stop, tidy) = self.ask(going).await;
         let tidied = match tidy {
             Some(tidy) if self.check().is_ok() => self.tidy(tidy).await,
             _ => None,
@@ -617,17 +704,17 @@ impl<H: HttpExchange> Run<'_, H> {
         }
     }
 
-    /// Import the blob (of `octets`) and submit the email, in one request where the server takes two calls:
+    /// Import the blob and submit the email, in one request where the server takes two calls:
     /// what became of the message, why the sending ends here (if it does), and what is left to tidy up.
-    async fn submit(&self, blob: &str, octets: &[u8], identity: &str, mailbox: &str, to: &[String]) -> Step {
+    async fn ask(&self, going: &Going<'_>) -> Step {
         let account = self.account();
         let from = self.request.email.as_str();
-        let import = import_arguments(account, blob, mailbox);
+        let import = import_arguments(account, going);
         let failed = |error: BuildError| (None, Some(Stop::from(error)), None);
         if self.two_calls {
-            let built = submission_request(SUBMIT_BYTES).and_then(|mut request| {
+            let built = going_request(going).and_then(|mut request| {
                 let import = request.add_call("Email/import", arguments(&import)?)?;
-                let submission = submission_arguments(account, &format!("#{EMAIL}"), identity, from, to, None);
+                let submission = submission_arguments(account, &format!("#{EMAIL}"), from, going, None);
                 let submit = request.add_call("EmailSubmission/set", arguments(&submission)?)?;
                 Ok((request, import, submit))
             });
@@ -645,14 +732,15 @@ impl<H: HttpExchange> Run<'_, H> {
             let imported = answers.take_named(&import, "Email/import");
             let (submitted, rest, after) = answers.take_named_before_error(&submit, "EmailSubmission/set");
             // The server has the message already, and says the submission was not made for want of it.
-            if let Some(copy) = existing_of(&imported).filter(|_| not_made(&submitted)) {
+            // (Not an encrypted copy: no two are alike, so what it has is another.)
+            if let Some(copy) = existing_of(&imported).filter(|_| going.beside.is_none() && not_made(&submitted)) {
                 let refused = settled(&self.secrets, imported, submitted).outcome.unwrap_or_else(lost);
-                return self.submit_copy(&copy, blob, octets, identity, mailbox, to, refused).await;
+                return self.submit_copy(&copy, going, refused).await;
             }
             return self.concluded(imported, submitted, &rest, after.as_ref(), true, None);
         }
         // A server that takes one call to a request: the import first, which sends nothing.
-        let built = submission_request(SUBMIT_BYTES).and_then(|mut request| {
+        let built = going_request(going).and_then(|mut request| {
             let call = request.add_call("Email/import", arguments(&import)?)?;
             Ok((request, call))
         });
@@ -660,20 +748,27 @@ impl<H: HttpExchange> Run<'_, H> {
             Ok(built) => built,
             Err(error) => return failed(error),
         };
-        let imported = match self.post(&request).await {
+        let imported = match self.connection.call(&request, &self.secrets).await {
             Ok(mut answers) => answers.take_named(&call, "Email/import"),
-            Err(stop) => return (None, Some(stop), None),
+            // The server can't tell an encrypted copy filed twice, so one that may be there isn't filed again.
+            Err(error) if going.beside.is_some() => {
+                let (outcome, stop) = self.after_asking(error);
+                let copy_lost = |outcome| if outcome == lost() { held(COPY_LOST) } else { outcome };
+                return (outcome.map(copy_lost), stop, None);
+            }
+            Err(error) => return (None, Some(self.call_stop(error)), None),
         };
         let Some(email) = made_of(&imported) else {
             // Nothing was asked to go: the import says why, or the server answered nothing of use.
-            let copy = existing_of(&imported);
+            let copy = existing_of(&imported).filter(|_| going.beside.is_none());
             let refused = match settled(&self.secrets, imported, Err(CallFailure::Missing)) {
                 Settled { outcome: Some(SendOutcome::Held { lost: false, why }), .. } => held(why),
                 Settled { later: Some(later), .. } => return (None, Some(Stop::Down(later.into())), None),
+                _ if going.beside.is_some() => return (Some(held(COPY_LOST)), None, None),
                 _ => return (None, Some(Stop::Failed(unusable("the answer does not say what became of the message").into())), None),
             };
             return match copy {
-                Some(copy) => self.submit_copy(&copy, blob, octets, identity, mailbox, to, refused).await,
+                Some(copy) => self.submit_copy(&copy, going, refused).await,
                 None => (Some(refused), None, None),
             };
         };
@@ -682,7 +777,7 @@ impl<H: HttpExchange> Run<'_, H> {
         if let Err(stop) = self.check() {
             return (None, Some(stop), None);
         }
-        self.submit_email(&email, imported, identity, to, true, None).await
+        self.submit_email(&email, imported, going, true, None).await
     }
 
     /// The server would not import the message because it has it already, as the email `copy`. When that
@@ -694,8 +789,8 @@ impl<H: HttpExchange> Run<'_, H> {
     /// account, and another program may have moved it): once it is sent, it is filed in `mailbox` too, and
     /// left in the others, or moved into `mailbox` where the account lets an email lie in no more mailboxes
     /// than it lies in already ([`filing_for`]).
-    #[allow(clippy::too_many_arguments)]
-    async fn submit_copy(&self, copy: &str, blob: &str, octets: &[u8], identity: &str, mailbox: &str, to: &[String], refused: SendOutcome) -> Step {
+    async fn submit_copy(&self, copy: &str, going: &Going<'_>, refused: SendOutcome) -> Step {
+        let Going { blob, octets, mailbox, .. } = *going;
         if let Err(stop) = self.check() {
             return (None, Some(stop), None);
         }
@@ -725,7 +820,7 @@ impl<H: HttpExchange> Run<'_, H> {
         created.insert(EMAIL.to_string(), json!({"id": copy}));
         let mut imported = Map::new();
         imported.insert("created".to_string(), Value::Object(created));
-        self.submit_email(copy, Ok(imported), identity, to, false, filing.as_ref()).await
+        self.submit_email(copy, Ok(imported), going, false, filing.as_ref()).await
     }
 
     /// Whether the blob `blob` holds `octets` and nothing else: downloaded (RFC 8620 §6.2), with no more
@@ -751,13 +846,12 @@ impl<H: HttpExchange> Run<'_, H> {
         &self,
         email: &str,
         imported: Result<Map<String, Value>, CallFailure>,
-        identity: &str,
-        to: &[String],
+        going: &Going<'_>,
         ours: bool,
         filing: Option<&Filing>,
     ) -> Step {
-        let built = submission_request(SUBMIT_BYTES).and_then(|mut request| {
-            let submission = submission_arguments(self.account(), email, identity, self.request.email.as_str(), to, filing);
+        let built = going_request(going).and_then(|mut request| {
+            let submission = submission_arguments(self.account(), email, self.request.email.as_str(), going, filing);
             let call = request.add_call("EmailSubmission/set", arguments(&submission)?)?;
             Ok((request, call))
         });
@@ -838,5 +932,15 @@ impl<H: HttpExchange> Run<'_, H> {
 fn submission_request(most: usize) -> Result<ApiRequest, BuildError> {
     let mut request = mail_request(most)?;
     request.using(CAPABILITY_SUBMISSION)?;
+    Ok(request)
+}
+
+/// [`submission_request`] for the import and the submission of `going`: with the capability their arguments
+/// for an encrypted copy belong to, where there is one.
+fn going_request(going: &Going<'_>) -> Result<ApiRequest, BuildError> {
+    let mut request = submission_request(SUBMIT_BYTES)?;
+    if going.beside.is_some() {
+        request.using(CAPABILITY_ENCRYPTED_BODIES)?;
+    }
     Ok(request)
 }

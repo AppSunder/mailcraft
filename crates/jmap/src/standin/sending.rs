@@ -21,6 +21,12 @@
 //!   what was submitted is kept for the test to look at ([`Data::submitted`](super::Data::submitted)).
 //!   `onSuccessUpdateEmail` and `onSuccessDestroyEmail` are done for each submission made, and answered with
 //!   an `Email/set` response of the same call, as the standard has it.
+//! - **A server that stores messages encrypted** ([`Data::encrypted_bodies`](super::Data::encrypted_bodies)).
+//!   An import takes a `header` where the capability's `emailImportArguments` lists it, and PGP/MIME only
+//!   (`invalidEmail`); a submission must name the message to send by `plaintextBlobId` where
+//!   `emailSubmissionArguments` lists it, and it is that upload that is submitted. Both want
+//!   the capability in `using`. An import and a submission use their upload up: named again, it is
+//!   `blobNotFound`.
 //! - **Trouble on demand.** [`Data::refuse_submission`](super::Data::refuse_submission) makes every
 //!   submission fail with an error, and [`Data::refuse_next_upload`](super::Data::refuse_next_upload) answers
 //!   the next uploads with a status.
@@ -84,7 +90,30 @@ fn sends_as(identity: &str, email: &str) -> bool {
     identity.strip_prefix("*@").is_some_and(|of| domain.is_some_and(|domain| of.eq_ignore_ascii_case(domain)))
 }
 
+/// What an import's `header` may say.
+const HEADER: [&str; 6] = ["subject", "from", "to", "sentAt", "messageId", "references"];
+
+/// Whether `raw` is PGP/MIME: `multipart/encrypted` with an OpenPGP message in it (RFC 3156 §4).
+fn is_pgp_mime(raw: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(raw);
+    mailcraft_mime_model::is_encrypted(raw) && text.contains("application/pgp-encrypted") && text.contains("-----BEGIN PGP MESSAGE-----")
+}
+
 impl Data {
+    /// Whether the capability of a server that stores messages encrypted lists `name` among `arguments`.
+    fn takes(&self, arguments: &str, name: &str) -> bool {
+        let listed = self.encrypted_bodies.as_ref().and_then(|says| says.get(arguments)).and_then(Value::as_array);
+        listed.is_some_and(|names| names.iter().any(|listed| listed.as_str() == Some(name)))
+    }
+
+    /// The upload `blob` is gone, when the test has the next ones lost.
+    fn lose_upload(&mut self, blob: &str) {
+        if self.encrypted_bodies.is_some() && self.lose_uploads > 0 {
+            self.lose_uploads = self.lose_uploads.saturating_sub(1);
+            self.uploads.remove(blob);
+        }
+    }
+
     /// One more identity the account may send as (`ada@example.org`, or `*@example.org`): its id.
     pub fn identity(&mut self, email: &str) -> String {
         let id = self.id("I");
@@ -132,7 +161,7 @@ impl Data {
     }
 
     /// `Email/import` (RFC 8621 §4.8): an email of each blob named.
-    pub(super) fn email_import(&mut self, args: &Map<String, Value>) -> Outcome<Value> {
+    pub(super) fn email_import(&mut self, args: &Map<String, Value>, ours: bool) -> Outcome<Value> {
         allow_only(args, &["accountId", "ifInState", "emails"])?;
         account(args)?;
         let old = self.state();
@@ -145,7 +174,7 @@ impl Data {
         }
         let (mut created, mut not_created) = (Map::new(), Map::new());
         for (creation, email) in emails {
-            match self.import(email) {
+            match self.import(email, ours) {
                 Ok(made) => {
                     self.created.insert(creation.clone(), made.id.clone());
                     created.insert(
@@ -164,13 +193,23 @@ impl Data {
     }
 
     /// The email one entry of an import makes, or the error it is refused with.
-    fn import(&mut self, email: &Value) -> Result<Email, Value> {
+    /// (`ours`: the request names the capability of a server that stores messages encrypted.)
+    fn import(&mut self, email: &Value, ours: bool) -> Result<Email, Value> {
         let wrong = |property: &str| json!({"type": "invalidProperties", "description": "what an import needs is missing or wrong", "properties": [property]});
         let entry = email.as_object().ok_or_else(|| wrong("blobId"))?;
-        if let Some(other) = entry.keys().find(|key| !["blobId", "mailboxIds", "keywords", "receivedAt"].contains(&key.as_str())) {
+        if let Some((kind, description)) = &self.refuse_import {
+            return Err(set_error(kind, description));
+        }
+        let header = ours && self.takes("emailImportArguments", "header");
+        let known = |key: &str| ["blobId", "mailboxIds", "keywords", "receivedAt"].contains(&key) || (header && key == "header");
+        if let Some(other) = entry.keys().find(|key| !known(key)) {
             return Err(wrong(&other.chars().take(40).collect::<String>()));
         }
         let blob = entry.get("blobId").and_then(Value::as_str).ok_or_else(|| wrong("blobId"))?;
+        self.lose_upload(blob);
+        if self.encrypted_bodies.is_some() && !self.uploads.contains_key(blob) {
+            return Err(json!({"type": "blobNotFound", "notFound": [blob]}));
+        }
         let raw =
             self.uploads.get(blob).or_else(|| self.emails.iter().find(|e| e.blob == blob).map(|e| &e.raw)).cloned().ok_or_else(|| wrong("blobId"))?;
         let mailboxes = entry.get("mailboxIds").and_then(truths).ok_or_else(|| wrong("mailboxIds"))?;
@@ -189,12 +228,23 @@ impl Data {
         {
             return Err(json!({"type": "alreadyExists", "description": "the account has this email already", "existingId": has.id}));
         }
+        if self.encrypted_bodies.is_some() && !is_pgp_mime(&raw) {
+            return Err(set_error("invalidEmail", "only an encrypted message is kept here"));
+        }
+        let header = match entry.get("header") {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(says)) if says.keys().all(|key| HEADER.contains(&key.as_str())) => entry.get("header").cloned(),
+            Some(_) => return Err(wrong("header")),
+        };
         let received = match entry.get("receivedAt") {
             None | Some(Value::Null) => self.now.clone(),
             Some(Value::String(at)) if mailcraft_time::iso_to_timestamp(at, 0).is_some() => at.clone(),
             Some(_) => return Err(wrong("receivedAt")),
         };
-        Ok(Email { id: self.id("E"), blob: blob.to_string(), mailboxes, keywords, received, raw })
+        if self.encrypted_bodies.is_some() {
+            self.uploads.remove(blob);
+        }
+        Ok(Email { id: self.id("E"), blob: blob.to_string(), mailboxes, keywords, received, raw, header })
     }
 
     /// `Identity/get` (RFC 8621 §6.1).
@@ -236,7 +286,7 @@ impl Data {
 
     /// `EmailSubmission/set` (RFC 8621 §7.5): submissions are made, and what is to become of their emails
     /// is done.
-    pub(super) fn submission_set(&mut self, args: &Map<String, Value>) -> Outcome<Value> {
+    pub(super) fn submission_set(&mut self, args: &Map<String, Value>, ours: bool) -> Outcome<Value> {
         allow_only(args, &["accountId", "ifInState", "create", "update", "destroy", "onSuccessUpdateEmail", "onSuccessDestroyEmail"])?;
         account(args)?;
         let old = self.state();
@@ -263,7 +313,7 @@ impl Data {
         // The submissions made: by `#` and their creation id, and by their own id, the email each sent.
         let mut made: BTreeMap<String, String> = BTreeMap::new();
         for (creation, submission) in create.into_iter().flatten() {
-            match self.submit(submission) {
+            match self.submit(submission, ours) {
                 Ok(done) => {
                     created.insert(creation.clone(), json!({"id": done.id, "undoStatus": "final", "sendAt": self.now}));
                     made.insert(format!("#{creation}"), done.email.clone());
@@ -323,13 +373,15 @@ impl Data {
     }
 
     /// The submission one entry of a `create` makes, or the error it is refused with.
-    fn submit(&mut self, submission: &Value) -> Result<Submission, Value> {
+    fn submit(&mut self, submission: &Value, ours: bool) -> Result<Submission, Value> {
         let wrong = |property: &str| json!({"type": "invalidProperties", "description": "what a submission needs is missing or wrong", "properties": [property]});
         if let Some((kind, description)) = &self.refuse_submission {
             return Err(set_error(kind, description));
         }
         let entry = submission.as_object().ok_or_else(|| wrong("emailId"))?;
-        if let Some(other) = entry.keys().find(|key| !["identityId", "emailId", "envelope"].contains(&key.as_str())) {
+        let plaintext = ours && self.takes("emailSubmissionArguments", "plaintextBlobId");
+        let known = |key: &str| ["identityId", "emailId", "envelope"].contains(&key) || (plaintext && key == "plaintextBlobId");
+        if let Some(other) = entry.keys().find(|key| !known(key)) {
             return Err(wrong(&other.chars().take(40).collect::<String>()));
         }
         let identity = entry.get("identityId").and_then(Value::as_str).and_then(|id| self.identities.iter().find(|identity| identity.id == id));
@@ -341,7 +393,16 @@ impl Data {
             None => Some(named),
         };
         let email = email.and_then(|id| self.email(id)).ok_or_else(|| wrong("emailId"))?;
-        let message = mailcraft_mime_model::parse(&email.raw);
+        // What goes to others: the email, or the upload named beside it where the email is an encrypted copy.
+        let (email, mut raw) = (email.id.clone(), email.raw.clone());
+        let mut used = None;
+        if self.encrypted_bodies.is_some() {
+            let blob = entry.get("plaintextBlobId").and_then(Value::as_str).ok_or_else(|| wrong("plaintextBlobId"))?;
+            self.lose_upload(blob);
+            raw = self.uploads.get(blob).cloned().ok_or_else(|| json!({"type": "blobNotFound", "notFound": [blob]}))?;
+            used = Some(blob.to_string());
+        }
+        let message = mailcraft_mime_model::parse(&raw);
         let (mail_from, rcpt_to) = match entry.get("envelope") {
             // The server's own, from the message's fields (RFC 8621 §7).
             None | Some(Value::Null) => {
@@ -377,7 +438,9 @@ impl Data {
         if !bad.is_empty() {
             return Err(json!({"type": "invalidRecipients", "description": "a recipient is no address", "invalidRecipients": bad}));
         }
-        let (email, raw) = (email.id.clone(), email.raw.clone());
+        if let Some(used) = used {
+            self.uploads.remove(&used);
+        }
         Ok(Submission { id: self.id("S"), email, identity: identity.id, mail_from, rcpt_to, raw })
     }
 }
