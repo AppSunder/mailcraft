@@ -6286,6 +6286,15 @@ impl Mailbox {
         if ports {
             fixed.push("a redirect port of a Microsoft or Google sign-in dropped".to_string());
         }
+        // What a JMAP server says of itself is nothing of another kind's, whose pictures would be asked of a server
+        // it hasn't got (#1524). (Of a kind a newer program knows, nothing is said.)
+        let mut said = false;
+        for a in self.accounts.iter_mut().filter(|a| !matches!(a.kind, AccountKind::Jmap | AccountKind::Unknown)) {
+            said |= std::mem::take(&mut a.encrypted_bodies);
+        }
+        if said {
+            fixed.push("an account that is no JMAP account was marked as one whose server stores mail encrypted".to_string());
+        }
         // A mailbox file can say anything of the messages that failed to download (#1581).
         for folder in &mut self.folders {
             if folder.failing.len() > crate::sync::MAX_FAILING {
