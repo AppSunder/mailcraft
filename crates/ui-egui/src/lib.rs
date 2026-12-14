@@ -6705,6 +6705,9 @@ impl MailApp {
             ctx.request_repaint();
         }
         security::tick(self, ctx.input(|i| i.viewport().focused.unwrap_or(true)));
+        if let Some(left) = security::gnupg_due_in(self) {
+            ctx.request_repaint_after(left);
+        }
         self.data_removal_tick();
         if !self.data_removed {
             // Whether a new version is out, when the owner wants that known ([`updates`]).

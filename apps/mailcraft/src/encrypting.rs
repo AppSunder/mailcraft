@@ -196,11 +196,13 @@ pub(crate) fn copy_key_in(export: &[u8], absent: &[String], address: &str, signi
     })
 }
 
-/// Whether the owner's own key `key`, found a while ago, can still be encrypted to at `now`.
-pub(crate) fn still_usable(format: SignatureFormat, key: &[u8], now: i64) -> bool {
+/// Whether the owner's own key `key`, found at `found_at`, can still be encrypted to at `now`: an OpenPGP key, to
+/// the same one of its keys, as the secret half of another may not be here ([`copy_key`]).
+pub(crate) fn still_usable(format: SignatureFormat, key: &[u8], found_at: i64, now: i64) -> bool {
+    let seconds = |at: i64| u64::try_from(at).unwrap_or(0);
     match format {
         SignatureFormat::Smime => mailcraft_smime::can_encrypt_to(key, now).is_ok(),
-        SignatureFormat::OpenPgp => !mailcraft_openpgp::encryption_certificates(key, u64::try_from(now).unwrap_or(0)).is_empty(),
+        SignatureFormat::OpenPgp => mailcraft_openpgp::encrypts_alike(key, seconds(found_at), seconds(now)),
     }
 }
 
@@ -215,10 +217,19 @@ const NOT_FOUND_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
 /// What looking for the owner's own key does ([`own_key`]).
 type Look = fn(SignatureFormat, &str, Option<&str>, i64) -> Result<Vec<u8>, String>;
 
+/// A look that was made: for which address, when (and at which time of the clock), and what it found.
+struct Found {
+    format: SignatureFormat,
+    address: String,
+    at: std::time::Instant,
+    now: i64,
+    key: Result<Vec<u8>, String>,
+}
+
 /// Keeps a draft that is to be Encrypted Encrypted (#30 part 7): to the owner's own key alone, with
 /// the operating system's random numbers.
 pub(crate) struct DraftSealer {
-    found: std::sync::Mutex<Vec<(SignatureFormat, String, std::time::Instant, Result<Vec<u8>, String>)>>,
+    found: std::sync::Mutex<Vec<Found>>,
     look: Look,
 }
 
@@ -237,21 +248,17 @@ impl mailcraft_engine::cmd::encrypting::Sealer for DraftSealer {
     fn seal(&self, format: SignatureFormat, address: &str, entity: &[u8], now: i64) -> Result<Vec<u8>, String> {
         // (One kept is checked again at `now`: it may have expired since, CodeRabbit on #1116.)
         let kept = self.found.lock().ok().and_then(|f| {
-            f.iter()
-                .find(|(fm, a, at, found)| *fm == format && a == address && at.elapsed() < if found.is_ok() { OWN_KEY_KEPT } else { NOT_FOUND_KEPT })
-                .map(|(_, _, _, found)| found.clone())
+            let fresh = |f: &&Found| f.at.elapsed() < if f.key.is_ok() { OWN_KEY_KEPT } else { NOT_FOUND_KEPT };
+            f.iter().find(|f| f.format == format && f.address == address).filter(fresh).map(|f| (f.now, f.key.clone()))
         });
-        let kept = kept.filter(|found| match found {
-            Ok(key) => still_usable(format, key, now),
-            Err(_) => true,
-        });
+        let kept = kept.filter(|(then, found)| found.as_ref().ok().is_none_or(|key| still_usable(format, key, *then, now))).map(|(_, found)| found);
         let key = match kept {
             Some(found) => found?,
             None => {
                 let found = (self.look)(format, address, None, now);
                 if let Ok(mut f) = self.found.lock() {
-                    f.retain(|(fm, a, _, _)| !(*fm == format && a == address));
-                    f.push((format, address.to_string(), std::time::Instant::now(), found.clone()));
+                    f.retain(|f| !(f.format == format && f.address == address));
+                    f.push(Found { format, address: address.to_string(), at: std::time::Instant::now(), now, key: found.clone() });
                 }
                 found?
             }

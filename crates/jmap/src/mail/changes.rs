@@ -21,7 +21,8 @@
 //!   the `Email/set` that destroys it names the state that was said in (`ifInState`), so that a server where
 //!   anything changed in between destroys nothing and is asked again at the next run. One that is
 //!   no such draft any more (another program sent it, or moved it) is left, and is done with. (A draft the owner
-//!   deleted names no mailbox: that it is a draft still is enough.)
+//!   deleted names no mailbox: the server is asked which is for mail sent, `Mailbox/get`, and it is destroyed
+//!   wherever it lies but there; from the one for drafts alone, when the server names none for mail sent.)
 //! - **Order within a run.** When a move gives an email a new id, the later changes of the run name it by
 //!   that one. After a change of an email was refused or went unanswered, the later changes of that email
 //!   wait for the next run, and after a call failed as a whole all the rest do.
@@ -31,7 +32,8 @@ use std::collections::{HashMap, HashSet};
 use mailcraft_model::sync::{JmapChange, JmapChangeDone, JmapMailResult, JmapOutcome};
 use serde_json::{Map, Value};
 
-use super::{Outcome, Run, Stop, arguments, get, refusal};
+use super::send::with_role;
+use super::{LIST_BYTES, Outcome, Run, Stop, arguments, get, refusal};
 use crate::{CallFailure, Failure, HttpExchange, Id, MethodErrorKind, Redactor};
 
 /// Most changes one run takes up; the rest are not answered, and come with the next request.
@@ -136,12 +138,23 @@ pub(super) fn outcome_of(answer: &Value, change: &JmapChange, id: &str, secrets:
     })
 }
 
-/// Whether the email `email` (its id, keywords and mailboxes) is a draft that lies in `mailbox` alone, or
-/// anywhere but in `sent` when `mailbox` is empty.
-fn is_draft_in(email: &Value, mailbox: &str, sent: &str) -> bool {
+/// Where a copy of a draft may lie for it to be destroyed.
+#[derive(Clone, Copy)]
+enum Place<'a> {
+    /// In this mailbox alone.
+    In(&'a str),
+    /// Anywhere but in this one, the mailbox for mail sent.
+    NotIn(&'a str),
+}
+
+/// Whether the email `email` (its id, keywords and mailboxes) is a draft that lies where `place` says.
+fn is_draft_in(email: &Value, place: Place<'_>) -> bool {
     let set = |map: &str, key: &str| email.get(map).and_then(|map| map.get(key)) == Some(&Value::Bool(true));
-    let elsewhere = email.get("mailboxIds").and_then(Value::as_object).is_none_or(|all| all.keys().any(|id| id != mailbox));
-    let there = if mailbox.is_empty() { sent.is_empty() || !set("mailboxIds", sent) } else { set("mailboxIds", mailbox) && !elsewhere };
+    let there = match (place, email.get("mailboxIds").and_then(Value::as_object)) {
+        (_, None) => false,
+        (Place::In(mailbox), Some(all)) => set("mailboxIds", mailbox) && all.keys().all(|id| id == mailbox),
+        (Place::NotIn(sent), Some(all)) => !all.contains_key(sent),
+    };
     set("keywords", "$draft") && there
 }
 
@@ -189,13 +202,24 @@ impl<H: HttpExchange> Run<'_, H> {
         self.check()?;
         let ids: Vec<&str> = asked.iter().map(|(_, id)| id.as_str()).collect();
         let found = self.one_call("Email/get", arguments(&get(self.account(), Some(&ids), &["id", "keywords", "mailboxIds"]))?, SET_BYTES).await?;
+        // (Of one that names no mailbox: not into which folder the mailbox here sorted it, which may not know.)
+        let anywhere = asked.iter().any(|(change, _)| matches!(change, JmapChange::DestroyDraft { mailbox, .. } if mailbox.is_empty()));
+        let roles = if anywhere {
+            self.check()?;
+            self.one_call("Mailbox/get", arguments(&get(self.account(), None, &["id", "role"]))?, LIST_BYTES).await?
+        } else {
+            Value::Null
+        };
+        let (sent, drafts) = (with_role(&roles, "sent"), with_role(&roles, "drafts"));
+        let unnamed = sent.as_deref().map(Place::NotIn).or(drafts.as_deref().map(Place::In));
         let listed = |name: &str| found.get(name).and_then(Value::as_array).into_iter().flatten().take(MAX_LISTED);
         let mut going = Vec::new();
         for (change, id) in asked {
-            let JmapChange::DestroyDraft { mailbox, sent, .. } = change else { continue };
+            let JmapChange::DestroyDraft { mailbox, .. } = change else { continue };
+            let place = if mailbox.is_empty() { unnamed } else { Some(Place::In(mailbox)) };
             let gone = listed("notFound").any(|gone| gone.as_str() == Some(id.as_str()));
             match listed("list").find(|email| email.get("id").and_then(Value::as_str) == Some(id.as_str())) {
-                Some(email) if is_draft_in(email, mailbox, sent) => going.push((change, id)),
+                Some(email) if place.is_some_and(|place| is_draft_in(email, place)) => going.push((change, id)),
                 None if !gone => {}
                 _ => known.push(JmapChangeDone { change: change.clone(), outcome: JmapOutcome::Gone }),
             }

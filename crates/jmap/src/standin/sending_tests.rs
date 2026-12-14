@@ -357,7 +357,10 @@ fn a_server_that_stores_messages_encrypted_takes_an_encrypted_copy_and_the_messa
     assert_eq!(kind(&import(all(), &plain, json!({})), "m"), "invalidEmail", "nothing in the clear is kept");
     assert_eq!(kind(&import(all(), &copy, json!({"cc": []})), "m"), "invalidProperties", "what isn't listed isn't taken");
     assert_eq!(kind(&import(json!([CORE, MAIL]), &copy, json!({})), "m"), "invalidProperties", "nor without the capability in use");
-    let made = import(all(), &copy, json!({"subject": "Lunch"}))["created"]["m"]["id"].as_str().unwrap().to_string();
+    let told = json!({"subject": "Lunch", "references": ["parent@example.org"]});
+    let made = import(all(), &copy, told)["created"]["m"]["id"].as_str().unwrap().to_string();
+    let listed = call(all(), "Email/get", json!({"ids": [made], "properties": ["subject", "references"]}));
+    assert_eq!(listed["list"][0], json!({"id": made, "subject": "Lunch", "references": ["parent@example.org"]}), "what the import said");
     assert_eq!(kind(&import(all(), &copy, json!({})), "m"), "blobNotFound", "used up");
 
     let submit = |beside: Option<&str>| {

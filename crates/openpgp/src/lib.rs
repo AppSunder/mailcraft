@@ -76,7 +76,8 @@ pub use decrypt::{
     agent_request, decryption_keys, encrypted_message, read_opened, session_key,
 };
 pub use encrypt::{
-    Certificate, EncryptError, MAX_ENCRYPTED_BYTES, MAX_RECIPIENTS, can_encrypt_to, encrypt, encryption_certificates, encryption_certificates_without,
+    Certificate, EncryptError, MAX_ENCRYPTED_BYTES, MAX_RECIPIENTS, can_encrypt_to, encrypt, encryption_certificates,
+    encryption_certificates_without, encrypts_alike,
 };
 pub use keys::{Fingerprint, KeyId, KeyRing, PublicKey};
 pub use sign::{AgentKey, HashAlgorithm, SignError, SignatureValue, SigningKey, sign_detached, signing_keys};

@@ -263,7 +263,7 @@ fn the_second_run_reads_the_keywords_of_what_the_engine_has_and_the_headers_of_w
     // The new one whole; the ones the engine has with their marks alone.
     assert_eq!((inbox.messages[0].subject.as_str(), inbox.messages[0].preview.as_str()), ("fourth", "Hello about fourth."));
     for known in &inbox.messages[1..] {
-        let blank = GraphMessage { server: known.server.clone(), ..Default::default() };
+        let blank = GraphMessage { server: known.server.clone(), draft: Some(false), ..Default::default() };
         assert_eq!(known, &blank, "nothing but the marks");
         assert_eq!(known.server.folder, ids.inbox);
     }

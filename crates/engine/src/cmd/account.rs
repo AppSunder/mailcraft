@@ -1803,9 +1803,10 @@ pub fn unpushed(s: &Session, account: Id) -> usize {
     if s.mailbox.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Exchange)) {
         return super::graph_mail::unpushed(s, account);
     }
-    // A JMAP account's are the changes of its messages (its folders' don't go up yet).
+    // A JMAP account's are the changes of its messages (its folders' don't go up yet), and the drafts its
+    // server is to keep encrypted.
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Jmap) {
-        return super::jmap_up::unpushed(&s.mailbox, account);
+        return super::jmap_up::unpushed(&s.mailbox, account).saturating_add(super::jmap_drafts::count(s, account));
     }
     // (Nothing of a Zimbra account goes up yet.)
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Zimbra) {

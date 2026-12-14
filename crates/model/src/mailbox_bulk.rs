@@ -221,8 +221,8 @@ impl Mailbox {
             let own = self.is_own_jmap_draft(m);
             let encrypted = own || (m.draft && self.account(m.account).is_some_and(|a| a.encrypted_bodies));
             let draft = encrypted.then(|| {
-                let sent = self.folder_of_kind(m.account, FolderKind::Sent).and_then(|id| self.folder(id));
-                let in_sent = !own && sent.and_then(|f| Mailbox::jmap_mailbox_of(f, m.account)) == Some(server.folder.as_str());
+                let lies = self.folder_by_server(m.account, &server.folder).and_then(|id| self.folder(id));
+                let in_sent = !own && lies.is_some_and(|f| f.kind == FolderKind::Sent);
                 DraftCopy { mailbox: if in_sent { server.folder.clone() } else { String::new() }, after: None }
             });
             deletes.push((m.account, server.id.clone(), draft));

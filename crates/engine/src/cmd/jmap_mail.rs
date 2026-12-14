@@ -218,6 +218,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     // Only this account's lines: an Exchange push beside this run keeps its own.
     s.jmap_read.remove(&account);
     s.jmap_said.remove(&account);
+    s.jmap_keys_new.remove(&account);
     s.jmap_noted.remove(&account);
     request.background = p::bool(v, "background").unwrap_or(false);
     serde_json::to_value(request).map_err(|e| fail(e.to_string()))

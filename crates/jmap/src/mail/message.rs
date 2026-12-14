@@ -119,9 +119,10 @@ fn server(id: &str, mailbox: &str, marks: Marks, size: u64) -> ServerMessage {
     }
 }
 
-/// An email this mailbox has already: its marks and nothing else (the engine takes nothing else of it).
+/// An email this mailbox has already: its marks, `$draft` with them, and nothing else (the engine takes nothing
+/// else of it).
 pub(super) fn known(id: &str, mailbox: &str, marks: Marks) -> GraphMessage {
-    GraphMessage { server: server(id, mailbox, marks, 0), ..Default::default() }
+    GraphMessage { server: server(id, mailbox, marks, 0), draft: Some(marks.draft), ..Default::default() }
 }
 
 /// An email this mailbox has not: its header fields, size, arrival, preview and marks. `encrypted`: what

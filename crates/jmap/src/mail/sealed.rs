@@ -27,6 +27,7 @@ pub type Seal<'a> = dyn Fn(&str, &[u8]) -> Result<Vec<u8>, String> + 'a;
 /// Why a message is held, where the reason is this program's own.
 pub(super) const CANT_SEAL: &str = "this server keeps only encrypted mail, and MailCraft can't encrypt the copy for Sent here";
 pub(super) const CANT_TAKE: &str = "this server keeps only encrypted mail, and doesn't offer a way to send that MailCraft knows";
+pub(super) const TOO_MANY_NAMED: &str = "this server lists who a message is to, and this one names more people than MailCraft can tell it";
 const NOT_SEALED: &str = "this server keeps only encrypted mail, and its copy couldn't be encrypted";
 
 /// A message as such a server keeps it.
@@ -49,6 +50,10 @@ pub(super) fn sealed(server: &EncryptedBodies, seal: Option<&Seal<'_>>, email: &
     // As it was written, Message-ID and all: what the server lists is what went to others.
     let head = octets.windows(4).position(|end| end == b"\r\n\r\n").and_then(|at| octets.get(..at.saturating_add(4))).unwrap_or(octets);
     let says = mailcraft_mime_model::parse(head);
+    // (Read in part, it would be listed as having gone to fewer than it did.)
+    if says.headers_cut {
+        return Err(TOO_MANY_NAMED.into());
+    }
     let outside = Message {
         from: says.from.clone(),
         to: says.to.clone(),

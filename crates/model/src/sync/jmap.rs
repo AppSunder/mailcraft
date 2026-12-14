@@ -275,9 +275,9 @@ pub enum JmapChange {
     Destroy { id: String },
     /// A copy of a draft is to go (#1523): the server destroys it, as long as it is a draft still
     /// and lies in `mailbox` alone; or, when that is empty (the owner deleted it), anywhere but in
-    /// `sent`, the account's Sent mailbox (empty when it has none). One sent or moved since is left,
-    /// and said to be [`JmapOutcome::Gone`].
-    DestroyDraft { id: String, mailbox: String, sent: String },
+    /// the mailbox the server has for mail sent (in the one for drafts alone, when it names none for
+    /// mail sent). One sent or moved since is left, and said to be [`JmapOutcome::Gone`].
+    DestroyDraft { id: String, mailbox: String },
 }
 
 impl JmapChange {

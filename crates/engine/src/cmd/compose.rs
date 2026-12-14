@@ -2555,9 +2555,10 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     let c = s.compose.clone().ok_or_else(|| fail("no message is being written"))?;
     // Saved by the timer or put aside unasked for another message, a message that was no draft
     // before is one that Don't Save takes out of Drafts again (#286); saved on anybody's asking,
-    // it is a draft for good.
+    // it is a draft for good. (So is one made as another program sent the draft it was, #1523.)
+    let sent_elsewhere = c.draft.and_then(|d| s.mailbox.message(d)).is_some_and(|m| !m.draft);
     let autosaved = match s.saving {
-        crate::session::Saving::Background | crate::session::Saving::Unasked => c.draft.is_none() || c.autosaved,
+        crate::session::Saving::Background | crate::session::Saving::Unasked => c.draft.is_none() || sent_elsewhere || c.autosaved,
         crate::session::Saving::Asked => false,
     };
     // Whole, so that what the server had of it is worked out from its real content (R6.1); as it
@@ -2661,10 +2662,12 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         sd.clear_looked = false;
         m.server_draft = Some(sd);
     }
-    // A JMAP account whose server stores every message encrypted is given it encrypted (#1523), whole.
+    // A JMAP account whose server stores every message encrypted is given it encrypted (#1523), whole. (By a
+    // number no save of this draft had, in whichever account: an answer still on its way is never this one's.)
+    let given = old.as_ref().map_or(0, |o| super::jmap_drafts::given(s, o));
     if !m.local_only && s.mailbox.account(m.account).is_some_and(|a| a.kind == AccountKind::Jmap && a.encrypted_bodies) {
         let sd = m.server_draft.get_or_insert_default();
-        (sd.pending, sd.saves) = (true, sd.saves.saturating_add(1));
+        (sd.pending, sd.saves) = (true, sd.saves.max(given).saturating_add(1));
     }
     // (The copy a server has goes by being deleted there, as when a draft is discarded: what is made
     // here is a new message with nothing of the server's. One that can't be deleted stays as it is,
@@ -2687,10 +2690,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         }
         _ => s.mailbox.add_message(m)?,
     };
-    if old.as_ref().is_some_and(|o| s.mailbox.message(id).is_some_and(|m| m.account != o.account)) {
-        // (Its saves are counted afresh in the account it is in now.)
-        s.jmap_draft_tries.remove(&id);
-    }
+    super::jmap_drafts::saved(s, id, old.as_ref().map(|o| o.account), given);
     if let Some((account, there, mailbox)) = left_behind {
         super::jmap_drafts::delete_there(&mut s.mailbox, account, there, mailcraft_model::DraftCopy { mailbox, after: Some(id) });
     }

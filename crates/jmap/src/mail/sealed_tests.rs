@@ -15,7 +15,7 @@ use mailcraft_model::{Address, Body, Message, Original};
 use serde_json::json;
 
 use super::changes_tests::{ID, ME, calls_of, is_upload, last, sent_of, status_reply};
-use super::sealed::{CANT_SEAL, CANT_TAKE};
+use super::sealed::{CANT_SEAL, CANT_TAKE, TOO_MANY_NAMED};
 use super::send::{COPY_LOST, NOT_SIGNED, TOO_LARGE, written};
 use super::*;
 use crate::standin::{ENCRYPTED_PROPERTIES, SESSION, StandIn, TOKEN};
@@ -489,4 +489,15 @@ fn a_run_stopped_between_the_two_uploads_imports_and_sends_nothing() {
     assert_eq!((wire.uploads().len(), wire.posts().len(), stand_in.with(|d| (d.emails.len(), d.submitted.len()))), (1, 3, (0, 0)));
     let (_, sent) = send(&stand_in, message());
     assert!(matches!(&sent[..], [SendDone { outcome: SendOutcome::Sent, .. }]), "{sent:?}");
+}
+
+#[test]
+fn a_message_the_server_could_be_told_only_some_recipients_of_is_held() {
+    let stand_in = world(says());
+    let mut to = vec![Address::new("", "a@example.org"); 2_000];
+    to.push(Address::new("", "b@example.org"));
+    // (Two addresses, so that it could be sent.)
+    let (wire, sent) = send(&stand_in, Message { to, ..message() });
+    assert!(why_of(&sent).contains(TOO_MANY_NAMED), "{sent:?}");
+    assert!(wire.uploads().is_empty() && wire.args_of("EmailSubmission/set").is_empty());
 }

@@ -5,7 +5,7 @@
 //! answers are made by hand.
 
 use mailcraft_model::sync::{
-    FolderListing, GraphMessage, JmapChange, JmapChangeDone, JmapDraftDone, JmapDraftUp, JmapMailResult, JmapOutcome, SendUp,
+    FolderListing, GraphMessage, JmapChange, JmapChangeDone, JmapDraftDone, JmapDraftUp, JmapMailResult, JmapOutcome, SendUp, ServerMessage,
 };
 use mailcraft_model::{Id, Message, Queued};
 use serde_json::{Value, json};
@@ -40,7 +40,7 @@ fn deletions(s: &Session, account: Id) -> Vec<String> {
         .into_iter()
         .filter_map(|change| match change {
             // (None named: the owner deleted the draft itself.)
-            JmapChange::DestroyDraft { id, mailbox, sent } if sent == "M2" && (mailbox == "M3" || mailbox.is_empty()) => Some(id),
+            JmapChange::DestroyDraft { id, mailbox } if mailbox == "M3" || mailbox.is_empty() => Some(id),
             JmapChange::Destroy { .. } | JmapChange::DestroyDraft { .. } => panic!("{change:?}"),
             _ => None,
         })
@@ -159,7 +159,7 @@ fn what_the_server_lists_of_the_draft_never_replaces_what_is_written_here() {
     assert!(m.subject == "Lunch" && m.body.text.contains("Half a thought") && !m.unfetched && !m.parts_sealed && m.to.len() == 1);
     // Its marks agree: nothing but the deletion waits.
     let changes = jmap_mail_request(&s, account, true).unwrap().changes;
-    assert_eq!(changes, [JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M3".into(), sent: "M2".into() }]);
+    assert_eq!(changes, [JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M3".into() }]);
     // Deleted on another device, it stays here, as any draft does.
     run(&mut s, account, vec![window("M3", vec![], true)], true);
     assert!(draft(&s, id).server.is_none() && deletions(&s, account) == ["D1"]);
@@ -270,7 +270,7 @@ fn an_older_copy_that_was_sent_elsewhere_is_no_longer_deleted_and_is_shown() {
     assert!(deletions(&s, account).is_empty() && as_written(&s, id) && here(&s, account, "D1").is_some());
     // Or the server's answer to the deletion does.
     let (mut s, account, id) = replaced();
-    let change = JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M3".into(), sent: "M2".into() };
+    let change = JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M3".into() };
     let done = JmapChangeDone { change, outcome: JmapOutcome::Gone };
     let said = apply_jmap_mail(&mut s, JmapMailResult { changes: vec![done], ..piece(account) }).unwrap();
     assert!(lines(&said).is_empty() && deletions(&s, account).is_empty() && as_written(&s, id));
@@ -325,27 +325,24 @@ fn each_draft_that_couldnt_go_up_is_named_and_goes_again_when_the_reason_may_hav
     assert_eq!(up(&next, account).len(), 2);
 }
 
+/// A second account, whose server stores messages encrypted (or not), its mailboxes listed.
+fn other(s: &mut Session, encrypted: bool) -> Id {
+    let jmap = json!({"session": "https://other.example.org/jmap", "bearer": true});
+    let id = s.run("account.add", &json!({"email": "ada@other.example.org", "kind": "jmap", "jmap": jmap})).unwrap()["id"].as_u64().unwrap();
+    let listed =
+        JmapMailResult { account: id, email: "ada@other.example.org".into(), partial: true, encrypted_bodies: Some(encrypted), ..Default::default() };
+    apply_jmap_mail(s, JmapMailResult { listing: Some(FolderListing { folders: super::tests::mailboxes(), complete: true }), ..listed }).unwrap();
+    id
+}
+
 #[test]
 fn a_draft_moved_to_another_account_goes_from_the_first_once_it_is_stored_in_the_other() {
-    let other = |s: &mut Session, encrypted: bool| {
-        let jmap = json!({"session": "https://other.example.org/jmap", "bearer": true});
-        let id = s.run("account.add", &json!({"email": "ada@other.example.org", "kind": "jmap", "jmap": jmap})).unwrap()["id"].as_u64().unwrap();
-        let listed = JmapMailResult {
-            account: id,
-            email: "ada@other.example.org".into(),
-            partial: true,
-            encrypted_bodies: Some(encrypted),
-            ..Default::default()
-        };
-        apply_jmap_mail(s, JmapMailResult { listing: Some(FolderListing { folders: super::tests::mailboxes(), complete: true }), ..listed }).unwrap();
-        id
-    };
     let (mut s, account, id) = with_draft(true);
     answer(&mut s, account, id, 1, "D1", "");
     let to = other(&mut s, true);
     s.run("compose.set", &json!({"account": to})).unwrap();
     assert_eq!(save(&mut s), id);
-    assert!(deletions(&s, account).is_empty() && up(&s, account).is_empty() && up(&s, to).len() == 1);
+    assert!(deletions(&s, account).is_empty() && up(&s, account).is_empty() && up(&s, to)[0].saves == 2);
     // Until then the first one's copy isn't shown as a second draft.
     run(&mut s, account, vec![window("M3", vec![there("D1", true)], true)], true);
     assert!(here(&s, account, "D1").is_none());
@@ -353,7 +350,7 @@ fn a_draft_moved_to_another_account_goes_from_the_first_once_it_is_stored_in_the
         account: to,
         email: "ada@other.example.org".into(),
         partial: true,
-        drafts: vec![JmapDraftDone { message: id, saves: 1, mailbox: "M3".into(), id: stored.into(), why: why.into(), ..Default::default() }],
+        drafts: vec![JmapDraftDone { message: id, saves: 2, mailbox: "M3".into(), id: stored.into(), why: why.into(), ..Default::default() }],
         ..Default::default()
     };
     apply_jmap_mail(&mut s, done("the account is over its quota", "")).unwrap();
@@ -535,16 +532,16 @@ fn the_answer_to_the_draft_as_it_is_now_is_never_late() {
         answer(&mut s, account, id, n, &format!("D{n}"), "");
     }
     let before = deletions(&s, account);
-    // Its saves are counted afresh: its copy was deleted elsewhere, and Encrypt turned on and off again.
+    // Its copy was deleted elsewhere, and Encrypt turned on and off again: no number is given twice.
     let m = s.mailbox.message_mut(id).unwrap();
     (m.server, m.server_draft) = (None, None);
     save(&mut s);
-    assert_eq!(up(&s, account)[0].saves, 1);
-    answer(&mut s, account, id, 1, "D9", "");
+    assert_eq!(up(&s, account)[0].saves, 6);
+    answer(&mut s, account, id, 6, "D9", "");
     assert!(up(&s, account).is_empty() && draft(&s, id).server.as_ref().unwrap().id == "D9");
     assert_eq!(deletions(&s, account), before);
-    // One of more saves than it has is from before that: its copy goes, and the draft's own stays.
-    answer(&mut s, account, id, 6, "D6", "");
+    // One of more saves than it has isn't its own: that copy goes, and the draft's own stays.
+    answer(&mut s, account, id, 7, "D6", "");
     assert_eq!(draft(&s, id).server.as_ref().unwrap().id, "D9");
     assert_eq!(deletions(&s, account).last().unwrap(), "D6");
 }
@@ -562,7 +559,7 @@ fn a_draft_that_went_up_encrypted_is_looked_at_before_it_is_deleted_though_the_s
         says(&mut s, account, false);
         // (Another program sends D1 now: the server is asked to delete it only if it is a draft still.)
         s.run(command, &json!({})).unwrap();
-        let asked = JmapChange::DestroyDraft { id: "D1".into(), mailbox: String::new(), sent: "M2".into() };
+        let asked = JmapChange::DestroyDraft { id: "D1".into(), mailbox: String::new() };
         assert_eq!(deletes(&s, account), std::slice::from_ref(&asked), "{command}");
         // It is none: the message sent stays, and is shown.
         apply_jmap_mail(&mut s, JmapMailResult { changes: vec![JmapChangeDone { change: asked, outcome: JmapOutcome::Gone }], ..piece(account) })
@@ -584,7 +581,7 @@ fn a_deleted_draft_that_lies_in_sent_is_left_there_unless_it_was_deleted_from_th
     let left = here(&s, account, "D1").unwrap().id;
     // Seen there and deleted for good there, it goes, as long as it is there.
     s.run("mail.deletePermanently", &json!({"id": left})).unwrap();
-    assert_eq!(deletes(&s, account), [JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M2".into(), sent: "M2".into() }]);
+    assert_eq!(deletes(&s, account), [JmapChange::DestroyDraft { id: "D1".into(), mailbox: "M2".into() }]);
     run(&mut s, account, vec![window("M2", vec![there("D1", true)], true)], true);
     assert_eq!(deletes(&s, account).len(), 1);
 }
@@ -616,4 +613,126 @@ fn a_draft_the_server_failed_at_goes_again_later_and_after_the_others() {
     answer(&mut s, account, first, 1, "", "the account is over its quota");
     at(&mut s, 100_000);
     assert_eq!(offered(&s), [second]);
+}
+
+#[test]
+fn an_answer_from_before_the_draft_was_in_another_account_is_none_to_what_it_is_now() {
+    // (In one whose server has its drafts too, and in one that keeps them here and counts no saves.)
+    for encrypted in [true, false] {
+        let (mut s, account, id) = with_draft(true);
+        let to = other(&mut s, encrypted);
+        // Saved in the other account and in the first again, all while the first save goes up.
+        s.run("compose.set", &json!({"account": to})).unwrap();
+        save(&mut s);
+        s.run("compose.set", &json!({"account": account, "body": "A whole thought"})).unwrap();
+        assert_eq!(save(&mut s), id);
+        let now = up(&s, account)[0].saves;
+        assert!(now > 1, "{now}");
+        answer(&mut s, account, id, 1, "D1", "");
+        let waits = up(&s, account);
+        assert!(waits.len() == 1 && waits[0].saves == now && waits[0].mime.body.text.contains("A whole thought"), "{encrypted}");
+        assert!(deletions(&s, account).is_empty());
+        answer(&mut s, account, id, now, "D2", "");
+        assert_eq!((up(&s, account).len(), deletions(&s, account)), (0, vec!["D1".to_string()]), "{encrypted}");
+    }
+}
+
+#[test]
+fn dont_save_takes_out_the_draft_a_background_save_made_of_one_that_was_sent_elsewhere() {
+    let (mut s, account, id) = with_draft(true);
+    answer(&mut s, account, id, 1, "D1", "");
+    run(&mut s, account, vec![window("M3", vec![], true), window("M2", vec![there("D1", false)], true)], true);
+    s.run("compose.set", &json!({"body": "A whole thought"})).unwrap();
+    let compose = s.compose.as_ref().unwrap().id;
+    let new = s.save_in_background(compose).unwrap()["draft"].as_u64().unwrap();
+    assert!(new != id && draft(&s, new).draft);
+    s.run("compose.close", &json!({"discard": true})).unwrap();
+    assert!(s.mailbox.message(new).is_none() && !draft(&s, id).draft);
+}
+
+#[test]
+fn a_draft_sent_elsewhere_is_known_for_one_by_its_marks_alone_and_one_kept_here_is_not() {
+    let sent = |id: &str| GraphMessage { draft: Some(false), ..marks(id, true, false) };
+    let (mut s, account, id) = with_draft(true);
+    answer(&mut s, account, id, 1, "D1", "");
+    let own = draft(&s, id).message_id.clone();
+    run(&mut s, account, vec![window("M3", vec![], true), window("M2", vec![sent("D1")], true)], true);
+    let m = draft(&s, id);
+    assert!(!m.draft && m.unfetched && m.folder == folder_here(&s, account, "M2"));
+    // What the marks don't say stays as it is here, but for its Message-ID, which may be another.
+    assert!(m.subject == "Lunch" && m.to.len() == 1 && !own.is_empty() && m.message_id.is_empty());
+    // What is written in a draft of a server that is given none stays, whatever its marks say.
+    let (mut s, account, id) = with_draft(false);
+    let server = ServerMessage { id: "E9".into(), folder: "M3".into(), read: Some(true), ..Default::default() };
+    s.mailbox.message_mut(id).unwrap().server = Some(server);
+    run(&mut s, account, vec![window("M3", vec![sent("E9")], true)], true);
+    assert!(as_written(&s, id) && draft(&s, id).server.is_some());
+}
+
+#[test]
+fn a_draft_due_to_go_up_asks_for_a_run_as_any_change_does() {
+    let (mut s, account, id) = with_draft(true);
+    let start = s.now();
+    let waiting = |s: &Session| crate::cmd::account::unpushed(s, account);
+    s.clock.now = Some(start);
+    assert_eq!(waiting(&s), 1);
+    answer(&mut s, account, id, 1, "", "HTTP 502");
+    assert_eq!(waiting(&s), 0, "not while it waits for its time");
+    s.clock.now = Some(start + 15 * 60);
+    assert_eq!(waiting(&s), 1);
+    answer(&mut s, account, id, 1, "D1", "");
+    assert_eq!(waiting(&s), 0);
+    let (s, account, _) = with_draft(false);
+    assert_eq!(crate::cmd::account::unpushed(&s, account), 0, "as ever");
+}
+
+#[test]
+fn each_copy_that_goes_up_has_a_message_id_of_its_own_and_the_message_sent_keeps_the_drafts() {
+    let (mut s, account, id) = with_draft(true);
+    let start = s.now();
+    let goes = |s: &Session| up(s, account)[0].mime.message_id.clone();
+    s.clock.now = Some(start);
+    let own = draft(&s, id).message_id.clone();
+    let mut ids = vec![own.clone(), goes(&s)];
+    // Saved again, and tried again after an answer that was none: the server may have the one before.
+    save(&mut s);
+    ids.push(goes(&s));
+    answer(&mut s, account, id, 2, "", "HTTP 502");
+    s.clock.now = Some(start + 15 * 60);
+    ids.push(goes(&s));
+    let host = own.rsplit_once('@').unwrap().1;
+    assert!(ids.iter().all(|id| id.ends_with(host)) && ids.iter().collect::<std::collections::HashSet<_>>().len() == 4, "{ids:?}");
+    assert_eq!(draft(&s, id).message_id, own);
+    let sent = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(draft(&s, sent).message_id, own);
+}
+
+#[test]
+fn a_draft_refused_for_want_of_a_key_goes_again_when_one_came_during_the_run() {
+    let (mut s, account, id) = with_draft(true);
+    s.run("sync.jmapRequest", &json!({"account": account})).unwrap();
+    s.own_keys_changed();
+    assert_eq!(lines(&answer(&mut s, account, id, 1, "", "no key of yours was found")).len(), 1);
+    assert_eq!(up(&s, account).len(), 1);
+    // The next run had the keys as they are.
+    s.run("sync.jmapRequest", &json!({"account": account})).unwrap();
+    answer(&mut s, account, id, 1, "", "no key of yours was found");
+    assert!(up(&s, account).is_empty());
+}
+
+#[test]
+fn a_draft_deleted_from_a_sent_mailbox_inside_another_is_deleted_there_alone() {
+    let (mut s, account, _) = with_draft(true);
+    let mut folders = super::tests::mailboxes();
+    // (Parents come first.)
+    let mut sent = folders.remove(1);
+    sent.parent = "M5".into();
+    folders.push(sent);
+    apply_jmap_mail(&mut s, JmapMailResult { listing: Some(FolderListing { folders, complete: true }), ..piece(account) }).unwrap();
+    apply_jmap_mail(&mut s, JmapMailResult { pages: vec![window("M2", vec![there("D7", true)], true)], ..piece(account) }).unwrap();
+    let m = here(&s, account, "D7").unwrap();
+    assert!(m.draft && s.mailbox.folder(m.folder).unwrap().parent.is_some());
+    let id = m.id;
+    s.run("mail.deletePermanently", &json!({"id": id})).unwrap();
+    assert_eq!(deletes(&s, account), [JmapChange::DestroyDraft { id: "D7".into(), mailbox: "M2".into() }]);
 }

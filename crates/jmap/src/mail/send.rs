@@ -221,14 +221,15 @@ pub(super) fn identity_of(answer: &Value, email: &str) -> Option<String> {
 /// The mailbox a sent message is filed in, of those an answer to `Mailbox/get` lists: the first whose role
 /// is `sent`, else the first whose role is `drafts`.
 pub(super) fn filing_of(answer: &Value) -> Option<String> {
-    let list = answer.get("list").and_then(Value::as_array)?;
-    let with_role = |role: &str| {
-        list.iter().take(MAX_LISTED_FOLDERS).find_map(|mailbox| {
-            let id = mailbox.get("id").and_then(Value::as_str).filter(|id| Id::new(id).is_ok())?;
-            mailbox.get("role").and_then(Value::as_str).filter(|has| has.eq_ignore_ascii_case(role)).map(|_| id.to_string())
-        })
-    };
-    with_role("sent").or_else(|| with_role("drafts"))
+    with_role(answer, "sent").or_else(|| with_role(answer, "drafts"))
+}
+
+/// The first mailbox of the role `role` among those an answer to `Mailbox/get` lists, wherever it lies.
+pub(super) fn with_role(answer: &Value, role: &str) -> Option<String> {
+    answer.get("list").and_then(Value::as_array)?.iter().take(MAX_LISTED_FOLDERS).find_map(|mailbox| {
+        let id = mailbox.get("id").and_then(Value::as_str).filter(|id| Id::new(id).is_ok())?;
+        mailbox.get("role").and_then(Value::as_str).filter(|has| has.eq_ignore_ascii_case(role)).map(|_| id.to_string())
+    })
 }
 
 /// A message on its way: what was uploaded of it, and who sends it to whom.

@@ -184,6 +184,7 @@ to its server, and sends mail through it. The command line has no way to reach a
   - **What the server is told of the copy** (the import's `header`) is what it lists of any message:
     the subject, who it is from and to, when it was sent, its Message-ID and what it answers. Who is in Cc is
     inside the encryption only; who is in Bcc is in neither, only among the recipients the server is told.
+    A message to more people than MailCraft can tell the server (2,000 entries) is held and says so.
     (It does see the whole message at the moment it sends it, as any server that sends mail does.)
   - **The key** is one GnuPG on this computer has the secret half of, whose User ID has the account's address
     and which can be used now. (With several, the first GnuPG lists.) A Public key that only came in with
@@ -207,16 +208,21 @@ to its server, and sends mail through it. The command line has no way to reach a
     goes, and so does what you send after it; another one already held waits for its own Send Again. No
     Send/Receive takes the question away, nor does an Undo. If the server says again that it stores everything
     encrypted, what was held for that goes by itself, encrypted as before.
-- **Drafts on such a server** (#1523), in the desktop app: a draft you save goes up with the next
-  Send/Receive, encrypted on this computer to the same key and imported into the server's Drafts. Its text, files, Cc
-  and Bcc are inside the encryption only; its subject, From and To are told to the server, which lists them. The
+- **Drafts on such a server** (#1523), in the desktop app, where its session says that it takes both
+  arguments named above (otherwise drafts stay on this computer): a draft you save goes up with the next
+  Send/Receive, which starts by itself a few seconds later, encrypted on this computer to the same key and
+  imported into the server's Drafts. Its text, files, Cc
+  and Bcc are inside the encryption only; its subject, From, To and date are told to the server, which lists
+  them, and so is a Message-ID, another for each copy that goes up (the message keeps its own when it is sent). The
   server can change nothing in an encrypted message, so a draft saved again is a new message there, and the
   one before is deleted with the Send/Receive after the one that stored the new: a draft is there twice for a
   while, never not at all.
   - **The one before is looked at first**: it is deleted only while the server says that it is a draft still and lies
     in Drafts alone. If another program sent or moved it meanwhile, it stays and is shown where it is. The copy
     of a draft you sent or discarded here is deleted as long as it is a draft still, wherever it lies but in Sent:
-    one there may be what another program sent. (Deleted for good from Sent here, it goes from there.) The same
+    one there may be what another program sent. (Deleted for good from Sent here, it goes from there.) Which
+    mailbox is Sent is the server's word at that moment; where it names none, the copy is deleted only while it
+    lies in Drafts alone. The same
     holds for a draft that went up to a server which has stopped saying that it stores every message encrypted.
   - **The draft on this computer stays as you wrote it**; the server's copy is never read back over it, whatever
     the server lists of it. Only when that copy turns up in Sent, a draft no more, has another program sent
@@ -229,8 +235,8 @@ to its server, and sends mail through it. The command line has no way to reach a
   - **When it can't go up**, the draft stays on this computer and the status bar names it and says why, once for each
     reason. An upload the server lost before it used it is made once more first. It isn't tried at every
     Send/Receive, but when you save it again and when MailCraft next starts; and one that couldn't be
-    encrypted, also when your keys are looked at anew (you come back to the window, or open the list of your
-    keys). A draft the server fails at (an HTTP status like 500, 502 or 504) is one that can't go up, and the
+    encrypted, also when your keys are looked at anew (you come back to the window, at most once a minute, or
+    open the list of your keys). A draft the server fails at (an HTTP status like 500, 502 or 504) is one that can't go up, and the
     others still do; that one is tried again by itself, with the first Send/Receive a quarter of an hour later or
     more, after the drafts that haven't failed. Each further failure doubles the wait, up to 16 hours: a failed try may have
     left a copy in Drafts there. A server that is busy or can't be reached is simply asked again with the next one.

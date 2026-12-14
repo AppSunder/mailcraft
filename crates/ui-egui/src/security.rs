@@ -68,6 +68,8 @@ pub struct State {
     /// Whether the window had the focus at the last frame: GnuPG is asked again when it comes
     /// back (the owner may have changed a trust there meanwhile).
     focused: bool,
+    /// It came back less than that minute after GnuPG was asked: asked again once the minute is over.
+    gnupg_wanted: bool,
     /// The contact form's Add from file… pick under way: the one form a key picked goes to.
     pub(crate) card_pick: Option<u64>,
     /// The last such pick's number.
@@ -190,19 +192,20 @@ fn request_gnupg_valid(app: &mut MailApp) {
     if let Some(host) = &app.services.own_keys {
         app.security.gnupg_rx = Some(host(OwnKeysJob::GnupgValid));
         app.security.gnupg_asked = Some(app.session.now());
+        app.security.gnupg_wanted = false;
     }
 }
 
 /// Each frame: GnuPG's valid keys once the window is up (R6), and again when the window comes
-/// back to the front (at most once a minute: the owner may have changed a trust in GnuPG
-/// meanwhile), and what the host answered. `focused`: whether the window has the focus.
+/// back to the front (at most once a minute, and then once that is over: the owner may have changed
+/// a trust in GnuPG meanwhile), and what the host answered. `focused`: whether the window has the focus.
 pub(crate) fn tick(app: &mut MailApp, focused: bool) {
-    let regained = focused && !app.security.focused;
+    app.security.gnupg_wanted |= focused && !app.security.focused;
     app.security.focused = focused;
     if !app.data_removed && app.services.own_keys.is_some() {
         let now = app.session.now();
         let due = app.security.gnupg_asked.is_none_or(|at| now.saturating_sub(at) >= GNUPG_AGAIN);
-        if !app.security.started || (regained && due) {
+        if !app.security.started || (focused && app.security.gnupg_wanted && due) {
             app.security.started = true;
             request_gnupg_valid(app);
         }
@@ -237,6 +240,13 @@ pub(crate) fn tick(app: &mut MailApp, focused: bool) {
         Taken::Gone => imported(app, Err(tl!("The import stopped without an answer. Try again.").to_string())),
         _ => {}
     }
+}
+
+/// How long until GnuPG's valid keys are to be asked for again ([`tick`]), when that waits for the clock alone.
+pub(crate) fn gnupg_due_in(app: &MailApp) -> Option<std::time::Duration> {
+    let waits = app.security.focused && app.security.gnupg_wanted && !app.data_removed && app.services.own_keys.is_some();
+    let left = GNUPG_AGAIN.saturating_sub(app.session.now().saturating_sub(app.security.gnupg_asked?));
+    waits.then(|| std::time::Duration::from_secs(u64::try_from(left.clamp(1, GNUPG_AGAIN)).unwrap_or(1)))
 }
 
 /// What an import came to.

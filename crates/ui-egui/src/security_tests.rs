@@ -296,14 +296,19 @@ fn gnupg_is_asked_again_when_the_window_comes_back_at_most_once_a_minute() {
     security::tick(a, false);
     security::tick(a, true);
     assert_eq!(count(&jobs, "gnupg"), 1, "not again within the minute");
+    assert_eq!(security::gnupg_due_in(a), Some(std::time::Duration::from_secs(60)), "and the window wakes for it");
     a.session.clock.now = Some(testing::now() + 61);
     security::tick(a, true);
-    assert_eq!(count(&jobs, "gnupg"), 1, "not without the window having gone to the back");
+    assert_eq!(count(&jobs, "gnupg"), 2, "once the minute is over, without coming back again");
+    assert_eq!(security::gnupg_due_in(a), None);
+    a.session.clock.now = Some(testing::now() + 122);
+    security::tick(a, true);
+    assert_eq!(count(&jobs, "gnupg"), 2, "not without the window having gone to the back");
     security::tick(a, false);
     security::tick(a, true);
-    assert_eq!(count(&jobs, "gnupg"), 2, "back to the front after a minute");
+    assert_eq!(count(&jobs, "gnupg"), 3, "back to the front after a minute");
     security::tick(a, true);
-    assert_eq!(w.state().security.gnupg_read, Some(testing::now() + 61));
+    assert_eq!(w.state().security.gnupg_read, Some(testing::now() + 122));
 }
 
 #[test]

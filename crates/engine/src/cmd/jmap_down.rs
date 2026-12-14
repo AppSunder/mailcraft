@@ -325,7 +325,7 @@ pub(crate) fn bounded_fetch(mut result: GraphFetchResult) -> GraphFetchResult {
 /// Whether a window's entry says more of a message than its marks. The entry for a message the run
 /// was told is here carries its marks alone; one for a message that isn't, carries what a list
 /// shows of it, a size and an arrival date at least (RFC 8621 §4.1.1 gives every email both).
-fn more_than_marks(there: &GraphMessage) -> bool {
+pub(super) fn more_than_marks(there: &GraphMessage) -> bool {
     there.server.size > 0
         || there.received != 0
         || there.sent != 0

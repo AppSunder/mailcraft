@@ -1090,7 +1090,7 @@ fn email_json(email: &Email, properties: &[String]) -> Value {
             "preview" => json!(body.split_whitespace().collect::<Vec<&str>>().join(" ").chars().take(MAX_PREVIEW).collect::<String>()),
             "headers" => Value::Array(fields.iter().map(|(name, value)| json!({"name": name, "value": value})).collect()),
             "threadId" => json!(thread_of(email)),
-            listed if email.header.is_some() && EMAIL_PARSED.contains(&listed) => {
+            listed if email.header.is_some() && (EMAIL_PARSED.contains(&listed) || listed == "references") => {
                 email.header.as_ref().and_then(|header| header.get(listed)).cloned().unwrap_or_default()
             }
             parsed_property if EMAIL_PARSED.contains(&parsed_property) => parsed.as_ref().map_or(Value::Null, |m| parsed_field(parsed_property, m)),
