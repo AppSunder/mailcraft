@@ -465,6 +465,7 @@ pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage)
         from: there.from.clone(),
         to: there.to.clone(),
         cc: there.cc.clone(),
+        reply_to: there.reply_to.clone().unwrap_or_default(),
         subject: there.subject.clone(),
         date: there.sent,
         received: there.received,
@@ -656,6 +657,13 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         if let Some(sd) = m.server_draft.as_mut() {
             sd.synced = None;
         }
+    }
+    // Where replies go, while the listing is all that is known of it (#2835): a message downloaded has
+    // it from its own header.
+    if m.unfetched
+        && let Some(reply_to) = &there.reply_to
+    {
+        m.reply_to.clone_from(reply_to);
     }
     // A delta never says a size (#300): the last one known, of the whole message when it was
     // fetched, stays; but not for a draft changed elsewhere, sent or a draft again, whose new
@@ -1189,6 +1197,10 @@ fn keeps_whole(mb: &Mailbox, account: Id) -> Option<u64> {
 #[cfg(test)]
 #[path = "graph_down_delivery_receipt_tests.rs"]
 mod delivery_receipt_tests;
+
+#[cfg(test)]
+#[path = "graph_down_reply_to_tests.rs"]
+mod reply_to_tests;
 
 #[cfg(test)]
 #[path = "graph_down_size_tests.rs"]

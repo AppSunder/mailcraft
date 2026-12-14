@@ -72,7 +72,7 @@ fn utc(t: mailcraft_model::time::Timestamp) -> String {
 }
 
 /// What is asked for of each message: what the message list needs (R3 spec S9).
-pub(super) const FIELDS: &str = "receivedDateTime,sentDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,flag,categories,importance,parentFolderId,internetMessageId,hasAttachments,isDraft,isDeliveryReceiptRequested,changeKey,conversationId";
+pub(super) const FIELDS: &str = "receivedDateTime,sentDateTime,subject,from,toRecipients,ccRecipients,replyTo,bodyPreview,isRead,flag,categories,importance,parentFolderId,internetMessageId,hasAttachments,isDraft,isDeliveryReceiptRequested,changeKey,conversationId";
 /// A message's size on the server (`PidTagMessageSize`), which Graph gives only as an extended
 /// property: what "Download messages in full" is held against. Asked for of a message by its id,
 /// never of a delta, which refuses it.
@@ -698,6 +698,8 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         from: value.get("from").and_then(address_of).unwrap_or_default(),
         to,
         cc,
+        // Absent when the listing didn't ask (a link from before #2835): nothing is known of it.
+        reply_to: value.get("replyTo").filter(|v| v.is_array()).map(|_| people(value, "replyTo")),
         sent: when("sentDateTime").unwrap_or(received),
         received,
         preview: capped(value, "bodyPreview", MAX_PREVIEW),

@@ -1711,6 +1711,10 @@ pub struct GraphMessage {
     pub to: Vec<Address>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cc: Vec<Address>,
+    /// Where it asks for replies to go (Graph's `replyTo`), so that one not downloaded yet is answered
+    /// there (#2835); `None` when the listing didn't say, which changes nothing here.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient")]
+    pub reply_to: Option<Vec<Address>>,
     /// When it was sent, and when it arrived.
     pub sent: Timestamp,
     pub received: Timestamp,

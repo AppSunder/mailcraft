@@ -540,3 +540,23 @@ fn a_persons_name_from_microsoft_is_kept_as_names_are() {
     let long = format!("{}Bo", "\u{200b}".repeat(1_000));
     assert_eq!(person(&long).map(|a| a.name), Some("Bo".into()));
 }
+
+#[test]
+fn a_listing_says_where_replies_go_and_that_nobody_is_named() {
+    // #2835: a reply to a message not downloaded yet goes by this.
+    let server = StandIn::start().unwrap();
+    let inbox = server.state().well_known("inbox");
+    {
+        let mut state = server.state();
+        let form = state.mailbox.add(&inbox, "Contact form", NOW);
+        assert!(state.mailbox.update(&form, |m| m.reply_to = vec!["visitor@example.net".into()]));
+        state.mailbox.add(&inbox, "Lunch", NOW - 60);
+    }
+    let pieces = run(&server, Vec::new(), &AtomicBool::new(false));
+    let reply_to = |subject: &str| {
+        let m = pieces.iter().flat_map(|p| &p.pages).flat_map(|p| &p.messages).find(|m| m.subject == subject).unwrap();
+        m.reply_to.as_ref().map(|all| all.iter().map(|a| a.email.clone()).collect::<Vec<_>>())
+    };
+    assert_eq!(reply_to("Contact form"), Some(vec!["visitor@example.net".to_string()]));
+    assert_eq!(reply_to("Lunch"), Some(Vec::new()));
+}
