@@ -1,6 +1,6 @@
 # Mail privacy and hostile-input rules (full detail)
 
-> **Last reviewed:** 2026-11-17 · **Last updated:** 2026-12-07 · **Change:** minor
+> **Last reviewed:** 2026-11-17 · **Last updated:** 2026-12-13 · **Change:** minor
 
 The detailed rules behind `AGENTS.md` › Mail is private and mail is hostile. Read this before touching HTML rendering, picture or sender-image fetching, sign-in/OAuth scopes, secrets, Favorites, provider lookup, Exchange/EWS setup, TLS or header writing.
 
@@ -24,6 +24,11 @@ The detailed rules behind `AGENTS.md` › Mail is private and mail is hostile. R
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-13 | minor | #1524: a message's pictures go through its account's server when that stores messages encrypted and offers to fetch them; they are downloaded directly only when its session says it doesn't |
+| 2026-12-12 | minor | #209: reading calendars from a calendar server is on in the desktop app, as a preview (`MAILCRAFT_DAV=0` turns it off); nothing is asked of a server before the owner sets one up; sending changes has a switch of its own, off; an invitation is answered by mail, and a calendar's address there goes to no other server |
+| 2026-12-12 | patch | #209: contacts on a contacts server are read too, by the same rules |
+| 2026-12-12 | minor | #2689: a 401 of iCloud's own DAV hosts that asks with `X-MobileMe-AuthToken` and no Basic is answered with the password, over `https` on port 443 only, in Find and in the DAV job; a bare 401 of its numbered hosts (`p07-caldav.icloud.com`) counts as its named ones' does, and so does that of an iCloud host the owner agreed to |
+| 2026-12-11 | minor | #2603: a personal Microsoft account sends over SMTP (`smtp-mail.outlook.com`, STARTTLS, XOAUTH2) with a token for `SMTP.Send` alone, asked on its Graph sign-in page and in the one question; its Outbox waits until the owner allows it, and nothing is sent through Graph instead |
 | 2026-12-07 | patch | Calendars and contacts: an online archive never has calendar or contacts servers of its own; Find's homes are kept only on hosts the owner saw named; the window closes when another mailbox takes the place of its own (#2412) |
 | 2026-12-06 | patch | The domain's own autoconfig document is read for the identity provider it names also when its SRV records named the servers; the ISP database is never asked for an issuer alone |
 | 2026-12-06 | patch | Calendars and contacts: a token (a JMAP bearer token, an OAuth sign-in's, one GNOME Online Accounts holds) never goes to a calendar or contacts server, in Find too; such accounts' servers always have a password of their own (#2408) |

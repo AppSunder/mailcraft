@@ -1,1 +1,0 @@
-- Opening older mail no longer rebuilds the message list, folder counts or conversations just to make stored header lines available, when the list in view is unaffected ([#2432](https://github.com/GITHUB_REPOSITORY/issues/2432)).

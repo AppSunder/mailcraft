@@ -1,6 +1,6 @@
 # Interface parity
 
-> **Last reviewed:** 2026-10-21 · **Last updated:** 2026-12-07 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365, classic desktop)
+> **Last reviewed:** 2026-10-21 · **Last updated:** 2026-12-07 · **Change:** patch · **Target:** Microsoft Outlook (Microsoft 365, classic desktop)
 
 How the window compares with the target's. The look is the Craft apps' own (MailCraft's own colours,
 a cool grey window and a blue accent, one set of tokens for every pane); the *arrangement* is the one
@@ -130,6 +130,7 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | patch | #2215: HTML signature previews, composing and reopened drafts preserve embedded raster images, explicit dimensions and supported formatting, including linked files |
 | 2026-12-07 | minor | #2342: a message's window has Archive and Move to Folder, closing after successful filing and wrapping at narrow widths |
 | 2026-12-07 | patch | #2433: right-to-left: File pages and Folder Properties named by what is mirrored |
 | 2026-12-06 | minor | #2257: Rules: Create Rule… on a message's right-click menu and in Home › Rules, offering the message's sender, subject and the address it was sent to as conditions to tick |

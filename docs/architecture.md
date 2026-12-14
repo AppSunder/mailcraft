@@ -1,6 +1,6 @@
 # MailCraft architecture
 
-> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-07 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-10 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
 
 How MailCraft is built today. Rules for working in the code are in [`AGENTS.md`](../AGENTS.md). The
 shape — layers, "everything is a command", the swappable egui front end, the control channel, MCP,
@@ -338,6 +338,7 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-10 | minor | #2336: `keylock`, a crate of its own (no workspace crate): the `p1` post-quantum key profile (SLH-DSA-SHAKE-256s and ML-KEM-1024+X448), its size limits, messages to it, both Key Lock formats and the SLH-DSA recovery verifier; a `keylock` fuzz target |
 | 2026-12-07 | minor | #2424: the mailbox file in format 5, which only adds how a message is to be sent; a build that reads format 4 refuses it rather than send in the clear what was to go Encrypted |
 | 2026-12-01 | patch | #2223: an identity token that comes with a sign-in or renewal is checked for its issuer, audience and expiry, or the tokens are refused |
 | 2026-11-30 | minor | #454 part 4: the `names` row says which names coming in take `incoming`, that a category keeps its server's spelling, and which places still show a name as it is kept |
