@@ -718,6 +718,23 @@ fn a_draft_refused_for_want_of_a_key_goes_again_when_one_came_during_the_run() {
     s.run("sync.jmapRequest", &json!({"account": account})).unwrap();
     answer(&mut s, account, id, 1, "", "no key of yours was found");
     assert!(up(&s, account).is_empty());
+    // So has one asked for without naming the kind of its server.
+    s.own_keys_changed();
+    assert_eq!(up(&s, account).len(), 1);
+    s.run("sync.request", &json!({"account": account})).unwrap();
+    answer(&mut s, account, id, 1, "", "no key of yours was found");
+    assert!(up(&s, account).is_empty());
+}
+
+#[test]
+fn a_run_says_how_many_drafts_it_stored() {
+    // (So that those left over, as it takes only so many, go with another at once.)
+    let (mut s, account, id) = with_draft(true);
+    assert_eq!(answer(&mut s, account, id, 1, "", "the server is full")["stored"], 0);
+    assert_eq!(answer(&mut s, account, id, 1, "D1", "")["stored"], 1);
+    save(&mut s);
+    assert_eq!(answer(&mut s, account, id, 2, "D2", "")["stored"], 1);
+    assert_eq!(answer(&mut s, account, id, 1, "D9", "")["stored"], 0, "a late one's copy only has to go");
 }
 
 #[test]

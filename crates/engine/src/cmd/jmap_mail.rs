@@ -377,9 +377,13 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         }
     }
     // Drafts the server has now, before its windows list them.
+    let mut stored = 0;
     for done in &result.drafts {
         if super::jmap_drafts::done(s, account, done, &mut refused) {
             taken.updated += 1;
+            // (Not one whose copy only has to go again.)
+            let its = |m: &mailcraft_model::Message| !done.id.is_empty() && m.server.as_ref().is_some_and(|has| has.id == done.id);
+            stored += usize::from(s.mailbox.message(done.message).is_some_and(its));
             s.graph_index = Default::default();
         }
     }
@@ -515,6 +519,7 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     Ok(json!({
         "pushed": taken.pushed,
         "sent": sent,
+        "stored": stored,
         "added": taken.added,
         "updated": taken.updated,
         "removed": taken.removed,

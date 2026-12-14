@@ -133,10 +133,13 @@ pub fn can_encrypt_to(bytes: &[u8], now: u64) -> Result<(), &'static str> {
 }
 
 /// Whether what is encrypted to the key in `bytes` at `now` can be read with the same secret half as what was at
-/// `then`: the subkey of then may have expired since, and another of the key's be used instead.
+/// `then`: the subkey of then may have expired since, and another of the key's (or another key in `bytes`) be
+/// used instead.
 pub fn encrypts_alike(bytes: &[u8], then: u64, now: u64) -> bool {
-    let to = |at| crate::guard(|| certificate(bytes, at).ok().and_then(|key| usable(&key, at).ok().map(|e| e.subkey))).flatten();
-    to(now).is_some_and(|subkey| to(then) == Some(subkey))
+    let to = |at| {
+        crate::guard(|| certificate(bytes, at).ok().and_then(|key| usable(&key, at).ok().map(|e| (key.fingerprint().clone(), e.subkey)))).flatten()
+    };
+    to(now).is_some_and(|key| to(then) == Some(key))
 }
 
 /// The certificates in `bytes` (binary or armoured, as `gpg --export` writes them) that mail may
