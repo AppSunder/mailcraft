@@ -361,11 +361,15 @@ fn the_rest_of_an_email_is_read_as_the_server_says_it() {
     }
     assert_eq!(whole("E1", "M1", &json!({"size": u64::MAX}), Marks::default()).server.size, u64::MAX);
     assert_eq!(whole("E1", "M1", &json!(null), Marks::default()).server.id, "E1");
-    // An email the engine has comes as its marks and nothing else.
+    // An email the engine has comes as its marks, whether it is a draft among them, and nothing else.
     let had = known("E2", "M3", Marks { read: true, ..Default::default() });
     assert_eq!(
         had,
-        GraphMessage { server: ServerMessage { id: "E2".into(), folder: "M3".into(), read: Some(true), ..Default::default() }, ..Default::default() }
+        GraphMessage {
+            server: ServerMessage { id: "E2".into(), folder: "M3".into(), read: Some(true), ..Default::default() },
+            draft: Some(false),
+            ..Default::default()
+        }
     );
 }
 

@@ -213,7 +213,7 @@ to its server, and sends mail through it. The command line has no way to reach a
   Send/Receive, which starts by itself a few seconds later, encrypted on this computer to the same key and
   imported into the server's Drafts. Its text, files, Cc
   and Bcc are inside the encryption only; its subject, From, To and date are told to the server, which lists
-  them, and so is a Message-ID, another for each copy that goes up (the message keeps its own when it is sent). The
+  them, and so is a Message-ID, another for each copy that goes up (the message sent has one of its own). The
   server can change nothing in an encrypted message, so a draft saved again is a new message there, and the
   one before is deleted with the Send/Receive after the one that stored the new: a draft is there twice for a
   while, never not at all.

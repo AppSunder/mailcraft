@@ -67,7 +67,7 @@ pub(super) fn waiting(s: &Session, account: Id) -> Vec<JmapDraftUp> {
 
 /// The Message-ID of a copy of the draft `id` that goes up, another for each try: a server may refuse a second
 /// email of one Message-ID (RFC 8621 §4.8, `alreadyExists`), and the copy before it is there until this one is
-/// stored. The draft here, and the message once it is sent, keep their own.
+/// stored. The draft here keeps its own, and the message sent is given one as it goes.
 fn copy_id(id: &str, saves: u32, now: i64) -> String {
     id.rsplit_once('@').map_or_else(String::new, |(local, host)| format!("{local}-d{saves}.{now}@{host}"))
 }

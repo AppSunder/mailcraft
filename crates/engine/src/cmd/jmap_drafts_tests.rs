@@ -687,7 +687,7 @@ fn a_draft_due_to_go_up_asks_for_a_run_as_any_change_does() {
 }
 
 #[test]
-fn each_copy_that_goes_up_has_a_message_id_of_its_own_and_the_message_sent_keeps_the_drafts() {
+fn each_copy_that_goes_up_has_a_message_id_of_its_own_and_so_has_the_message_sent() {
     let (mut s, account, id) = with_draft(true);
     let start = s.now();
     let goes = |s: &Session| up(s, account)[0].mime.message_id.clone();
@@ -704,7 +704,8 @@ fn each_copy_that_goes_up_has_a_message_id_of_its_own_and_the_message_sent_keeps
     assert!(ids.iter().all(|id| id.ends_with(host)) && ids.iter().collect::<std::collections::HashSet<_>>().len() == 4, "{ids:?}");
     assert_eq!(draft(&s, id).message_id, own);
     let sent = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
-    assert_eq!(draft(&s, sent).message_id, own);
+    let sent = draft(&s, sent).message_id.clone();
+    assert!(!sent.is_empty() && !ids.contains(&sent), "{sent}: {ids:?}");
 }
 
 #[test]
