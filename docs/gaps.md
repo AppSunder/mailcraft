@@ -1,6 +1,6 @@
 # Where MailCraft falls short of Outlook
 
-> **Last reviewed:** 2026-10-20 · **Last updated:** 2026-12-08 · **Change:** minor
+> **Last reviewed:** 2026-10-20 · **Last updated:** 2026-12-13 · **Change:** minor
 
 The ranked list of shortfalls and rough edges. The direction is in [`ROADMAP.md`](../ROADMAP.md):
 where MailCraft stands, the beta checklist and the steps to it, and what comes after beta; the order
@@ -85,8 +85,14 @@ For composing (gap 7), automatic sentence capitals follow the writing language a
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-13 | patch | #1520: gap 16: what a message opened to is shown in its row of the list, from memory, on a JMAP account whose server stores every message encrypted |
+| 2026-12-12 | minor | Gap 5: calendars on a CalDAV server are read in the desktop app, as a read-only preview (#209); contacts are still missing, and a meeting answered from its mail may be shown twice |
+| 2026-12-12 | patch | Gap 5: contacts are read from a contacts server (CardDAV) too, in the same preview (#209 D8) |
+| 2026-12-12 | patch | #2603: rough edge for newer personal Microsoft accounts, for which Microsoft has turned SMTP sending off |
+| 2026-12-11 | patch | #2603: rough edge for meeting mail from a personal Microsoft account (answers, cancellations, forwards, invitations), which still goes through Graph |
 | 2026-12-08 | patch | Gap 18: twenty-five releases published, v0.16.0 the newest |
 | 2026-12-08 | patch | #1415: Gap 17 catalog figures brought up to date (56 of 321 lack a command) |
+| 2026-12-07 | patch | #2215: HTML signatures: embedded raster images are shown and sent as inline parts; web, relative and file-image limits clarified |
 | 2026-12-07 | patch | #2433: gap 16: meeting answers a Microsoft account gives through Graph are sent by the server, unsigned |
 | 2026-12-06 | patch | #2421: gap 16: an S/MIME certificate whose RSAES-OAEP key asks for SHA-224, SHA-384 or SHA-512 isn't encrypted to, as MailCraft couldn't open what it wrote |
 | 2026-12-05 | patch | #2369: the catalog has the To-Do List: 57 of 322 in-scope catalog features lack a command |

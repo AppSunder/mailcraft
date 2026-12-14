@@ -259,6 +259,9 @@ Manual and native acceptance remain unperformed; this is not whole-platform acce
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | #1090: a meeting, or one day of a series, from a JMAP account's calendar is forwarded as mail, as a calendar server's is |
+| 2026-12-12 | #209: calendars on a CalDAV server, a read-only preview in the desktop app: the row after Internet Calendars |
+| 2026-12-12 | #209: the CalDAV row says that the server's contacts are read too |
 | 2026-12-05 | #2353: a Microsoft 365 group's address opens the group's calendar, read-only, read at the group with `Group.Read.All`; until that is given it waits on the list; its events remind nobody; within the same 20 calendars a job brings down, room for the known groups kept first |
 | 2026-12-01 | #2209: the date navigator selects whole weeks by dragging along the week margin. |
 | 2026-11-18 | #1674: the row on changes reaching the server: an undo puts back only the events it changed, and what a download brought for the others meanwhile stays, with three exceptions named: a move to another time zone (subscribed calendars' events stay but show at the wrong time, out by the difference between the zones, until a refresh brings the calendar's file again), an event the change only forwarded, and a calendar a download listed or removed since |
