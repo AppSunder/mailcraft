@@ -1,0 +1,1 @@
+| 2026-12-15 | The CASA security floor: the 48 requirements of the App Defense Alliance's CASA specification (v2.1.1) mapped to MailCraft in `docs/casa-requirements.md`, with 3 gaps; every security review checks against it (`AGENTS.md`, `GOVERNANCE.md`) |

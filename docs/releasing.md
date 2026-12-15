@@ -48,6 +48,9 @@ WordCraft does.
    date, newest first, and removes the fragments. Then set the status line of each document that
    got rows: **Last updated** is its newest row's date, and **Change** is the largest kind among
    them. Pull requests don't touch status lines, so this is the only place they change.
+   Before the release run, a maintainer reads every row of
+   [`casa-requirements.md`](casa-requirements.md) against the commit to be released. A requirement
+   that no longer holds stops the release, as a failing check would.
 2. Bump the version in a pull request of its own: `cargo xtask version set 0.2.0` (the one source
    of truth is `[workspace.package] version`; the app shows it in `--version` and About, with the
    commit from `MAILCRAFT_BUILD_SHA`) and `Cargo.lock`, nothing else, so it says nothing about the
@@ -255,7 +258,9 @@ sign-in for general use, the maintainer should:
    or mismatched registration must explain why Google sign-in is unavailable and retain
    app-password setup.
 2. Confirm the requested scopes (`https://mail.google.com/ openid email`), audience, support and
-   privacy information. Complete the applicable [restricted-scope verification][google-verification]
+   privacy information. MailCraft meets every applicable CASA requirement
+   ([`casa-requirements.md`](casa-requirements.md)) whether or not Google asks for an assessment:
+   it is the project's own minimum and the evidence for one. Complete the applicable [restricted-scope verification][google-verification]
    before unrestricted public rollout; review Google's assessment requirements for the actual
    data flow rather than assuming either that a server assessment is always required or that a
    native client is exempt from all verification. Changing publishing status alone is not proof
