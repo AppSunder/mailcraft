@@ -22,10 +22,12 @@ Fixes go into the latest release only. Please check that a problem still happens
 
 ## The minimum we hold ourselves to
 
-MailCraft meets every applicable requirement of the App Defense Alliance's Cloud Application
-Security Assessment (CASA), as an absolute minimum. Every security review checks against it.
-[`docs/casa-requirements.md`](docs/casa-requirements.md) lists the requirements, where each is met
-and the gaps still open. A requirement there that MailCraft doesn't meet is a vulnerability.
+MailCraft holds itself to every applicable requirement of the App Defense Alliance's Cloud
+Application Security Assessment (CASA), as an absolute minimum. Every security review checks
+against it. **It doesn't meet that minimum yet:** three gaps are open, and they are fixed before
+feature work. [`docs/casa-requirements.md`](docs/casa-requirements.md) lists the requirements,
+where each is met and the gaps still open. A requirement there that MailCraft doesn't meet is a
+vulnerability.
 
 ## What counts
 
