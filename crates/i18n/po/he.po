@@ -27274,6 +27274,12 @@ msgstr "החשבון המשויך"
 msgid "its address is on this computer or a private network"
 msgstr "הכתובת שלו נמצאת במחשב זה או ברשת פרטית"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "בכרטיס שלו יש תמונה, או משהו אחר שאי אפשר להעביר לסוג אחר של שרת ושהיה הולך לאיבוד"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy

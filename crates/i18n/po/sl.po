@@ -27399,6 +27399,12 @@ msgstr "njegov račun"
 msgid "its address is on this computer or a private network"
 msgstr "njegov naslov je na tem računalniku ali v zasebnem omrežju"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "njegova kartica vsebuje fotografijo ali kaj drugega, česar ni mogoče premakniti na drugo vrsto strežnika in bi se izgubilo"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy

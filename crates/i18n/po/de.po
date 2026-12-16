@@ -25913,6 +25913,12 @@ msgstr "sein Konto"
 msgid "its address is on this computer or a private network"
 msgstr "seine Adresse liegt auf diesem Computer oder in einem privaten Netzwerk"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "seine Karte enthält ein Foto oder etwas anderes, das nicht auf eine andere Art von Server verschoben werden kann und verloren ginge"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy

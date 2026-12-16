@@ -27202,6 +27202,12 @@ msgstr "其账户"
 msgid "its address is on this computer or a private network"
 msgstr "其地址位于本计算机或专用网络上"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "其名片含有照片或其他无法移动到另一类服务器的内容，移动后会丢失"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy

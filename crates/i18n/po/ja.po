@@ -27207,6 +27207,12 @@ msgstr "そのアカウント"
 msgid "its address is on this computer or a private network"
 msgstr "そのアドレスはこのコンピューター上またはプライベート ネットワーク上にあります"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "このカードには写真など、別の種類のサーバーに移動できず失われてしまう情報が含まれています"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy

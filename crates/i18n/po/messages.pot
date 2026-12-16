@@ -22620,6 +22620,11 @@ msgstr ""
 msgid "its address is on this computer or a private network"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 msgid "its name isn't one a certificate can be checked against"

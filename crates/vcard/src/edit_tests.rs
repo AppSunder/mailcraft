@@ -357,7 +357,7 @@ fn a_street_of_two_lines_stays_two() {
     let two = PostalAddress { street: "1 Oak St\nApt 2, rear".into(), city: "Riverton".into(), ..Default::default() };
     let c = Contact { display_name: "x".into(), addresses: vec![two.clone()], ..Default::default() };
     for v4 in [false, true] {
-        assert_eq!(of(&new_card(&c, "u", v4).unwrap()).addresses, [two.clone()]);
+        assert_eq!(of(&new_card(&c, "u", v4).unwrap()).addresses, std::slice::from_ref(&two));
     }
     let (_, _, came) = edit(CARD, |c| c.addresses.push(two.clone()));
     assert_eq!(came, ["ADR:;;1 Oak St\\nApt 2\\, rear;Riverton;;;"]);

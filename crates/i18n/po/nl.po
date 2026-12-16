@@ -26616,6 +26616,12 @@ msgstr "het eigen account"
 msgid "its address is on this computer or a private network"
 msgstr "het adres ervan ligt op deze computer of in een privénetwerk"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "de kaart bevat een foto, of iets anders dat niet naar een ander soort server kan worden verplaatst en verloren zou gaan"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
