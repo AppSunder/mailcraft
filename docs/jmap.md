@@ -1,6 +1,6 @@
 # JMAP accounts
 
-> **Last reviewed:** 2026-10-28 · **Last updated:** 2026-12-06 · **Change:** minor
+> **Last reviewed:** 2026-10-28 · **Last updated:** 2026-12-13 · **Change:** minor
 
 A JMAP account is one whose server speaks JMAP (RFC 8620 and RFC 8621) over HTTPS. MailCraft reads
 such an account in the desktop app and in the browser build, takes what you change in its mail up
@@ -382,6 +382,8 @@ File › Open, and give the token when Send/Receive asks.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-13 | minor | #1524: pictures on the web in the messages of a server that stores them encrypted come through its `imageProxyUrl`; a failure is a placeholder, never a direct download |
+| 2026-12-13 | minor | #1520: a server that stores every message encrypted is asked only for the properties it lists; the first words, the paperclip and the Cc of a message come from what it opened to, in memory; a rule, or a search for attachments, never takes what the server can't say for "none" (a search for what lacks a word goes by what is listed); what the server lists never gives way to the header of the encrypted message, and a sender, a To or a subject it doesn't list is known to no rule; and a reply says when it left out people named only inside the encryption |
 | 2026-12-06 | patch | #1522: an account whose session turns the password or token down while push listens is treated as a turned-down Send/Receive: the password or token is forgotten, the owner is told, and the next Send/Receive asks for it again |
 | 2026-12-06 | patch | #1072: a whole series answered here gives way to the server's occurrences, so its dates outside the stretch no longer show |
 | 2026-12-06 | patch | #1072: an invitation to one occurrence of a series is about the occurrence the server says the series has at that time, and of two on that day it can't tell apart, about neither |

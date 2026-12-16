@@ -1,6 +1,6 @@
 # Releasing MailCraft
 
-> **Last reviewed:** 2026-10-18 · **Last updated:** 2026-12-10 · **Change:** minor · **Status:** releases v0.1.0 to v0.16.0 were built and published by `release.yml` and `package.yml` on GitHub's runners, for every platform in the table below; v0.5.0 is the first with MailCraft's own release signature (`SHA256SUMS.txt.sig`, verified by the in-use key), and none is signed by the operating systems' signatures yet (gap #18).
+> **Last reviewed:** 2026-10-18 · **Last updated:** 2026-12-14 · **Change:** patch · **Status:** releases v0.1.0 to v0.18.0 were built and published by `release.yml` and `package.yml` on GitHub's runners, for every platform in the table below; v0.5.0 is the first with MailCraft's own release signature (`SHA256SUMS.txt.sig`, verified by the in-use key), and the Windows files are signed by UCS Care Group Limited since v0.17.0; the macOS ones aren't signed with an Apple certificate yet (gap #18).
 
 This file is MailCraft's release recipe. The scripts in `packaging/` are WordCraft's with MailCraft's
 names, and differ from them only where the program does (what it opens, its description, its
@@ -627,6 +627,8 @@ and in the Flatpak (which is granted `org.freedesktop.secrets` for it).
 
 | Date | Change |
 |---|---|
+| 2026-12-14 | patch: the status line names v0.18.0 and the Windows signature |
+| 2026-12-13 | #1525: the browser build, its manifest.json of file hashes and its archive are built twice and compared; the manifest's SHA-256 goes in the release notes; the page has no inline script or style, and the sample headers carry a Content-Security-Policy |
 | 2026-12-10 | #2606: the release gate runs under the macOS runner's Bash 3.2 (`cargo xtask workflows` checks the scripts it runs); notes edited in the earlier draft while a run uploads are kept: that draft stays and the run fails, to be re-run |
 | 2026-12-10 | #2606: a release run never deletes an earlier draft: its new draft carries the earlier notes and is named apart, and the summary asks the maintainer to compare, delete the earlier one by hand and rename the new one (replaces keeping the earlier draft only when its notes were edited during the run) |
 | 2026-12-09 | #2606: a release starts by hand on `main` (`kind=release`, the allow-list in `packaging/ci/release-gate.sh`, compared without regard to case, and an optional `sha`), not by a pushed tag; each signing job waits for a required reviewer of the `release` environment, which accepts `main` only; only CI's own `ci-ok` on the commit counts; the draft has no tag until an admin publishes it, each run makes a new draft by id and keeps the earlier draft's notes, its notes are built from the fragments, the run's artifacts are deleted once the draft holds the files (kept when Android failed); the repository settings and the order to change them; the notes and document rows go into the repository in a pull request after Publish |

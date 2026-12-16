@@ -1,6 +1,6 @@
 # File formats and protocols
 
-> **Last reviewed:** 2026-10-20 · **Last updated:** 2026-12-07 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365, classic desktop)
+> **Last reviewed:** 2026-10-20 · **Last updated:** 2026-12-12 · **Change:** patch · **Target:** Microsoft Outlook (Microsoft 365, classic desktop)
 
 What MailCraft reads, writes and speaks, and how far each goes. Everything is implemented from the
 public specifications; every reader is fed arbitrary bytes by property tests and must never panic.
@@ -55,6 +55,8 @@ IMAP and SMTP servers, a Graph stand-in and a JMAP stand-in, not yet against oth
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-12 | patch | #209: calendars on a CalDAV server are read in the desktop app, as a read-only preview; CardDAV and MAPI still no |
+| 2026-12-12 | patch | #209: an IMAP account's contacts on a CardDAV server are read too, in the same preview |
 | 2026-12-07 | minor | #2424: `.mailcraft` in format 5 (a message's Encrypt, Sign and kept-here state); format 4 still read and written anew with the old file kept, which goes back by being renamed to the mailbox file's own name |
 | 2026-12-05 | minor | #775: the default account the owner chose (`defaultAccountId`), and what an older build does with it |
 | 2026-12-03 | patch | #454 part 4: a folder tree of mbox files keeps two folders side by side whose names are one once tidied as two, the second `name (2)` |

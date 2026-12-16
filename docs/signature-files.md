@@ -1,6 +1,6 @@
 # Signature files
 
-> **Last reviewed:** 2026-11-28 · **Last updated:** 2026-11-28 · **Change:** major
+> **Last reviewed:** 2026-11-28 · **Last updated:** 2026-12-09 · **Change:** patch
 
 On the desktop, select a signature on the left of File > Signatures, then open the **File** tab beside Rich text and HTML. Selecting the tab activates the file source; select **Choose…** to pick its file. A long path in the box shows its end, where the file name is, with the whole path as hover text. The system file picker starts in your home directory. The file appears immediately in Preview; **Refresh Preview** reads any subsequent changes to the file.
 
@@ -48,5 +48,6 @@ The option is unavailable in the browser build, which cannot retain access to ar
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-09 | patch | #2215: Document embedded Base64 images, the 32-picture limit, preserved HTML draft snapshots, image-only descriptions, oversized-draft attachment retention and plain-text draft/send behavior |
 | 2026-11-28 | major | #1878: first version: signature files, their limits, fallback and local-only paths; long paths show their end; no Edit signature as text link under a file signature |
 | 2026-11-28 | major | First version: signature files, their limits, fallback and local-only paths (#1878) |
