@@ -574,3 +574,43 @@ fn a_preview_keeps_the_words_of_two_lines_apart() {
     // As long as Graph's own at most, counted once the line breaks are spaces.
     assert_eq!(preview_of(&"ab\r\n".repeat(200)), "ab ".repeat(85).trim_end());
 }
+
+/// A tab or a line break in a subject keeps its words apart too (#2910); any other subject is
+/// taken letter for letter.
+#[test]
+fn a_subject_keeps_the_words_around_a_tab_or_a_line_break_apart() {
+    let listed = |said: &str| {
+        let server = StandIn::start().unwrap();
+        let inbox = server.state().well_known("inbox");
+        {
+            let mut state = server.state();
+            state.mailbox.generate(&inbox, 1, NOW);
+            for message in state.mailbox.messages.values_mut() {
+                message.subject = said.into();
+            }
+        }
+        let pieces = run(&server, Vec::new(), &AtomicBool::new(false));
+        let subjects: Vec<_> = pieces.iter().flat_map(|p| &p.pages).flat_map(|p| &p.messages).map(|m| (m.subject.clone(), m.cut)).collect();
+        assert_eq!(subjects.len(), 1, "{subjects:?}");
+        subjects.into_iter().next().unwrap()
+    };
+    for (said, expected) in [
+        ("Invoice\t42", "Invoice 42"),
+        ("Invoice\r\n 42", "Invoice 42"),
+        ("Invoice \t 42\r\n", "Invoice 42"),
+        ("\tInvoice 42", "Invoice 42"),
+        // Spaces alone are the sender's own.
+        ("Invoice  42 ", "Invoice  42 "),
+        // Any other control character shows nothing, and ends no word.
+        ("Inv\u{0}oice 42", "Invoice 42"),
+        ("\r\n", ""),
+    ] {
+        assert_eq!(listed(said), (expected.to_string(), false), "{said:?}");
+    }
+    // As long as what is kept of one, and cut as soon as there is more, a space put in included.
+    let full = "a".repeat(998);
+    assert_eq!(listed(&full), (full.clone(), false));
+    assert_eq!(listed(&format!("{full}\r\n")), (full.clone(), false));
+    assert_eq!(listed(&format!("{full}\tb")), (full.clone(), true));
+    assert_eq!(listed(&format!("{full}b")), (full, true));
+}
