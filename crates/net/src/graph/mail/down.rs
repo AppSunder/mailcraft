@@ -595,6 +595,35 @@ fn capped(value: &Value, name: &str, most: usize) -> String {
     text(value, name).chars().filter(|c| !c.is_control() || *c == ' ').take(most).collect()
 }
 
+/// A message's `bodyPreview` on one line, as the previews of other servers are: Graph keeps the
+/// message's line breaks in it, so every run of white space becomes one space (#2910). Other
+/// control characters are left out.
+fn preview_of(value: &Value) -> String {
+    let mut out = String::new();
+    let mut length = 0usize;
+    let mut space = false;
+    for c in text(value, "bodyPreview").chars() {
+        if c.is_whitespace() {
+            space = length > 0;
+            continue;
+        }
+        if c.is_control() {
+            continue;
+        }
+        let needed = if space { 2 } else { 1 };
+        if length.saturating_add(needed) > MAX_PREVIEW {
+            break;
+        }
+        if space {
+            out.push(' ');
+            space = false;
+        }
+        out.push(c);
+        length = length.saturating_add(needed);
+    }
+    out
+}
+
 pub(super) fn address_of(value: &Value) -> Option<Address> {
     let at = value.get("emailAddress")?;
     let email = capped(at, "address", 320);
@@ -700,7 +729,7 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         cc,
         sent: when("sentDateTime").unwrap_or(received),
         received,
-        preview: capped(value, "bodyPreview", MAX_PREVIEW),
+        preview: preview_of(value),
         has_attachments: value.get("hasAttachments").and_then(Value::as_bool),
         draft: value.get("isDraft").and_then(Value::as_bool),
         // Absent when the listing didn't ask: a draft already here keeps what it has.

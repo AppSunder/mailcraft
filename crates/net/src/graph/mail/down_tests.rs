@@ -540,3 +540,37 @@ fn a_persons_name_from_microsoft_is_kept_as_names_are() {
     let long = format!("{}Bo", "\u{200b}".repeat(1_000));
     assert_eq!(person(&long).map(|a| a.name), Some("Bo".into()));
 }
+
+/// Graph's `bodyPreview` keeps the message's line breaks; a list shows it on one line (#2910).
+#[test]
+fn a_preview_keeps_the_words_of_two_lines_apart() {
+    let preview_of = |said: &str| {
+        let server = StandIn::start().unwrap();
+        let inbox = server.state().well_known("inbox");
+        {
+            let mut state = server.state();
+            state.mailbox.generate(&inbox, 1, NOW);
+            for message in state.mailbox.messages.values_mut() {
+                message.preview = said.into();
+            }
+        }
+        let pieces = run(&server, Vec::new(), &AtomicBool::new(false));
+        let previews: Vec<_> = pieces.iter().flat_map(|p| &p.pages).flat_map(|p| &p.messages).map(|m| m.preview.clone()).collect();
+        assert_eq!(previews.len(), 1, "{previews:?}");
+        previews.concat()
+    };
+    for (said, expected) in [
+        ("Hi Sam,\r\nJust following up.", "Hi Sam, Just following up."),
+        ("Hi Sam,\nJust following up.", "Hi Sam, Just following up."),
+        ("Hi Sam,\r\n\r\n \tJust following up.\r\n", "Hi Sam, Just following up."),
+        ("Numbers\tattached", "Numbers attached"),
+        ("On one line already.", "On one line already."),
+        // Any other control character shows nothing, and ends no word.
+        ("Foll\u{0}owing \u{7}up", "Following up"),
+        (" \r\n ", ""),
+    ] {
+        assert_eq!(preview_of(said), expected, "{said:?}");
+    }
+    // As long as Graph's own at most, counted once the line breaks are spaces.
+    assert_eq!(preview_of(&"ab\r\n".repeat(200)), "ab ".repeat(85).trim_end());
+}
