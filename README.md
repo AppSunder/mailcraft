@@ -53,6 +53,7 @@ MailCraft follows the architecture and conventions of [WordCraft](https://github
 - **Your own keys stay where the system keeps them:** File › Options › Security lists your certificates and keys from the Windows certificate store, the macOS keychain, PKCS#11 tokens (Linux and FreeBSD) and GnuPG through gpg-agent (OpenPGP smartcards included), so MailCraft never sees the PIN or the private key.
 - **Not yet:** signing and encrypting the mail you send, and opening encrypted mail, are being built ([#30](https://github.com/UCSLabs/mailcraft/issues/30)). A PKCS#11 key that asks for its PIN at every use (a PIV card's signing key) is refused for now.
 - **Everywhere:** every connection that carries mail or a sign-in is TLS or STARTTLS, never a silent downgrade; passwords and sign-in tokens live in memory or the system's credential store, never in MailCraft's files or logs; nothing in a message runs.
+- The security floor: every applicable requirement of the App Defense Alliance's CASA specification, as a minimum; three gaps are still open ([docs/casa-requirements.md](docs/casa-requirements.md)).
 - What MailCraft defends against and how: [docs/threat-model.md](docs/threat-model.md); what it sends anywhere: [PRIVACY.md](PRIVACY.md); reporting a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Accounts from GNOME (Linux)

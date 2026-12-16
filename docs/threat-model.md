@@ -5,7 +5,9 @@
 What MailCraft protects, from whom, and how, with the code that does it. Rules for working in the
 code are in [`CLAUDE.md`](../CLAUDE.md) and [`AGENTS.md`](../AGENTS.md); how to report a
 vulnerability is in [`SECURITY.md`](../SECURITY.md). A claim here that the code doesn't keep is a
-bug: report it like one.
+bug: report it like one. The minimum under all of it is the App Defense Alliance's CASA
+specification, requirement by requirement, in [`casa-requirements.md`](casa-requirements.md):
+this threat model goes further than CASA, and is never weaker.
 
 ## Assets
 

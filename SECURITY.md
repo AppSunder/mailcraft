@@ -20,10 +20,19 @@ with you, and to credit you in the advisory unless you'd rather not be named.
 
 Fixes go into the latest release only. Please check that a problem still happens there.
 
+## The minimum we hold ourselves to
+
+MailCraft holds itself to every applicable requirement of the App Defense Alliance's Cloud
+Application Security Assessment (CASA), as an absolute minimum. Every security review checks
+against it. **It doesn't meet that minimum yet:** three gaps are open, and they are fixed before
+feature work. [`docs/casa-requirements.md`](docs/casa-requirements.md) lists the requirements,
+where each is met and the gaps still open. A requirement there that MailCraft doesn't meet is a
+vulnerability.
+
 ## What counts
 
-Anything that breaks what MailCraft promises (see `PRIVACY.md` and the rules in `AGENTS.md`), for
-example:
+Anything that breaks what MailCraft promises (see `PRIVACY.md`, the rules in `AGENTS.md` and the
+CASA requirements), for example:
 
 - something in a message that runs, fetches from the network by itself, or reaches outside its
   display (HTML, CSS, a link, a picture, an attachment, a header);

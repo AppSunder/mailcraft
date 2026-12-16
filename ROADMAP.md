@@ -156,6 +156,7 @@ issues, not by estimate. Where each stands
 | B8 | Accounts of up to 200,000 messages: open under 3 s, a save under 1 s, under 1 GB of memory, measured on the reference machine and reported by testers | Met on the reference machine (R6.4, R6.2: open 1.5 s, a save 8 ms, at most 849 MB with a search); testers' reports to come |
 | B9 | Sign-ins remembered on every beta platform | In progress: seen across a restart and a reboot on Windows by a tester (0.12.0, IMAP and SMTP accounts, [#11](https://github.com/UCSLabs/mailcraft/issues/11), 2026-11-12); built for macOS, not yet seen there; Linux through the Secret Service (R5), across a restart on GNOME and KDE still to be seen |
 | B10 | The Windows and macOS builds signed; the Microsoft registration publisher-verified | In progress: publisher verification under way; signing the Windows and macOS builds not started |
+| B11 | Every applicable requirement of the App Defense Alliance's CASA specification met, as the minimum ([docs/casa-requirements.md](docs/casa-requirements.md)) | In progress: 39 of 48 met or met by design, 3 not applicable, 3 owner items awaiting the owner's confirmation, 3 gaps (G1 to G3) (2026-12-15) |
 
 ## The steps of the roadmap reset
 

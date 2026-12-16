@@ -12,5 +12,6 @@ Closes #
 
 - [ ] `cargo xtask ci` passes
 - [ ] A crash or data-loss fix has its regression test
+- [ ] A change that touches security still meets every CASA requirement it touches ([docs/casa-requirements.md](../docs/casa-requirements.md)), with the rows updated
 - [ ] "Allow edits by maintainers" is ticked (the box beside Create pull request)
 - [ ] I have signed the [CLA](../CLA.md), or will by commenting on this pull request
