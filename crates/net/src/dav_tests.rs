@@ -1702,3 +1702,47 @@ fn without_a_password_nothing_is_sent() {
     }
     assert_eq!(s.body_of("people", "a.vcf").unwrap(), card("a"));
 }
+
+/// `202` is no answer yet: the card is looked at later, whatever was asked.
+#[test]
+fn what_is_taken_to_be_done_later_is_not_said_to_be_done() {
+    let s = server();
+    s.put_directly("people", "a.vcf", &card("a")).unwrap();
+    for kind in [DavWriteKind::Change, DavWriteKind::Delete] {
+        let wire = Lossy { server: &s, lose_answer: false, instead: Some((202, "")) };
+        let out = send(&s, &wire, vec![write(&s, kind, "a.vcf", &card("b"))]);
+        let one = &out.written[0];
+        assert_eq!((one.result, one.status, one.card.is_none(), out.problem), (DavWriteResult::Unsure, 0, true, DavProblem::None), "{kind:?}");
+    }
+}
+
+/// A card isn't gone because nothing is where the server sends a request for it on to.
+#[test]
+fn nothing_where_a_redirect_leads_is_no_word_of_the_card() {
+    let home = "https://dav.example.org/card/ada/people/";
+    let x = Scripted::new(|request| match request.url().ends_with("/card/ada/people/moved.vcf") {
+        true => HttpResponse::new(404, Vec::new()),
+        false => HttpResponse::new(307, Vec::new()).with_field("location", "/card/ada/people/moved.vcf"),
+    });
+    for kind in [DavWriteKind::Look, DavWriteKind::Change, DavWriteKind::Delete] {
+        let raw = if kind == DavWriteKind::Change { card("n") } else { String::new() };
+        let one = DavWrite { contact: 3, kind, href: format!("{home}n.vcf"), collection: home.into(), etag: "\"1\"".into(), raw };
+        let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!((out.written[0].result, out.written[0].card.is_none()), (DavWriteResult::NotSent, true), "{kind:?}");
+    }
+}
+
+/// A change refused for its version (412) wasn't done, also when the card there can't be read then;
+/// of a new card that isn't known.
+#[test]
+fn a_change_refused_for_its_version_is_known_not_to_be_done() {
+    let home = "https://dav.example.org/card/ada/people/";
+    let x = Scripted::new(|request| HttpResponse::new(if request.method().as_str() == "PUT" { 412 } else { 500 }, Vec::new()));
+    for (kind, result) in [(DavWriteKind::Change, DavWriteResult::Conflict), (DavWriteKind::Create, DavWriteResult::Unsure)] {
+        let one = DavWrite { contact: 3, kind, href: format!("{home}n.vcf"), collection: home.into(), etag: "\"1\"".into(), raw: card("n") };
+        let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!((out.written[0].result, out.written[0].card.is_none()), (result, true));
+    }
+}

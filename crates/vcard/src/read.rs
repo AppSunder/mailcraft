@@ -148,7 +148,8 @@ impl Card {
                 let parts = split(&value, ';', 8);
                 let part = |i: usize| parts.get(i).map(|p| component(p, ", ", v21)).unwrap_or_default();
                 // Post office box, extended address, street: the lines above the city.
-                let street = [part(0), part(1), part(2)].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
+                let lines = parts.get(2).map(|p| crate::text::street(p, ", ", v21)).unwrap_or_default();
+                let street = [part(0), part(1), lines].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
                 let address = PostalAddress {
                     label: place_label(&line.types()).into(),
                     street,

@@ -470,10 +470,14 @@ fn changed_there(merged: &mut Merged, c: &Contact) {
 pub(super) fn kept_from(mailbox: &mut Mailbox, id: Id) -> Vec<String> {
     let mut applied = ContactsApplied::default();
     let at = mailbox.contact_changes.iter().position(|c| c.contact == id);
+    let mut error = "the server took its card, and has none of it".to_string();
     if let Some(note) = at.and_then(|at| mailbox.contact_changes.get_mut(at)) {
         note.kind = ContactChangeKind::Create;
+        if note.unsure.as_deref().is_some_and(|u| u.sent.is_none()) {
+            // (Nothing of it was sent: a move from there that was refused.)
+            error = "its card is gone from there".to_string();
+        }
     }
-    let error = "the server took its card, and has none of it".to_string();
     give_up(mailbox, at, &mailcraft_model::contact_sync::ContactOutcome { error, ..Default::default() }, &mut applied);
     applied.messages
 }

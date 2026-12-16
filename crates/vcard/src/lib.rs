@@ -23,6 +23,6 @@ mod text;
 mod write;
 
 pub use card::{ServerCard, read_card};
-pub use edit::{CannotEdit, edit_card, new_card};
+pub use edit::{CannotEdit, edit_card, new_card, unshown};
 pub use read::{parse, parse_bytes};
 pub use write::write;

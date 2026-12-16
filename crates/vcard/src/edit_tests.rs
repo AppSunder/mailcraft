@@ -340,6 +340,52 @@ fn a_hostile_card_takes_no_time() {
     }
 }
 
+/// What goes by a group's label beside the entry that goes stays, and so does the label.
+#[test]
+fn an_entry_that_goes_takes_nothing_of_its_groups_others() {
+    let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\nitem1.TEL:5\r\nitem1.X-ABRELATEDNAMES:Ben\r\nitem1.X-ABLabel:Brother\r\nEND:VCARD\r\n";
+    let (out, went, _) = edit(raw, |c| c.phones.clear());
+    assert_eq!(went, ["item1.TEL:5"], "{out}");
+    // With nothing else in the group, its label goes with it.
+    let (_, went, _) = edit(&raw.replace("item1.X-ABRELATEDNAMES:Ben\r\n", ""), |c| c.phones.clear());
+    assert_eq!(went, ["item1.TEL:5", "item1.X-ABLabel:Brother"]);
+}
+
+/// A street of two lines is written as two, in a new card, a new entry and a changed one.
+#[test]
+fn a_street_of_two_lines_stays_two() {
+    let two = PostalAddress { street: "1 Oak St\nApt 2, rear".into(), city: "Riverton".into(), ..Default::default() };
+    let c = Contact { display_name: "x".into(), addresses: vec![two.clone()], ..Default::default() };
+    for v4 in [false, true] {
+        assert_eq!(of(&new_card(&c, "u", v4).unwrap()).addresses, [two.clone()]);
+    }
+    let (_, _, came) = edit(CARD, |c| c.addresses.push(two.clone()));
+    assert_eq!(came, ["ADR:;;1 Oak St\\nApt 2\\, rear;Riverton;;;"]);
+    let (out, ..) = edit(CARD, |c| c.addresses[0].street.clone_from(&two.street));
+    assert_eq!(of(&out).addresses[0].street, two.street);
+}
+
+#[test]
+fn what_a_contact_here_has_no_place_for_is_told() {
+    let card = |lines: &str| format!("BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:p\r\nREV:1\r\nUID:u\r\nN:B;A;;;\r\nFN:A B\r\n{lines}END:VCARD\r\n");
+    let plain = "item1.TEL;TYPE=CELL:5\r\nitem1.X-ABLabel:Boat\r\nBDAY:1990-04-12\r\nNOTE:n\r\nCATEGORIES:a,b\r\n";
+    assert_eq!(unshown(&card(plain)), Ok(String::new()));
+    for (line, more) in [
+        ("PHOTO;ENCODING=b:AAEC\r\n", "PHOTO;ENCODING=b:AAEC"),
+        ("X-PHONETIC-FIRST-NAME:a\r\n", "X-PHONETIC-FIRST-NAME:a"),
+        ("BDAY:--0412\r\n", "BDAY:--0412"),
+        ("NICKNAME:c\r\nNICKNAME:d\r\n", "NICKNAME:d"),
+    ] {
+        assert_eq!(unshown(&card(line)), Ok(more.to_string()));
+    }
+    assert!(!unshown(&card("").replace("N:B;A;;;", "N:B;A;;Dr.;")).unwrap().is_empty());
+    assert!(!unshown(&card(&format!("NOTE:{}\r\n", "n".repeat(100_001)))).unwrap().is_empty());
+    // In whatever order, and folded in whatever way.
+    let one = card("PHOTO;ENCODING=b:AAEC\r\nX-A:1\r\n");
+    assert_eq!(unshown(&one), unshown(&card("X-A:1\r\nPHOTO;ENCODING=b:AA\r\n EC\r\n").replace("REV:1", "REV:2")));
+    assert!(unshown("no card").is_err());
+}
+
 proptest::proptest! {
     #[test]
     fn a_change_is_made_whole_or_refused(junk in "(\\PC|[\n;:,\\\\\"=]){0,60}", name in "\\PC{0,20}", phone in "\\PC{1,20}", pick in 0usize..4) {

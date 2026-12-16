@@ -20,7 +20,7 @@ use mailcraft_model::{Contact, Labeled, PostalAddress};
 use crate::card::{ServerCard, read_card};
 use crate::lines::{ContentLine, Lines, fold};
 use crate::read::{birthday, decoded};
-use crate::text::{component, escape, single, split, unescape};
+use crate::text::{component, escape, multi, single, split, unescape};
 use crate::write::{labeled, one_card, phone_type, place_type};
 
 /// Largest card given out, in bytes.
@@ -28,6 +28,10 @@ const MAX_CARD: usize = 1 << 20;
 /// Most content lines of a card that is changed: a line is looked at several times, on the window's
 /// thread.
 const MAX_LINES: usize = 10_000;
+
+/// What is said of the other line of its group, and nothing by itself: its label, and the country
+/// whose way an address is written in.
+const OF_A_GROUP: [&str; 2] = ["X-ABLABEL", "X-ABADR"];
 
 /// The card can't be changed as asked without losing something of it, or would be too large.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,7 +113,8 @@ fn whole(to: &Contact, kept: &Contact, fields: &BTreeSet<ContactField>) -> Resul
 fn as_written(c: &Contact) -> Result<Contact, CannotEdit> {
     let want = tidy(&person(&one_card(&Contact { uid: String::new(), keys: Vec::new(), ..c.clone() }, false))?);
     let given = c.emails.iter().filter(|e| !e.value.trim().is_empty()).count();
-    if want.emails.len() == given { Ok(want) } else { Err(CannotEdit) }
+    let streets = |c: &Contact| c.addresses.iter().map(|a| a.street.clone()).collect::<Vec<_>>();
+    if want.emails.len() == given && streets(&want) == streets(&tidy(c)) { Ok(want) } else { Err(CannotEdit) }
 }
 
 /// A card for a contact the server doesn't have yet, under `uid`: vCard 3.0, or 4.0 when the
@@ -176,6 +181,39 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
     let same = ContactField::changed(&expected, &tidy(&after)).is_empty()
         && (&after.uid, &after.keys, after.favorite) == (&from.uid, &from.keys, from.favorite);
     if same && out.len() <= MAX_CARD { Ok(out) } else { Err(CannotEdit) }
+}
+
+/// What the server's card `raw` says that a contact here has no place for (a photo, a name's
+/// suffix, a birthday without a year, a property unknown here), in no order and whatever line it is
+/// on; empty when there is nothing. What a program writes of itself (`REV`, `PRODID`) is left out.
+pub fn unshown(raw: &str) -> Result<String, CannotEdit> {
+    let from = person(raw)?;
+    let doc = Doc::read(raw)?;
+    let labelled: HashSet<&str> =
+        doc.rows.iter().filter(|r| ["EMAIL", "TEL", "ADR", "URL"].iter().any(|p| r.is(p))).map(Row::group).filter(|g| !g.is_empty()).collect();
+    let mut once: HashSet<&str> = HashSet::new();
+    let mut out: Vec<String> = Vec::new();
+    for row in &doc.rows {
+        let name = row.text_name();
+        let shown = match name {
+            "BEGIN" | "END" | "VERSION" | "PRODID" | "REV" | "UID" | "EMAIL" | "TEL" | "ADR" | "URL" | "NOTE" | "CATEGORIES" | "X-ABADR" => true,
+            // (The first of these is what is shown.)
+            "FN" | "NICKNAME" | "TITLE" | "ORG" => once.insert(name),
+            "N" => once.insert(name) && split(&row.value(), ';', 8).iter().skip(3).all(|p| p.trim().is_empty()),
+            "BDAY" => birthday(&row.value()).is_some() && once.insert(name),
+            "X-ABLABEL" => labelled.contains(row.group()),
+            _ => row.text.trim().is_empty(),
+        };
+        if !shown {
+            out.push(row.text.trim().to_string());
+        }
+    }
+    // (And what is cut short here: a long note, a 51st number.)
+    if whole(&from, &tidy(&from), &ContactField::ALL.into_iter().collect()).is_err() {
+        out.push("more".to_string());
+    }
+    out.sort();
+    Ok(out.join("\n"))
 }
 
 /// An entry of one of a card's lists.
@@ -598,9 +636,10 @@ impl Doc {
         self.rows.iter().enumerate().filter(|(_, r)| r.is(property)).filter_map(|(at, r)| Some((at, one(r)?))).collect()
     }
 
-    /// Whether another property than the one at `at` goes by its group's label too.
+    /// Whether another property than the one at `at` goes by its group's label too. (One unknown
+    /// here may: `X-ABRELATEDNAMES` has one.)
     fn shared(&self, at: usize, group: &str) -> bool {
-        self.rows.iter().enumerate().any(|(i, r)| i != at && !r.raw.is_empty() && r.group() == group && !r.text_name().starts_with("X-"))
+        self.rows.iter().enumerate().any(|(i, r)| i != at && !r.raw.is_empty() && r.group() == group && !OF_A_GROUP.contains(&r.text_name()))
     }
 
     /// A list of the card: the first `shown` lines that give an entry are its entries here, the
@@ -643,7 +682,7 @@ impl Doc {
         if group.is_empty() || self.shared(at, &group) {
             return;
         }
-        for row in self.rows.iter_mut().filter(|r| r.group() == group && r.text_name().starts_with("X-AB")) {
+        for row in self.rows.iter_mut().filter(|r| r.group() == group && OF_A_GROUP.contains(&r.text_name())) {
             row.remove();
         }
     }
@@ -654,8 +693,8 @@ impl Doc {
         let value = match item {
             Item::Labeled(l) => escape(&l.value),
             Item::Address(a) => {
-                let parts = [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(|p| escape(&single(p)));
-                format!(";;{}", parts.join(";"))
+                let parts = [&a.city, &a.region, &a.postal_code, &a.country].map(|p| escape(&single(p)));
+                format!(";;{};{}", escape(multi(&a.street).trim()), parts.join(";"))
             }
             Item::Site(s) => site(s),
         };
@@ -686,7 +725,7 @@ impl Doc {
                         *piece = escape(&single(new));
                     }
                     if old.street != new.street {
-                        let street = [String::new(), String::new(), escape(&single(&new.street))];
+                        let street = [String::new(), String::new(), escape(multi(&new.street).trim())];
                         for (piece, street) in pieces.iter_mut().zip(street) {
                             *piece = street;
                         }

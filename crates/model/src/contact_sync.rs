@@ -355,6 +355,10 @@ pub struct Unsure {
     /// what isn't shown here.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub mark: String,
+    /// The mark of what that card says and isn't shown here (a photo): a server that writes the rest
+    /// its own way leaves this as it was.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub rest: String,
     /// The owner was told that the server's card of it can't be read.
     #[serde(skip_serializing_if = "is_false")]
     pub told: bool,
@@ -388,15 +392,15 @@ impl ContactChange {
         let base = self.base.as_deref().filter(|_| self.kind != ContactChangeKind::Create);
         let arrived = arrived || base.is_none();
         let was_sent = |f: &ContactField| base.is_none_or(|b| f.differs(b, card));
-        // (A card arrives whole: one field as it was sent says it did, unless by chance.)
-        let as_sent = ContactField::ALL.iter().any(|f| was_sent(f) && !f.differs(card, theirs));
         let mut told = false;
         let stays = |f: &ContactField| {
             let as_before = base.is_some_and(|b| !f.differs(b, theirs));
             if f.differs(here, sent) {
                 // Changed here since.
                 let back = base.is_some_and(|b| !f.differs(here, b));
-                let stays = !back || arrived || as_sent;
+                // (Another field that is as it was sent doesn't say this one arrived: it may be so
+                // by chance, or somebody changed this one after it did.)
+                let stays = !back || arrived || (was_sent(f) && !f.differs(card, theirs));
                 told |= !stays && !as_before;
                 return stays;
             }

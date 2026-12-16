@@ -110,7 +110,7 @@ fn card(out: &mut String, c: &Contact, v4: bool) {
         // Post office box and extended address stay empty: the model keeps them in the street.
         let value = format!(
             ";;{};{};{};{};{}",
-            field(&address.street),
+            escape(multi(&address.street).trim()),
             field(&address.city),
             field(&address.region),
             field(&address.postal_code),

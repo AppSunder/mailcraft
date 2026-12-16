@@ -910,6 +910,10 @@ fn one_request(request: Request, act: Act, first: Wire, next: Wire, others: Othe
         assert_eq!((here, server <= 1), (1 + both, true), "{cell}: {:?}", d.said);
         assert!(wish.is_none() || here == 1 + both, "{cell}");
     }
+    if request == Request::Change && matches!(act, Act::SameField | Act::UndoAndEdit) && others == Others::Nobody {
+        // (Whatever was said of the first try, a refusal too.)
+        assert!(d.here().title == "Last" && d.server.one().contains("TITLE:Last\r\n"), "{cell}: the later edit is gone");
+    }
     // (Of the same field the owner's wins, unless it is known to have arrived, or may have, and
     // wasn't changed again here.)
     let arrived = matches!(first, Wire::Fine | Wire::Unread | Wire::LostAnswer) && matches!(act, Act::Nothing | Act::OtherField);
@@ -1662,6 +1666,8 @@ fn a_card_skipped_for_a_deletion_is_asked_for_once_it_does_not_wait() {
     let w = d.ask().writes[0].clone();
     let no = DavWritten { contact: w.contact, kind: w.kind, href: w.href, result: DavWriteResult::Refused, card: None, status: 403 };
     d.take_in(DavDownload { written: vec![no], ..Default::default() });
+    // (Back where it was, its card there is looked at before anything is read.)
+    assert_eq!(d.send(Wire::Fine), [DavWriteKind::Look]);
     assert_eq!(asked(&mut d), "");
     d.read_all();
     assert_eq!(d.here().notes, "Theirs");
@@ -1758,4 +1764,116 @@ fn a_card_deleted_and_there_again_in_one_read_keeps_what_waits_for_it() {
     assert_eq!(d.here().title, "Chief");
     d.settle_all();
     assert!(d.server.one().contains("TITLE:Chief") && d.server.cards.contains_key(&href) && d.s.mailbox.contacts.len() == 1, "{:?}", d.said);
+}
+
+/// A second account whose contacts are on a server of another kind, and its folder.
+fn graph_folder(d: &mut Desk) -> Id {
+    let eve = json!({"email": "eve@example.org", "incoming": {"host": "outlook.example.org"}, "auth": "oauth2"});
+    let eve = d.s.run("account.add", &eve).unwrap()["id"].as_u64().unwrap();
+    let download =
+        json!({"account": eve, "email": "eve@example.org", "complete": true, "contacts": [{"id": "e-1", "first": "Fay", "displayName": "Fay"}]});
+    d.s.run("sync.applyContacts", &json!({"download": download})).unwrap();
+    let folder = d.s.mailbox.main_contact_folder(eve).unwrap();
+    assert!(!d.s.mailbox.account(eve).unwrap().contacts_in_dav() && d.s.mailbox.contact_folder(folder).unwrap().writable);
+    folder
+}
+
+/// Onto a server of another kind only what is shown of a contact goes: one whose card has more (a
+/// photo) isn't moved there, as its card would be deleted.
+#[test]
+fn a_contact_with_a_photo_is_not_moved_to_another_kind_of_server() {
+    let mut d = desk("move-graph");
+    let to = graph_folder(&mut d);
+    let (id, before) = (d.ada(), d.s.mailbox.clone());
+    let said = d.s.run("people.moveToFolder", &json!({"ids": [id], "folder": to})).unwrap_err().to_string();
+    assert!(said.contains("photo") && d.s.mailbox == before, "{said}");
+    d.server.put(&format!("{BOOK}ada.vcf"), &card("uid-ada", "Ada").replace(ODD, ""));
+    d.read();
+    let id = d.move_to(id, to);
+    assert_eq!(d.s.mailbox.contact(id).unwrap().folder, to);
+}
+
+/// The card a contact was to be moved with went meanwhile, and no copy of it is left: it isn't made
+/// from what is shown, but kept on this computer, and that is said.
+#[test]
+fn a_move_whose_card_went_and_is_not_kept_stays_on_this_computer() {
+    let mut d = desk("move-gone");
+    let to = two_books(&mut d, &[]);
+    let id = d.ada();
+    let id = d.move_to(id, to);
+    d.s.dav_contacts.old.fill();
+    d.server.cards.clear();
+    d.take_in(DavDownload {
+        collections: vec![DavRead {
+            href: BOOK.into(),
+            state: DavReadState::Read,
+            changes: vec![d.server.now(&format!("{BOOK}ada.vcf"))],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert!(d.ask().writes.is_empty() && d.s.mailbox.contact_changes.is_empty());
+    assert_eq!((d.s.mailbox.contact(id).unwrap().folder, d.said.len()), (0, 1), "{:?}", d.said);
+}
+
+/// A move that is refused puts the contact back where it was, or, where its card has gone from
+/// there meanwhile, on this computer: never in neither.
+#[test]
+fn a_refused_move_whose_card_went_meanwhile_stays_on_this_computer() {
+    for (gone, read_first) in [(false, false), (true, false), (true, true)] {
+        let mut d = desk("move-refused");
+        let to = two_books(&mut d, &[]);
+        let (id, book) = (d.ada(), d.book_at(BOOK));
+        d.move_to(id, to);
+        let w = d.ask().writes[0].clone();
+        if gone {
+            d.server.cards.clear();
+        }
+        let no = DavWritten { contact: w.contact, kind: w.kind, href: w.href, result: DavWriteResult::Refused, card: None, status: 403 };
+        d.take_in(DavDownload { written: vec![no], ..Default::default() });
+        if read_first {
+            d.read();
+        }
+        for _ in 0..3 {
+            d.send(Wire::Fine);
+        }
+        assert!(d.s.mailbox.contact_changes.is_empty());
+        let want = if gone { (0, 2) } else { (book, 1) };
+        assert_eq!((d.here().folder, d.said.len()), want, "{gone}, {read_first}: {:?}", d.said);
+        assert!(!gone || d.said[1].contains("gone from there"), "{:?}", d.said);
+    }
+}
+
+/// Somebody gives the card a photo after it was taken and before it is read back: a deletion made
+/// here meanwhile, or a move undone, doesn't take that with it. Without that the card goes, also
+/// where the server wrote it its own way.
+#[test]
+fn a_photo_added_before_the_card_is_read_back_is_not_deleted() {
+    for moved in [false, true] {
+        for photo in [false, true] {
+            let mut d = desk("photo-between");
+            d.server.rewrites = Some(|raw| Some(raw.replace("END:VCARD", "REV:20261201T000000Z\r\nEND:VCARD")));
+            if moved {
+                let (id, book) = (d.make_in(0), d.book());
+                d.move_to(id, book);
+            } else {
+                d.set("title", "Analyst");
+            }
+            let w = d.ask().writes[0].clone();
+            let mut written = d.server.write(&w, Wire::Fine);
+            if photo {
+                let raw = d.server.cards[&w.href].1.replace("END:VCARD", "PHOTO;ENCODING=b;TYPE=PNG:CQgH\r\nEND:VCARD");
+                d.server.put(&w.href, &raw);
+                written.card = Some(d.server.now(&w.href));
+            }
+            if moved {
+                d.undo()
+            } else {
+                d.delete()
+            }
+            d.take_in(DavDownload { written: vec![written], ..Default::default() });
+            d.settle();
+            assert_eq!((d.server.cards.contains_key(&w.href), d.said.len()), (photo, usize::from(photo)), "{moved}: {:?}", d.said);
+        }
+    }
 }

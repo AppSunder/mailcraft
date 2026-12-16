@@ -85,7 +85,8 @@ pub fn valid_entity_tag(tag: &str) -> bool {
 }
 
 /// Whether a change can be made on the version `tag` names (`If-Match`): a strong entity-tag, as a
-/// weak one never matches (RFC 9110 §13.1.1).
+/// weak one never matches (RFC 9110 §13.1.1). An empty one (`""`) is one too, but a server that
+/// gives it gives it to every version: a change made on it could undo somebody else's.
 pub fn strong_entity_tag(tag: &str) -> bool {
     valid_entity_tag(tag) && tag.starts_with('"') && tag.len() > 2
 }

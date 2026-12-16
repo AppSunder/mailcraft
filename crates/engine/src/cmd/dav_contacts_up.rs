@@ -49,7 +49,7 @@ use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactFie
 use mailcraft_model::dav_down::{MAX_WRITES, strong_entity_tag};
 use mailcraft_model::remote::{ContactsDownload, RemoteContact};
 use mailcraft_model::{Contact, DavWrite, DavWriteKind, DavWriteResult, DavWritten, Id, Mailbox};
-use mailcraft_vcard::{edit_card, new_card};
+use mailcraft_vcard::{edit_card, new_card, unshown};
 
 use super::contacts_remote::{ContactsApplied, called, give_up, home, kept_from, merge_contacts};
 use super::dav_contacts::{download_of, person_of, unsent_lines};
@@ -83,6 +83,12 @@ impl OldCards {
         }
         self.bytes = self.bytes.saturating_add(raw.len());
         self.cards.insert(contact, raw);
+    }
+
+    /// As full as it gets: nothing more is kept.
+    #[cfg(test)]
+    pub(super) fn fill(&mut self) {
+        self.bytes = MAX_OLD_BYTES;
     }
 
     fn forget(&mut self, contact: Id) {
@@ -125,6 +131,7 @@ const NO_TAG: &str = "this contact's server doesn't say which version of it ther
 const STILL_SENT: &str = "what was changed of this contact is still being sent to its server: try again shortly";
 const NOT_WHOLE: &str = "this can't be written into the contact's card on its server without losing something of it";
 const OTHER_VERSION: &str = "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it";
+const MORE: &str = "its card has a photo, or something else that can't be moved to another kind of server and would be lost";
 const OFF: &str = "changes to contacts on a contacts server are not sent in this version";
 /// Why a change waits.
 const NO_ANSWER: &str = "the server's answer didn't come: what it has is looked at first";
@@ -143,6 +150,11 @@ fn cannot(raw: &str) -> CmdError {
 fn mark(raw: &str) -> String {
     let lines: String = raw.trim_end().lines().flat_map(|l| [l, "\n"]).collect();
     crate::io::file_sha256(lines.as_bytes()).unwrap_or_default()
+}
+
+/// The mark of what the card says that isn't shown here ([`Unsure::rest`]).
+fn rest(raw: &str) -> String {
+    unshown(raw).map(|rest| mark(&rest)).unwrap_or_default()
 }
 
 /// The server's card a change is made into, as it was kept.
@@ -202,6 +214,10 @@ fn card_of(s: &Session, note: &ContactChange, here: &Contact) -> Result<(String,
         if let Some(raw) = old(here.moved_from) {
             return Ok((raw, false));
         }
+        if note.again {
+            // (The card it was to be moved with went meanwhile: what is shown here isn't all of it.)
+            return Err(fail(NO_CARD));
+        }
     }
     let v4 = only == Some("4.0");
     let uid = if v4 { format!("urn:uuid:{}", uuid()) } else { uuid() };
@@ -227,6 +243,17 @@ pub(crate) fn check(s: &Session, before: &Mailbox) -> Result<(), CmdError> {
         }
         if !s.dav_writes_on() {
             return Err(fail(OFF));
+        }
+        // Moved to a server of another kind, which gets what is shown here alone.
+        let goes = |c: &&std::sync::Arc<Contact>| {
+            c.moved_from == note.contact
+                && home(&s.mailbox, c.folder).and_then(|f| s.mailbox.account(f.account)).is_some_and(|a| !a.contacts_in_dav())
+        };
+        if note.kind == ContactChangeKind::Delete
+            && s.mailbox.contacts.values().any(|c| goes(&c))
+            && !unshown(&kept_card(s.path.as_deref(), note)?).is_ok_and(|more| more.is_empty())
+        {
+            return Err(fail(MORE));
         }
         match (note.kind, s.mailbox.contact(note.contact).filter(|_| note.wanted(&s.mailbox))) {
             // (Its card is looked at before anything is sent.)
@@ -363,7 +390,13 @@ pub(super) fn writes(s: &mut Session, account: Id) -> Vec<DavWrite> {
                 write.etag = note.base.as_deref().map(|b| b.origin.change_key.clone()).unwrap_or_default();
                 // (As the card reads back: that is what the server has if it arrives.)
                 let card = read_back(&write.raw).unwrap_or_else(|| here.clone());
-                Unsure { sent: Some(Box::new(here)), card: Some(Box::new(card)), mark: mark(&write.raw), ..Default::default() }
+                Unsure {
+                    sent: Some(Box::new(here)),
+                    card: Some(Box::new(card)),
+                    mark: mark(&write.raw),
+                    rest: rest(&write.raw),
+                    ..Default::default()
+                }
             }
         };
         if let Some(n) = s.mailbox.contact_changes.iter_mut().find(|n| n.contact == note.contact) {
@@ -612,10 +645,14 @@ fn nobody_else(s: &Session, note: &ContactChange, one: &DavWritten, was: &Unsure
         return true;
     }
     if one.result == DavWriteResult::Written {
-        // (Read back as the server took it: its own rewriting of it is nobody's change.)
-        return ContactField::ALL
-            .iter()
-            .all(|f| (known && !f.differs(base, theirs)) || was.card.as_deref().is_some_and(|card| !f.differs(card, theirs)));
+        // (Read back as the server took it: its own rewriting of it is nobody's change. What isn't
+        // shown here somebody may have changed before it was read: it has to be as it was sent.)
+        let (sent, now) = (was.rest.as_str(), rest(raw));
+        return !now.is_empty()
+            && sent == now
+            && ContactField::ALL
+                .iter()
+                .all(|f| (known && !f.differs(base, theirs)) || was.card.as_deref().is_some_and(|card| !f.differs(card, theirs)));
     }
     let now = mark(raw);
     let old = s.path.as_deref().and_then(|file| dav_cards::read(file, note.account, &note.remote, &base.origin.change_key));

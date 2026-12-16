@@ -74,12 +74,22 @@ impl Run<'_> {
         };
         out.status = response.status();
         match response.status() {
+            // (Taken to be done later, or not (RFC 9110 §15.3.3): its card is looked at.)
+            202 => {
+                (out.result, out.status) = (DavWriteResult::Unsure, 0);
+                Ok(())
+            }
             200..=299 if write.kind == DavWriteKind::Delete => {
                 out.result = DavWriteResult::Written;
                 out.card = Some(gone(&write.href));
                 Ok(())
             }
             200..=299 => self.read_back(site, write, out, DavWriteResult::Written),
+            // (What isn't there is where the server sent it on to: that says nothing of the card.)
+            404 | 410 if write.kind != DavWriteKind::Create && self.redirected => {
+                self.errors = true;
+                Ok(())
+            }
             404 | 410 if write.kind != DavWriteKind::Create => {
                 out.result = if write.kind == DavWriteKind::Delete { DavWriteResult::Written } else { DavWriteResult::Conflict };
                 out.card = Some(gone(&write.href));
@@ -105,9 +115,14 @@ impl Run<'_> {
     }
 
     /// The card as the server has it now, with `result`: what the write came to. When it can't be
-    /// had, the write stands and the card is to be looked at again.
+    /// had, the write stands and the card is to be looked at again; a change that was refused for
+    /// the version it was made on is known not to be done all the same.
     fn read_back(&mut self, site: usize, write: &DavWrite, out: &mut DavWritten, result: DavWriteResult) -> Result<(), Fail> {
-        let unread = if result == DavWriteResult::Looked { DavWriteResult::NotSent } else { DavWriteResult::Unsure };
+        let unread = match (result, write.kind) {
+            (DavWriteResult::Looked, _) => DavWriteResult::NotSent,
+            (DavWriteResult::Conflict, DavWriteKind::Change) => DavWriteResult::Conflict,
+            _ => DavWriteResult::Unsure,
+        };
         out.result = unread;
         let response = match self.call(site, &write.href, &|ep, url| ep.get(url)) {
             Ok(response) => response,
@@ -120,7 +135,7 @@ impl Run<'_> {
                 let raw = String::from_utf8_lossy(response.body()).into_owned();
                 (out.result, out.card) = (result, Some(DavChange { href: write.href.clone(), etag, raw: Some(raw), gone: false }));
             }
-            Verdict::Gone => (out.result, out.card) = (result, Some(gone(&write.href))),
+            Verdict::Gone if !self.redirected => (out.result, out.card) = (result, Some(gone(&write.href))),
             _ => self.errors = true,
         }
         Ok(())

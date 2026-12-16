@@ -23,7 +23,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::contact_sync::ContactChangeKind;
+use mailcraft_model::contact_sync::{ContactChangeKind, Unsure};
 use mailcraft_model::{Contact, Id, Mailbox, Origin};
 use serde_json::{Value, json};
 
@@ -181,10 +181,17 @@ pub(crate) fn held_deletions(mailbox: &Mailbox) -> HashSet<Id> {
 pub(crate) fn moved_back(mailbox: &mut Mailbox, id: Id) -> Option<String> {
     let from = mailbox.contact(id).map(|c| c.moved_from).filter(|f| *f != 0)?;
     let at = mailbox.contact_changes.iter().position(|n| n.contact == from && n.kind == ContactChangeKind::Delete && n.base.is_some())?;
+    let account = mailbox.contact_changes.get(at)?.account;
+    let dav = mailbox.account(account).is_some_and(mailcraft_model::Account::contacts_in_dav);
     // (Its note is this contact's now, worked out again below: what was sent of it and may have
     // arrived stays known.)
     let note = mailbox.contact_changes.get_mut(at)?;
     note.contact = id;
+    if dav && note.unsure.is_none() {
+        // Its card may have gone from there meanwhile: it is looked at first, and where there is
+        // none the contact, which is nowhere else now, stays on this computer.
+        note.unsure = Some(Box::new(Unsure { arrived: true, ..Default::default() }));
+    }
     let (base, folder) = (note.base.clone()?, note.folder);
     let name = mailbox.contact_folder(folder).map(|f| f.name.clone()).unwrap_or_default();
     let c = mailbox.contact_mut(id).ok()?;
