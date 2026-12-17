@@ -20,8 +20,8 @@ sha3 = { workspace = true }
 # Opening an Encrypted message (#30 part 6): the key derivation and the key unwrapping of ECDH and
 # X25519 session keys (RFC 9580 §11.5, §5.1.6; RFC 3394), in rPGP's generation, already in the tree
 # through it. No RSA private-key operation runs here (decision 6).
-aes-kw = "0.2"
-hkdf = "0.12"
+aes-kw = "0.3"
+hkdf = "0.13"
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

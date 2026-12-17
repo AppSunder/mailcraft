@@ -135,7 +135,7 @@ pkcs12 = { version = "=0.2.0-rc.0", default-features = false, features = ["kdf"]
 # (`wasm` there, for the random numbers its dependencies ask for). Pinned: a new version is read
 # and its fixed vectors run before it comes in. No default features: bzip2 compression isn't
 # needed to check a signature.
-pgp = { version = "=0.21.1", default-features = false }
+pgp = { version = "=0.22.0", default-features = false }
 # The hashes rPGP itself uses (RustCrypto, MIT OR Apache-2.0, in the tree through it), named so
 # that `mailcraft-openpgp` hashes what was signed once for all the keys it tries (`sha2` 0.10 and,
 # for a test, `rsa` 0.9 are declared in that crate: rPGP's generation, older than S/MIME's below). The test
@@ -152,12 +152,12 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # SVG drawings: the pictures of mail that are SVG (#565, `reading::svg`) and the app icon
 # (`cargo xtask icon`). Pure Rust (usvg, tiny-skia). None of its features: no text, so no fonts are
 # looked for or read, and no decoders of the pictures a drawing may hold, which are never loaded.
-resvg = { version = "0.45", default-features = false }
+resvg = { version = "0.51", default-features = false }
 # The path and length syntax of SVG, which resvg reads with (already in the tree): a drawing is measured with it before resvg reads it (`reading::svg`).
-svgtypes = "0.15"
+svgtypes = "0.16"
 
 # ui
-egui = "0.37"
+egui = "0.38"
 # egui's painter, at egui's version: named only to turn on its colour glyphs (#832).
 epaint = "0.37"
 egui_extras = { version = "0.37", default-features = false }

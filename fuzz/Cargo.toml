@@ -44,9 +44,9 @@ mailcraft-tnef = { path = "../crates/tnef" }
 mailcraft-vcard = { path = "../crates/vcard" }
 mailcraft-zimbra = { path = "../crates/zimbra" }
 # The SVG reader (`svg`) is the reading pane's own file, built here without its window.
-egui = { version = "0.37", default-features = false }
-resvg = { version = "0.45", default-features = false }
-svgtypes = "0.15"
+egui = { version = "0.38", default-features = false }
+resvg = { version = "0.51", default-features = false }
+svgtypes = "0.16"
 # What an Encrypted message opens to is overwritten when dropped (`smime_decrypt`).
 zeroize = "1"
 
