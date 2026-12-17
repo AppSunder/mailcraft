@@ -876,6 +876,9 @@ fn download_all_called_off_halfway_goes_on_with_the_next_run() {
     for stop_at in 1..=lines.len() {
         let mut r = asked();
         r.sync_in_pieces(usize::MAX, stop_at);
+        // What came is no longer said to be on the server alone.
+        let here = r.s.mailbox.count(r.folder(FolderKind::Inbox));
+        assert_eq!(here + left_on_server(&r, FolderKind::Inbox) as usize, 124, "stop at {stop_at}: {here} here");
         for _ in 0..2 {
             r.sync();
         }

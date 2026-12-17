@@ -122,6 +122,24 @@ fn a_wider_search_counts_its_folders_and_offers_nothing() {
     }
 }
 
+/// A filter that leaves the list empty doesn't hide that there is more on the server.
+#[test]
+fn it_is_said_under_a_filter_with_nothing_to_show() {
+    for theme in ["light", "dark"] {
+        let (mut harness, inbox) = window(theme, 40);
+        harness.state_mut().execute("view.filter", json!({"value": "flagged"})).unwrap();
+        harness.run_steps(4);
+        assert!(harness.state_mut().session.rows().is_empty());
+        harness.query_by_label("Showing the newest 3 of 43 messages").expect("the notice");
+        if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+            harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("filter-none-{theme}.png"))).unwrap();
+        }
+        harness.query_by_label("Download all").expect("the link").click();
+        harness.run_steps(3);
+        assert!(harness.state().session.mailbox.folder(inbox).unwrap().all_mail);
+    }
+}
+
 /// All chosen in File › Options: there is nothing left to ask for, only to wait for.
 #[test]
 fn with_no_limit_the_mail_is_only_waited_for() {

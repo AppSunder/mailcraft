@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::search::Query;
 use mailcraft_model::shown::ShownBudget;
-use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message, ThreadIndex, ThreadKey};
+use mailcraft_model::{AccountKind, FlagStatus, FolderKind, Id, Importance, Message, ThreadIndex, ThreadKey};
 use mailcraft_time::{Date, DateGroup, Timestamp};
 use serde::Serialize;
 
@@ -300,13 +300,15 @@ pub fn in_view(s: &Session) -> impl Fn(&Message) -> bool + '_ {
 }
 
 /// How many messages of the folders the list looks in the limit on how many to download per
-/// folder left on their servers (#2915).
+/// folder left on their servers (#2915). Only an IMAP account's: one that is something else now
+/// has no such server.
 pub(crate) fn left_on_server(s: &Session) -> usize {
     if s.mailbox.folders.iter().all(|f| f.limit_left_out == 0) {
         return 0;
     }
     let (everywhere, folders) = view_folders(s);
-    let looked_in = s.mailbox.folders.iter().filter(|f| folders.contains(&f.id) != everywhere);
+    let imap: HashSet<Id> = s.mailbox.accounts.iter().filter(|a| a.kind == AccountKind::Imap).map(|a| a.id).collect();
+    let looked_in = s.mailbox.folders.iter().filter(|f| folders.contains(&f.id) != everywhere && imap.contains(&f.account));
     looked_in.fold(0usize, |sum, f| sum.saturating_add(usize::try_from(f.limit_left_out).unwrap_or(usize::MAX)))
 }
 

@@ -738,6 +738,10 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
                     server_rows::show(app, ui, &local, left, area.min.y, width, server_h, viewport.translate(area.min.to_vec2()), in_columns);
                 });
             });
+        } else if below > 0.0 {
+            // A filter with nothing to show, or a folder whose mail here has gone elsewhere (#2915).
+            let width = (r.width() - lane_w).max(0.0);
+            left_on_server::show(app, ui, Rect::from_min_size(pos2(r.min.x, r.min.y + 90.0), vec2(width, below)));
         }
         return;
     }

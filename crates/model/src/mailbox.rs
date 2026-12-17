@@ -372,6 +372,18 @@ pub struct ImapStatus {
     /// When the reading this was kept with ended ([`mailcraft_time::Timestamp`]); set when it is
     /// taken in, 0 in what a run says.
     pub at: i64,
+    /// The reading also counted what the limit left on the server ([`Folder::limit_left_out`],
+    /// #2915): one kept by an earlier version didn't, and says nothing of it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub left_out_counted: bool,
+}
+
+impl ImapStatus {
+    /// Whether the limit left mail on the server that this reading didn't count: the folder is to
+    /// be read once more for it, changed or not.
+    pub fn misses_left_out(&self) -> bool {
+        !self.left_out_counted && self.limit != 0 && self.messages > self.limit
+    }
 }
 
 /// A folder's message counts as its server's listing gives them (#276).

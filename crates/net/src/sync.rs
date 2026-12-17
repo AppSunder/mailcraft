@@ -2293,6 +2293,7 @@ impl FolderSync<'_> {
                 unseen: status.unseen,
                 limit: u32::try_from(self.max_new).unwrap_or(u32::MAX),
                 at: 0,
+                left_out_counted: true,
             });
         let refresh_history = sorted.is_some() && alive && !history.is_empty() && !run.cancelled();
         if let Some(sorted) = sorted {

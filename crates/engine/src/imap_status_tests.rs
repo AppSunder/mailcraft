@@ -15,7 +15,7 @@ fn now() -> i64 {
 }
 
 fn status() -> ImapStatus {
-    ImapStatus { messages: 3, uid_next: 4, unseen: 1, limit: 0, at: 0 }
+    ImapStatus { messages: 3, uid_next: 4, unseen: 1, limit: 0, at: 0, left_out_counted: true }
 }
 
 fn read(account: u64, uid_validity: u32, complete: bool, status: Option<ImapStatus>) -> SyncResult {
