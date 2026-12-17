@@ -106,6 +106,13 @@ pub(crate) fn component(piece: &str, joiner: &str, v21: bool) -> String {
     }
 }
 
+/// A street, which may be of several lines: else as [`component`].
+pub(crate) fn street(piece: &str, joiner: &str, v21: bool) -> String {
+    let line = |v: &str| multi(&unescape(v)).trim().to_string();
+    let values = if v21 { vec![piece] } else { split(piece, ',', 32) };
+    values.into_iter().map(line).filter(|v| !v.is_empty()).collect::<Vec<_>>().join(joiner)
+}
+
 /// The bytes of a quoted-printable value (`=C3=A9`); soft line breaks are already gone, and a `=`
 /// that isn't followed by two hex digits is kept.
 pub(crate) fn quoted_printable(s: &str) -> Vec<u8> {

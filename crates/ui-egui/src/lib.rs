@@ -3345,6 +3345,12 @@ impl MailApp {
         if r.is_ok() {
             signature_files::after_command(self, id, &params, signature_change);
         }
+        // (A contacts server no longer used may leave changes that were never sent, #209 D9.)
+        if edited.is_some()
+            && let Ok(answer) = &r
+        {
+            self.say_dav_messages(answer);
+        }
         // A request for the keyboard is the open signature's alone: one closed, replaced or
         // opened again (`signature.open`, `signature.close`, an undo) takes it with it (#580); one
         // left open by a refusal keeps it.

@@ -17,6 +17,8 @@ const MAX_ITEMS: usize = 100;
 const MAX_CATEGORIES: usize = 500;
 /// Most group labels (`item1.X-ABLabel`) kept per card.
 const MAX_LABELS: usize = 400;
+/// Most characters of such a label kept: every entry of its group gets a copy.
+const MAX_LABEL: usize = 1_000;
 /// Deepest nesting of cards followed (a 2.1 `AGENT` holds a card of its own).
 const MAX_DEPTH: usize = 8;
 /// Most bytes of keys (`KEY`) kept from one text, all its cards together.
@@ -146,7 +148,8 @@ impl Card {
                 let parts = split(&value, ';', 8);
                 let part = |i: usize| parts.get(i).map(|p| component(p, ", ", v21)).unwrap_or_default();
                 // Post office box, extended address, street: the lines above the city.
-                let street = [part(0), part(1), part(2)].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
+                let lines = parts.get(2).map(|p| crate::text::street(p, ", ", v21)).unwrap_or_default();
+                let street = [part(0), part(1), lines].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
                 let address = PostalAddress {
                     label: place_label(&line.types()).into(),
                     street,
@@ -199,6 +202,7 @@ impl Card {
                 let label = one(line);
                 // The built-in labels of the program that invented this are wrapped: `_$!<Work>!$_`.
                 let label = label.strip_prefix("_$!<").and_then(|l| l.strip_suffix(">!$_")).map(str::to_lowercase).unwrap_or(label);
+                let label = label.chars().take(MAX_LABEL).collect();
                 self.labels.entry(line.group.clone()).or_insert(label);
             }
             _ => {}
@@ -222,7 +226,7 @@ impl Card {
 }
 
 /// The value with its `ENCODING` (quoted-printable or base64) and `CHARSET` undone; still escaped.
-fn decoded(line: &ContentLine) -> String {
+pub(crate) fn decoded(line: &ContentLine) -> String {
     let bytes = match line.param("ENCODING").unwrap_or("").to_ascii_uppercase().as_str() {
         "QUOTED-PRINTABLE" | "Q" => quoted_printable(&line.value),
         "BASE64" | "B" => base64_bytes(&line.value),
@@ -268,7 +272,7 @@ fn phone_label(types: &[String]) -> &'static str {
 }
 
 /// `1985-04-12`, `19850412`, or either with a time after it; `None` without a year (`--0412`).
-fn birthday(value: &str) -> Option<Date> {
+pub(crate) fn birthday(value: &str) -> Option<Date> {
     Date::parse_iso(value.trim().split(['T', 't', ' ']).next()?)
 }
 

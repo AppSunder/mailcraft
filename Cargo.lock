@@ -3648,6 +3648,7 @@ name = "mailcraft-cli"
 version = "0.18.0"
 dependencies = [
  "mailcraft-charset",
+ "mailcraft-dav",
  "mailcraft-engine",
  "mailcraft-jmap",
  "mailcraft-mcp",

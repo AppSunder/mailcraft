@@ -68,6 +68,9 @@ use crate::https;
 /// Most redirects followed for one request.
 pub const MAX_REDIRECTS: usize = 5;
 
+#[path = "dav_cards.rs"]
+mod cards;
+
 /// What one run may spend.
 #[derive(Clone, Debug)]
 pub struct Limits {
@@ -259,6 +262,9 @@ struct Run<'a> {
     errors: bool,
     /// What the collections hold ([`DavAsk::contacts`]).
     kind: Kind,
+    /// The last request ([`Run::call`]) was a change that went out, and its answer doesn't say
+    /// whether it was done.
+    unsure: bool,
     /// A collection stopped at a limit of its own: there is more of it to read.
     more: bool,
 }
@@ -293,6 +299,7 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         redirected: false,
         errors: false,
         kind: if ask.contacts { Kind::AddressBook } else { Kind::Calendar },
+        unsure: false,
     };
     // A site for each origin a home of the settings is on, and for none else.
     let mut homes: Vec<&String> = Vec::new();
@@ -312,9 +319,10 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
     }
     if homes.is_empty() {
         out.problem = DavProblem::NotCalendarServer;
+        cards::not_sent(&ask.writes, &mut out.written);
         return out;
     }
-    let ended = run.work(ask, &homes, left_out, &mut out);
+    let ended = if ask.writes.is_empty() { run.work(ask, &homes, left_out, &mut out) } else { run.send(&ask.writes, &mut out.written) };
     if let Err(Fail::Stop(problem)) = ended {
         out.problem = problem;
     } else if run.errors {
@@ -466,7 +474,7 @@ impl Run<'_> {
         let mut target = url.to_string();
         let mut redirects = 0;
         let mut retried = false;
-        self.redirected = false;
+        (self.redirected, self.unsure) = (false, false);
         loop {
             if self.requests >= self.limits.requests || self.started.elapsed() >= self.limits.patience {
                 return Err(Fail::Stop(DavProblem::Limits));
@@ -494,13 +502,19 @@ impl Run<'_> {
                 Ok(response) => response,
                 Err(TransportError::Certificate) => return Err(Fail::Stop(DavProblem::Certificate)),
                 Err(TransportError::Unreachable) => return Err(Fail::Stop(DavProblem::Unreachable)),
-                Err(TransportError::BodyTooLarge) => return Err(Fail::TooLarge),
+                Err(TransportError::BodyTooLarge) => {
+                    self.unsure = !request.is_repeatable();
+                    return Err(Fail::TooLarge);
+                }
                 // (One more try of what may be asked twice.)
                 Err(TransportError::Failed) if request.is_repeatable() && !retried => {
                     retried = true;
                     continue;
                 }
-                Err(_) => return Err(Fail::Stop(DavProblem::Unreachable)),
+                Err(_) => {
+                    self.unsure = !request.is_repeatable();
+                    return Err(Fail::Stop(DavProblem::Unreachable));
+                }
             };
             match status::classify(&response, self.now) {
                 Verdict::Unauthorized => {
@@ -513,8 +527,13 @@ impl Run<'_> {
                     }
                     self.answer_challenge(site)?;
                 }
-                Verdict::Redirect(_) => {
+                Verdict::Redirect(status) => {
                     redirects += 1;
+                    // (303: look there for what came of it. It is not sent there again.)
+                    if status == 303 && !request.is_repeatable() {
+                        self.unsure = true;
+                        return Err(Fail::Stop(DavProblem::Redirected));
+                    }
                     let Some(held) = self.sites.get(site) else { return Err(Fail::Skip) };
                     let next = response.header("location").and_then(|location| held.origin.resolve(&target, location).ok());
                     match next {
@@ -525,6 +544,7 @@ impl Run<'_> {
                 }
                 Verdict::Wait(seconds) => {
                     self.wait = seconds;
+                    self.unsure = response.status() == 503 && !request.is_repeatable();
                     return Err(Fail::Stop(DavProblem::Busy));
                 }
                 _ => {

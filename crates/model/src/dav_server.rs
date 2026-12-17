@@ -50,6 +50,10 @@ pub struct DavCollectionState {
     /// The collection's change tag (`getctag`), opaque, for a server without sync tokens.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub ctag: String,
+    /// Of an address book: a card that had changed was passed over, as its contact's deletion
+    /// waited. It is read from the start once none waits any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub afresh: bool,
 }
 
 /// Nothing is known of the owner's rights until the server has said, so a collection starts, and a
@@ -65,6 +69,7 @@ impl Default for DavCollectionState {
             components: Vec::new(),
             sync_token: String::new(),
             ctag: String::new(),
+            afresh: false,
         }
     }
 }

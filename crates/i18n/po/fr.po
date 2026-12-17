@@ -4176,11 +4176,29 @@ msgstr "Contacts"
 msgid "Contacts at this address aren't read for this kind of account."
 msgstr "Les contacts à cette adresse ne sont pas lus pour ce type de compte."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts deleted here that may still be on the server, because it wasn't told: {n}."
+msgstr "Contacts supprimés ici qui sont peut-être encore sur le serveur, car il n'en a pas été informé : {n}."
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
 msgstr "Les contacts ne vont pas dans Éléments supprimés."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr "Contacts conservés sur cet ordinateur, car leurs modifications n'ont pas été envoyées : {n}."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts that stay where they were, because they weren't moved to the server yet: {n}."
+msgstr "Contacts qui restent où ils étaient, car ils n'avaient pas encore été déplacés vers le serveur : {n}."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
@@ -10125,6 +10143,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "MailCraft a oublié la connexion de {address} sur cet ordinateur. Microsoft la conserve jusqu'à son expiration ; pour y mettre fin maintenant, retirez l'accès de MailCraft sur la page de Microsoft."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "MailCraft n’a pas de copie de la fiche de ce contact telle que son serveur l’a envoyée ; une modification pourrait en perdre une partie"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -14630,6 +14654,12 @@ msgstr "Lignes d'aperçu dans la liste des messages"
 #, fuzzy
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "Préversion : les calendriers et les contacts sont en lecture seule pour l’instant."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "Préversion : les calendriers sont en lecture seule pour l’instant."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -21428,6 +21458,12 @@ msgstr "La réponse du serveur n'a pas pu être lue, ou menait vers un endroit q
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "La réponse du serveur pour la configuration automatique n'a pas pu être lue. Saisissez l'adresse du serveur dans les paramètres du serveur."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "La fiche de {name} sur le serveur ne peut pas être lue ; ce qui a été modifié ici est donc en attente."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -25961,6 +25997,12 @@ msgid "category is {words}"
 msgstr "la catégorie est {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "les modifications des contacts d’un serveur de contacts ne sont pas envoyées dans cette version"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -26561,6 +26603,12 @@ msgstr "son compte"
 msgid "its address is on this computer or a private network"
 msgstr "son adresse est sur cet ordinateur ou sur un réseau privé"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "sa carte contient une photo, ou autre chose qui ne peut pas être déplacé vers un autre type de serveur et serait perdu"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -26994,7 +27042,7 @@ msgid "no signature named \"{name}\""
 msgstr "aucune signature nommée « {name} »"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "aucun compte de ce genre"
@@ -27824,6 +27872,12 @@ msgstr "le serveur du compte est trop sollicité en ce moment : réessayez plus 
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "le serveur du compte a refusé de la télécharger : appuyez sur Envoyer/Recevoir, puis réessayez"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "le carnet d'adresses n'accepte pas les cartes dans la version de celle de ce contact, et la convertir pourrait en perdre une partie"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -29385,10 +29439,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "cette version ne peut pas se désabonner en un clic"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "ceci ne peut pas être écrit dans la fiche du contact sur son serveur sans en perdre une partie"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "ce contact n'a pas d'adresse e-mail"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "le serveur de ce contact n’indique pas quelle version il en a ; une modification pourrait annuler celle de quelqu’un d’autre"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -30428,6 +30494,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name} dépasse {mb} Mo"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} est recréé sur son serveur à partir de ce qui est affiché ici : une photo, ou tout autre élément de sa carte, n'y figure pas."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -30576,6 +30648,24 @@ msgstr "{name} reste en haut des dossiers du compte"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} a accepté provisoirement cette réunion."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} a été modifié sur le serveur après avoir été supprimé ici : il est de retour."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} a été modifié sur le serveur et ici : il est tel que le serveur l’a."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} a été modifié sur le serveur avant de pouvoir y être supprimé : il est aussi dans {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

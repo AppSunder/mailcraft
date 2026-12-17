@@ -7,7 +7,7 @@ use std::cell::RefCell;
 
 use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
 use mailcraft_dav::standin::{Quirks, StandIn};
-use mailcraft_model::{DavAsk, DavAskCollection, DavKnown, DavProblem, DavRead, DavReadState};
+use mailcraft_model::{DavAsk, DavAskCollection, DavKnown, DavProblem, DavRead, DavReadState, DavWrite, DavWriteKind, DavWriteResult};
 
 use super::*;
 
@@ -1533,4 +1533,234 @@ fn a_contacts_read_lists_address_books_and_reads_their_cards() {
         let second = read(&s, &ask_contacts(false, vec![state]));
         assert_eq!(names(&second.collections[0]), ["c.vcf"]);
     }
+}
+
+// ---- contacts up (D9) -------------------------------------------------------------------------
+
+/// The stand-in, behind a connection that loses things.
+struct Lossy<'a> {
+    server: &'a StandIn,
+    /// Writes that arrive, and their answer doesn't.
+    lose_answer: bool,
+    /// What a write is answered instead, unseen by the server.
+    instead: Option<(u16, &'static str)>,
+}
+
+impl HttpExchange for Lossy<'_> {
+    fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        let write = matches!(request.method().as_str(), "PUT" | "DELETE");
+        if let (true, Some((status, location))) = (write, self.instead) {
+            return Ok(HttpResponse::new(status, Vec::new()).with_field("location", location));
+        }
+        let answer = self.server.exchange(request);
+        if write && self.lose_answer && answer.as_ref().is_ok_and(|r| r.status() != 401) {
+            return Err(TransportError::Lost);
+        }
+        answer
+    }
+}
+
+fn write(s: &StandIn, kind: DavWriteKind, name: &str, raw: &str) -> DavWrite {
+    let collection = s.collection_url("people");
+    let etag = s.etag_of("people", name).unwrap_or_default();
+    DavWrite { contact: 3, kind, href: format!("{collection}{name}"), collection, etag, raw: raw.into() }
+}
+
+fn send(s: &StandIn, x: &dyn HttpExchange, writes: Vec<DavWrite>) -> DavDownload {
+    let ask = DavAsk { writes, ..ask_contacts(false, Vec::new()) };
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), x, NOW, &Limits::default());
+    assert!(s.violations().is_empty(), "{:?}", s.violations());
+    assert_eq!(out.written.len(), ask.writes.len(), "each write has an answer");
+    assert!(out.collections.is_empty() && out.listing.is_none());
+    out
+}
+
+#[test]
+fn contacts_go_up_and_the_card_is_read_back() {
+    for quirks in [Quirks::default(), Quirks { no_put_etag: true, ..Quirks::default() }] {
+        let s = server();
+        s.set_quirks(quirks);
+        let out = send(&s, &s, vec![write(&s, DavWriteKind::Create, "n.vcf", &card("n"))]);
+        assert_eq!((out.problem, out.written[0].result), (DavProblem::None, DavWriteResult::Written));
+        let back = out.written[0].card.as_ref().unwrap();
+        assert_eq!((Some(back.etag.clone()), back.raw.clone()), (s.etag_of("people", "n.vcf"), s.body_of("people", "n.vcf")));
+        let changed = card("n").replace("FN:n", "FN:Nadia");
+        let out = send(&s, &s, vec![write(&s, DavWriteKind::Change, "n.vcf", &changed)]);
+        assert_eq!(out.written[0].result, DavWriteResult::Written);
+        assert_eq!(s.body_of("people", "n.vcf").unwrap(), changed);
+        let out = send(&s, &s, vec![write(&s, DavWriteKind::Look, "n.vcf", ""), write(&s, DavWriteKind::Delete, "n.vcf", "")]);
+        assert_eq!((out.written[0].result, out.written[1].result), (DavWriteResult::Looked, DavWriteResult::Written));
+        assert!(out.written[1].card.as_ref().unwrap().gone && s.count("people") == 0);
+        // What is gone is said to be.
+        let mut late = write(&s, DavWriteKind::Delete, "n.vcf", "");
+        late.etag = "\"old\"".into();
+        let look = write(&s, DavWriteKind::Look, "n.vcf", "");
+        let out = send(&s, &s, vec![late, look]);
+        assert_eq!((out.written[0].result, out.written[1].result), (DavWriteResult::Written, DavWriteResult::Looked));
+        assert!(out.written[1].card.as_ref().unwrap().gone);
+    }
+}
+
+#[test]
+fn a_version_that_moved_on_is_never_written_over() {
+    let s = server();
+    s.put_directly("people", "a.vcf", &card("a")).unwrap();
+    let change = write(&s, DavWriteKind::Change, "a.vcf", &card("mine"));
+    let delete = write(&s, DavWriteKind::Delete, "a.vcf", "");
+    s.put_directly("people", "a.vcf", &card("theirs")).unwrap();
+    let create = write(&s, DavWriteKind::Create, "a.vcf", &card("new"));
+    let out = send(&s, &s, vec![change, delete, create]);
+    for one in &out.written {
+        assert_eq!((one.result, one.status), (DavWriteResult::Conflict, 412), "{:?}", one.kind);
+        assert_eq!(one.card.as_ref().unwrap().raw, Some(card("theirs")));
+    }
+    assert_eq!(s.body_of("people", "a.vcf").unwrap(), card("theirs"));
+}
+
+#[test]
+fn a_lost_answer_is_said_and_the_write_is_not_sent_twice() {
+    let s = server();
+    s.put_directly("people", "a.vcf", &card("a")).unwrap();
+    let before = s.writes();
+    let wire = Lossy { server: &s, lose_answer: true, instead: None };
+    let writes = vec![write(&s, DavWriteKind::Change, "a.vcf", &card("b")), write(&s, DavWriteKind::Create, "c.vcf", &card("c"))];
+    let out = send(&s, &wire, writes);
+    assert_eq!((out.written[0].result, out.written[1].result), (DavWriteResult::Unsure, DavWriteResult::NotSent));
+    assert_eq!((out.problem, s.writes() - before), (DavProblem::Unreachable, 1));
+    // The same of an answer that says nothing for certain.
+    for (status, result, problem) in [
+        (500, DavWriteResult::Unsure, DavProblem::ServerErrors),
+        (502, DavWriteResult::Unsure, DavProblem::ServerErrors),
+        (503, DavWriteResult::Unsure, DavProblem::Busy),
+        (303, DavWriteResult::Unsure, DavProblem::Redirected),
+        (429, DavWriteResult::NotSent, DavProblem::Busy),
+        (507, DavWriteResult::Refused, DavProblem::None),
+        (403, DavWriteResult::Refused, DavProblem::None),
+        (409, DavWriteResult::Refused, DavProblem::None),
+        (423, DavWriteResult::NotSent, DavProblem::ServerErrors),
+        (425, DavWriteResult::NotSent, DavProblem::ServerErrors),
+        (408, DavWriteResult::Unsure, DavProblem::ServerErrors),
+    ] {
+        let wire = Lossy { server: &s, lose_answer: false, instead: Some((status, "/dav/card/owner/")) };
+        let out = send(&s, &wire, vec![write(&s, DavWriteKind::Change, "a.vcf", &card("d"))]);
+        assert_eq!((out.written[0].result, out.problem), (result, problem), "{status}");
+    }
+    let wire = Lossy { server: &s, lose_answer: false, instead: Some((404, "")) };
+    let mut create = write(&s, DavWriteKind::Create, "e.vcf", &card("e"));
+    assert_eq!(send(&s, &wire, vec![create.clone()]).written[0].result, DavWriteResult::Refused, "no such address book");
+    // Never away from the homes' origin, nor out of its address book.
+    create.href = "https://evil.example/e.vcf".into();
+    let mut outside = write(&s, DavWriteKind::Delete, "../work/a.ics", "");
+    outside.etag = "\"1\"".into();
+    let seen = s.seen().len();
+    let out = send(&s, &s, vec![create, outside]);
+    assert!(out.written.iter().all(|w| w.result == DavWriteResult::Refused));
+    assert_eq!(s.seen().len(), seen);
+    // Another origin in a redirect gets neither the card nor the password.
+    let wire = Lossy { server: &s, lose_answer: false, instead: Some((307, "https://evil.example/a.vcf")) };
+    let out = send(&s, &wire, vec![write(&s, DavWriteKind::Change, "a.vcf", &card("d"))]);
+    assert_ne!(out.written[0].result, DavWriteResult::Written);
+    assert_eq!(s.body_of("people", "a.vcf").unwrap(), card("b"));
+}
+
+/// A new card a server sends on to another address of its own goes there, once.
+#[test]
+fn a_new_card_goes_where_the_server_sends_it_on_to() {
+    let home = "https://dav.example.org/card/ada/people/";
+    let x = Scripted::new(|request| {
+        let there = request.url().ends_with("/card/moved/n.vcf");
+        match (request.method().as_str(), there) {
+            (_, false) => HttpResponse::new(307, Vec::new()).with_field("location", "/card/moved/n.vcf"),
+            ("PUT", true) => HttpResponse::new(201, Vec::new()),
+            _ => HttpResponse::new(200, card("n").into_bytes()).with_field("etag", "\"1\""),
+        }
+    });
+    let one = DavWrite {
+        contact: 3,
+        kind: DavWriteKind::Create,
+        href: format!("{home}n.vcf"),
+        collection: home.into(),
+        raw: card("n"),
+        ..Default::default()
+    };
+    let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    assert_eq!((out.written[0].result, out.problem, x.seen.borrow().len()), (DavWriteResult::Written, DavProblem::None, 4));
+}
+
+#[test]
+fn without_a_password_nothing_is_sent() {
+    let s = server();
+    s.put_directly("people", "a.vcf", &card("a")).unwrap();
+    let ask = DavAsk { writes: vec![write(&s, DavWriteKind::Change, "a.vcf", &card("b"))], ..ask_contacts(false, Vec::new()) };
+    for password in [None, Some("wrong")] {
+        let out = run(&ask, &Held::new(password).lookup(), &s, NOW, &Limits::default());
+        assert_eq!(out.written[0].result, DavWriteResult::NotSent);
+        assert_ne!(out.problem, DavProblem::None);
+        // (The server that refused one is named, so that the window lets go of that password.)
+        assert_eq!(out.refused, password.map(|_| ORIGIN.to_string()).into_iter().collect::<Vec<_>>());
+    }
+    assert_eq!(s.body_of("people", "a.vcf").unwrap(), card("a"));
+}
+
+/// `202` is no answer yet: the card is looked at later, whatever was asked.
+#[test]
+fn what_is_taken_to_be_done_later_is_not_said_to_be_done() {
+    let s = server();
+    s.put_directly("people", "a.vcf", &card("a")).unwrap();
+    for kind in [DavWriteKind::Change, DavWriteKind::Delete] {
+        let wire = Lossy { server: &s, lose_answer: false, instead: Some((202, "")) };
+        let out = send(&s, &wire, vec![write(&s, kind, "a.vcf", &card("b"))]);
+        let one = &out.written[0];
+        assert_eq!((one.result, one.status, one.card.is_none(), out.problem), (DavWriteResult::Unsure, 0, true, DavProblem::None), "{kind:?}");
+    }
+}
+
+/// A card isn't gone because nothing is where the server sends a request for it on to.
+#[test]
+fn nothing_where_a_redirect_leads_is_no_word_of_the_card() {
+    let home = "https://dav.example.org/card/ada/people/";
+    let x = Scripted::new(|request| match request.url().ends_with("/card/ada/people/moved.vcf") {
+        true => HttpResponse::new(404, Vec::new()),
+        false => HttpResponse::new(307, Vec::new()).with_field("location", "/card/ada/people/moved.vcf"),
+    });
+    for kind in [DavWriteKind::Look, DavWriteKind::Change, DavWriteKind::Delete] {
+        let raw = if kind == DavWriteKind::Change { card("n") } else { String::new() };
+        let one = DavWrite { contact: 3, kind, href: format!("{home}n.vcf"), collection: home.into(), etag: "\"1\"".into(), raw };
+        let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!((out.written[0].result, out.written[0].card.is_none()), (DavWriteResult::NotSent, true), "{kind:?}");
+    }
+}
+
+/// A change refused for its version (412) wasn't done, also when the card there can't be read then;
+/// of a new card that isn't known.
+#[test]
+fn a_change_refused_for_its_version_is_known_not_to_be_done() {
+    let home = "https://dav.example.org/card/ada/people/";
+    let x = Scripted::new(|request| HttpResponse::new(if request.method().as_str() == "PUT" { 412 } else { 500 }, Vec::new()));
+    for (kind, result) in [(DavWriteKind::Change, DavWriteResult::Conflict), (DavWriteKind::Create, DavWriteResult::Unsure)] {
+        let one = DavWrite { contact: 3, kind, href: format!("{home}n.vcf"), collection: home.into(), etag: "\"1\"".into(), raw: card("n") };
+        let ask = DavAsk { homes: vec!["https://dav.example.org/card/ada/".into()], writes: vec![one], ..ask_contacts(false, Vec::new()) };
+        let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+        assert_eq!((out.written[0].result, out.written[0].card.is_none()), (result, true));
+    }
+}
+
+/// The cards read back count as a read's do: what is over waits for the next run, and what was done
+/// is said.
+#[test]
+fn the_cards_read_back_are_held_to_the_runs_bytes() {
+    let s = server();
+    for name in ["a.vcf", "b.vcf", "c.vcf"] {
+        s.put_directly("people", name, &card(name)).unwrap();
+    }
+    let writes = ["a.vcf", "b.vcf", "c.vcf"].map(|name| write(&s, DavWriteKind::Look, name, "")).to_vec();
+    let ask = DavAsk { writes, ..ask_contacts(false, Vec::new()) };
+    let limits = Limits { raw_bytes: card("a.vcf").len() + 1, ..Limits::default() };
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &s, NOW, &limits);
+    let results: Vec<DavWriteResult> = out.written.iter().map(|w| w.result).collect();
+    assert_eq!(results, [DavWriteResult::Looked, DavWriteResult::Looked, DavWriteResult::NotSent]);
+    assert!(out.written[1].card.is_some() && out.written[2].card.is_none());
+    assert_eq!(out.problem, DavProblem::Limits);
 }

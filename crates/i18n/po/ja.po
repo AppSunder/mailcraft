@@ -4524,11 +4524,29 @@ msgstr "連絡先"
 msgid "Contacts at this address aren't read for this kind of account."
 msgstr "この種類のアカウントでは、このアドレスの連絡先は読み取られません。"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts deleted here that may still be on the server, because it wasn't told: {n}."
+msgstr "ここで削除されたがサーバーに伝わっておらず、まだサーバーにある可能性のある連絡先: {n}。"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
 msgstr "連絡先は削除済みアイテムに移動されません。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr "変更が送信されなかったため、このコンピューターに残された連絡先: {n}。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts that stay where they were, because they weren't moved to the server yet: {n}."
+msgstr "まだサーバーに移動されていなかったため、元の場所に残る連絡先: {n}。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
@@ -10569,6 +10587,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "MailCraft はこのコンピューター上の {address} のサインインを消去しました。Microsoft では有効期限が切れるまで残ります。今すぐ終了するには、Microsoft のページで MailCraft のアクセスを削除してください。"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "この連絡先のカードをサーバーが送ったままの形で保存していないため、変更すると一部が失われるおそれがあります"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -15133,6 +15157,12 @@ msgstr "メッセージ一覧のプレビュー行数"
 #, fuzzy
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "プレビュー版: 予定表と連絡先は今のところ読み取り専用です。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "プレビュー版: 予定表は今のところ読み取り専用です。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -22001,6 +22031,12 @@ msgstr "サーバーの応答を読み取れなかったか、たどらない場
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "自動セットアップに対するサーバーの応答を読み取れませんでした。サーバー設定でサーバーのアドレスを入力してください。"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "サーバーにある {name} のカードを読み取れないため、ここでの変更は保留されています。"
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -26558,6 +26594,12 @@ msgid "category is {words}"
 msgstr "分類項目が{words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "このバージョンでは、連絡先サーバー上の連絡先への変更は送信されません"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -27165,6 +27207,12 @@ msgstr "そのアカウント"
 msgid "its address is on this computer or a private network"
 msgstr "そのアドレスはこのコンピューター上またはプライベート ネットワーク上にあります"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "このカードには写真など、別の種類のサーバーに移動できず失われてしまう情報が含まれています"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -27598,7 +27646,7 @@ msgid "no signature named \"{name}\""
 msgstr "「{name}」という名前の署名はありません"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "そのようなアカウントはありません"
@@ -28428,6 +28476,12 @@ msgstr "アカウントのサーバーへの要求が多すぎます。後でも
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "アカウントのサーバーがダウンロードを拒否しました。送受信を押してから、もう一度お試しください"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "このアドレス帳はこの連絡先のカードのバージョンを受け付けず、変換すると内容の一部が失われる可能性があります"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -29996,10 +30050,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "このビルドでは 1 クリックでの配信停止はできません"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "これをサーバー上の連絡先カードに書き込むと、一部が失われます"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "この連絡先にはメール アドレスがありません"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "この連絡先のサーバーがどの版を持っているかを示さないため、変更すると他の人の変更を取り消すおそれがあります"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31036,6 +31102,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name}が{mb} MB を超えています"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} は、ここに表示されている内容からサーバーに作り直されます。写真など、カードにあったそれ以外のものは含まれません。"
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -31184,6 +31256,24 @@ msgstr "{name}はアカウントのフォルダーの先頭に表示されたま
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name}がこの会議を仮承諾しました。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} はここで削除された後にサーバーで変更されたため、元に戻りました。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} はサーバーとここの両方で変更されたため、サーバーの内容になっています。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} はサーバーで削除される前にサーバーで変更されたため、{folder} にもあります。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

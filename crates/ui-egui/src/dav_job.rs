@@ -41,6 +41,8 @@ const LONGEST: f64 = 900_000.0;
 /// How long until the next job while an account has more than one run brings (milliseconds), and
 /// for how many such runs in a row: what an account's calendars hold here at most comes in fewer,
 /// and a server that has something new every time is then read in its turn.
+/// And how long a contact changed here waits before it goes up: the next edit of the same one often
+/// follows at once.
 const SOON: f64 = 5_000.0;
 const MOST_SOON: u32 = 100;
 /// How long a server that refused the passwords it was given is left alone (milliseconds), unless
@@ -279,6 +281,14 @@ impl MailApp {
             return;
         }
         let now = now_ms();
+        // A contact changed here goes up soon after, not at the next read.
+        if self.dav.next > now + SOON {
+            let held: Vec<Id> = self.dav.refused.keys().chain(self.dav.contacts.refused.keys()).copied().collect();
+            let failing = self.dav.contacts.trouble.iter().filter(|(_, (_, next))| now < *next).map(|(id, _)| *id);
+            if self.dav_contacts_due(&held.into_iter().chain(failing).collect::<Vec<Id>>()) {
+                self.dav.next = now + SOON;
+            }
+        }
         // (While the credential store's read is out, a password it holds isn't here yet: a job
         // now would end in `NeedsPassword` for nothing and tell the owner so. It waits.)
         if now < self.dav.next
@@ -376,6 +386,7 @@ impl MailApp {
         let download = done.download;
         let (account, mut problem, mut signed_in) = (download.account, download.problem, download.signed_in.clone());
         let contacts = download.contacts;
+        let wrote = !download.written.is_empty();
         let refusing = download.refused.clone();
         let brought = download.collections.iter().any(|c| !c.changes.is_empty());
         let sent = std::mem::take(&mut self.dav.sent);
@@ -481,13 +492,14 @@ impl MailApp {
             }
         }
         let wait = applied.get("wait").and_then(Value::as_f64).unwrap_or(0.0) * 1000.0;
-        for line in applied.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-            self.status(line.to_string());
-        }
+        self.say_dav_messages(&applied);
         // What is left comes soon (but for trouble, which holds up the other of the two as well
         // where they share a server).
-        let runs = self.dav.more.remove(&(account, contacts)).unwrap_or(0).saturating_add(1);
+        // A job that sent changes read nothing: what was to come still is.
+        let was = self.dav.more.remove(&(account, contacts));
         if problem == DavProblem::Limits && brought {
+            self.dav.more.insert((account, contacts), was.unwrap_or(0).saturating_add(1));
+        } else if let Some(runs) = was.filter(|_| wrote && matches!(problem, DavProblem::None | DavProblem::Limits)) {
             self.dav.more.insert((account, contacts), runs);
         } else if !matches!(problem, DavProblem::None | DavProblem::Limits | DavProblem::Full | DavProblem::ServerErrors)
             && if problem == DavProblem::WrongPassword { self.dav_shares_refusal(account, &refusing) } else { !self.dav_contacts_apart(account) }

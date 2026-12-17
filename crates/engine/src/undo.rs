@@ -922,7 +922,7 @@ fn dav_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
             state.ctag.clear();
         }
         let Some(server) = out.account_mut(calendar.origin.account).ok().and_then(|a| a.dav.as_mut()) else { continue };
-        if let Some(have) = server.collections.iter_mut().find(|c| c.href == state.href) {
+        if let Some(have) = server.collections.iter_mut().find(|c| !c.contacts && c.href == state.href) {
             *have = state;
         } else {
             if server.collections.len() >= DavServer::MAX_COLLECTIONS {

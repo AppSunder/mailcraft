@@ -116,6 +116,11 @@ impl<'a> Lines<'a> {
         Lines { rest: text.strip_prefix('\u{feff}').unwrap_or(text) }
     }
 
+    /// How many bytes of the text are still to come.
+    pub(crate) fn left(&self) -> usize {
+        self.rest.len()
+    }
+
     /// The next physical line, without its line break.
     fn physical(&mut self) -> Option<&'a str> {
         if self.rest.is_empty() {

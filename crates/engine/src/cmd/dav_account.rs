@@ -22,10 +22,10 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.davSet", "Calendar and Contacts Server", "File › Info", set)
-            .params(r#"{"id": number (an account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own)} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another user name or certificate, or a home taken away, is another server: what was read from the old one is forgotten (of a home taken away, only what was in it). Can't be undone, and nothing before it can. Answers {"id", "origins": number, "changedServer": bool}"#)
+            .params(r#"{"id": number (an account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own)} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another user name or certificate, or a home taken away, is another server: what was read from the old one is forgotten (of a home taken away, only what was in it). Can't be undone, and nothing before it can. Answers {"id", "origins": number, "changedServer": bool, "messages": [string] (what became of contact changes the server had not been told of)}"#)
             .when(switched_on),
         CommandSpec::new("account.davOff", "Stop Using Calendar and Contacts Server", "File › Info", off)
-            .params(r#"{"id": number (an account)} — forgets where the account's calendars and contacts server is and what was kept of its collections; nothing is sent and nothing is removed from the server. Can't be undone, and nothing before it can. Answers {"id", "off": bool (the account had one)}"#),
+            .params(r#"{"id": number (an account)} — forgets where the account's calendars and contacts server is and what was kept of its collections; nothing is sent and nothing is removed from the server. Can't be undone, and nothing before it can. Answers {"id", "off": bool (the account had one), "messages": [string] (what became of contact changes the server had not been told of)}"#),
     ]
 }
 
@@ -112,12 +112,14 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     }
     server.collections.retain(|c| !old_collections.contains(&c.href));
     let origins = server.origins().len();
+    let unsent = super::dav_contacts::unsent(&s.mailbox, id, &old_collections);
     s.mailbox.account_mut(id)?.dav = Some(server);
     if changed {
         super::dav_sync::forget_account(s, id, &old_collections);
     }
     s.dirty = true;
-    Ok(json!({"id": id, "origins": origins, "changedServer": changed}))
+    let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
+    Ok(json!({"id": id, "origins": origins, "changedServer": changed, "messages": messages}))
 }
 
 fn off(s: &mut Session, v: &Value) -> CmdResult {
@@ -127,10 +129,13 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
     let old = account.dav.take();
     let had = old.is_some();
+    let mut messages = Vec::new();
     if let Some(old) = old {
         let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).chain(books).chain(calendars).collect();
+        let unsent = super::dav_contacts::unsent(&s.mailbox, id, &collections);
         super::dav_sync::forget_account(s, id, &collections);
+        messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
         s.dirty = true;
     }
-    Ok(json!({"id": id, "off": had}))
+    Ok(json!({"id": id, "off": had, "messages": messages}))
 }

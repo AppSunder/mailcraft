@@ -11,6 +11,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod card;
+mod edit;
 mod key;
 #[cfg(test)]
 mod key_tests;
@@ -22,5 +23,6 @@ mod text;
 mod write;
 
 pub use card::{ServerCard, read_card};
+pub use edit::{CannotEdit, details, edit_card, is_v4, new_card, unshown};
 pub use read::{parse, parse_bytes};
 pub use write::write;

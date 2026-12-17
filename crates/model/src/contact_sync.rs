@@ -319,6 +319,107 @@ pub struct ContactChange {
     /// Only a list read after that can say the server doesn't have it.
     #[serde(skip_serializing_if = "is_zero_time")]
     pub tried: Timestamp,
+    /// For a new contact of a contacts server (CardDAV): the address it is made at, chosen once:
+    /// as the command that makes it ends, or else as it is first sent. Making it twice makes one
+    /// then. Empty for any other.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    /// For a new contact of a contacts server: a contacts server had a card of it before, with
+    /// more in it than is kept here, perhaps (an Undo of its deletion, a move).
+    #[serde(skip_serializing_if = "is_false")]
+    pub again: bool,
+    /// For a new contact of a contacts server that was moved there from a contacts server: it is made
+    /// with the card it had, or not at all (it stays on this computer then).
+    #[serde(skip_serializing_if = "is_false")]
+    pub moved: bool,
+    /// The one request of it handed out to a contacts server (CardDAV) with no answer yet: its card
+    /// is looked at before anything more is sent, a deletion too, and [`ContactChange::stands`] says what
+    /// stands.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsure: Option<Box<Unsure>>,
+}
+
+/// What was sent of a contact and may or may not have arrived ([`ContactChange::unsure`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Unsure {
+    /// The contact as it was here when its card was sent; none when only its deletion was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sent: Option<Box<Contact>>,
+    /// That card, as it reads back: what the server has if it arrived.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<Box<Contact>>,
+    /// Its deletion was sent, and no card.
+    #[serde(skip_serializing_if = "is_false")]
+    pub deleted: bool,
+    /// The server said it took the card.
+    #[serde(skip_serializing_if = "is_false")]
+    pub arrived: bool,
+    /// The mark (a hash) of the card that was sent, to tell it from one somebody changed since in
+    /// what isn't shown here.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mark: String,
+    /// The mark of what that card says and isn't shown here (a photo, which number is the preferred
+    /// one): a server that writes the rest its own way leaves this as it was.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub rest: String,
+    /// Its move away was refused, so it is nowhere but here: when its card is gone from the server it
+    /// stays on this computer.
+    #[serde(skip_serializing_if = "is_false")]
+    pub back: bool,
+    /// The owner was told that the server's card of it can't be read.
+    #[serde(skip_serializing_if = "is_false")]
+    pub told: bool,
+}
+
+impl ContactChange {
+    /// Whether the contact is in the folder this is a note of. Where a new one isn't (deleted, or
+    /// its move undone), the note is the record that what was sent of it isn't wanted.
+    pub fn wanted(&self, mailbox: &crate::Mailbox) -> bool {
+        mailbox.contact(self.contact).is_some_and(|c| c.folder == self.folder)
+    }
+
+    /// The fields of the contact that stay as they are `here` now that the server turns out to have
+    /// `theirs`; every other is the server's. And whether the owner is to hear of it: the server
+    /// has something else than what was sent, and it can't be told which came first.
+    ///
+    /// With nothing sent that may have arrived, those the owner changed. Else what was sent is
+    /// the owner's word only as far as it didn't arrive:
+    /// - changed here since it was sent: here. (Taken back to what it was before is no change,
+    ///   unless what was sent did arrive.)
+    /// - the server said it took it: the server's, be it what was sent or a later change there.
+    /// - nobody knows, and the field is as it was before it was sent: here, and it goes again.
+    ///   Nothing is overwritten that the owner didn't see.
+    /// - nobody knows, and it is neither: the server's stands, as a change there may never be
+    ///   overwritten unseen, and the owner is told.
+    pub fn stands(&self, here: &Contact, theirs: &Contact) -> (BTreeSet<ContactField>, bool) {
+        let Some((sent, card, arrived)) = self.unsure.as_deref().and_then(|u| Some((u.sent.as_deref()?, u.card.as_deref()?, u.arrived))) else {
+            return (self.fields.clone(), false);
+        };
+        // (Of a new contact, whatever the server has under its address is what was sent, or later.)
+        let base = self.base.as_deref().filter(|_| self.kind != ContactChangeKind::Create);
+        let arrived = arrived || base.is_none();
+        let was_sent = |f: &ContactField| base.is_none_or(|b| f.differs(b, card));
+        let mut told = false;
+        let stays = |f: &ContactField| {
+            let as_before = base.is_some_and(|b| !f.differs(b, theirs));
+            if f.differs(here, sent) {
+                // Changed here since.
+                let back = base.is_some_and(|b| !f.differs(here, b));
+                // (Another field that is as it was sent doesn't say this one arrived: it may be so
+                // by chance, or somebody changed this one after it did.)
+                let stays = !back || arrived || (was_sent(f) && !f.differs(card, theirs));
+                told |= !stays && !as_before;
+                return stays;
+            }
+            if !was_sent(f) || arrived || !f.differs(card, theirs) {
+                return false;
+            }
+            told |= !as_before;
+            as_before
+        };
+        (ContactField::ALL.into_iter().filter(stays).collect(), told)
+    }
 }
 
 /// How long a change waits after failing `attempts` times in a row (seconds): 30 s, doubling,

@@ -605,3 +605,24 @@ fn ews_email_keys_follow_their_labels() {
     // the second work address takes the home key, the first unlabelled one the other key, and the
     // fourth has no key left — the (usize, key) pairs are what the writer and the clear pass use
 }
+
+/// One field that is as it was sent doesn't say that another one, taken back since, arrived: what
+/// somebody made of that one stands, and is told. One that did arrive is taken back there too.
+#[test]
+fn a_field_that_matches_by_chance_says_nothing_of_another() {
+    use crate::contact_sync::Unsure;
+    let base = Contact { title: "Engineer".into(), company: "Old".into(), ..ada() };
+    let sent = Contact { title: "Analyst".into(), company: "New".into(), ..ada() };
+    let here = Contact { title: "Engineer".into(), ..sent.clone() };
+    let unsure = Unsure { sent: Some(Box::new(sent.clone())), card: Some(Box::new(sent.clone())), ..Default::default() };
+    let note = ContactChange {
+        kind: ContactChangeKind::Change,
+        fields: BTreeSet::from([ContactField::Company]),
+        base: Some(Box::new(base)),
+        unsure: Some(Box::new(unsure)),
+        ..Default::default()
+    };
+    let theirs = Contact { title: "Judge".into(), ..sent.clone() };
+    assert_eq!(note.stands(&here, &theirs), (BTreeSet::new(), true));
+    assert_eq!(note.stands(&here, &sent), (BTreeSet::from([ContactField::Title]), false));
+}

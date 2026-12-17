@@ -1,0 +1,1 @@
+- A street of two lines in a contact (a `.vcf` file, or a contacts server's card) stays two lines when it is read and written; it used to become one ([#209](https://github.com/UCSLabs/mailcraft/issues/209)).

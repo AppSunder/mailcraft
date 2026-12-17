@@ -4529,11 +4529,29 @@ msgstr "კონტაქტები"
 msgid "Contacts at this address aren't read for this kind of account."
 msgstr "ამ ტიპის ანგარიშისთვის ამ მისამართზე არსებული კონტაქტები არ იკითხება."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts deleted here that may still be on the server, because it wasn't told: {n}."
+msgstr "აქ წაშლილი კონტაქტები, რომლებიც შეიძლება ჯერ კიდევ სერვერზე იყოს, რადგან მას არ ეცნობა: {n}."
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
 msgstr "კონტაქტები წაშლილებში არ გადადის."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr "ამ კომპიუტერში შენახული კონტაქტები, რადგან მათი ცვლილებები არ გაიგზავნა: {n}."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts that stay where they were, because they weren't moved to the server yet: {n}."
+msgstr "კონტაქტები, რომლებიც თავის ადგილზე რჩება, რადგან სერვერზე ჯერ არ გადატანილა: {n}."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
@@ -10590,6 +10608,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "MailCraft-მა ამ კომპიუტერზე დაივიწყა {address}-ის შესვლა. Microsoft მას ინახავს ვადის გასვლამდე; ახლავე დასასრულებლად, Microsoft-ის გვერდზე მოხსენით MailCraft-ის წვდომა."
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "MailCraft-ს არ აქვს ამ კონტაქტის ბარათის ასლი ისეთი, როგორიც მისმა სერვერმა გამოგზავნა, ამიტომ ცვლილებამ შეიძლება მისი ნაწილი დაკარგოს"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -15158,6 +15182,12 @@ msgstr "წინასწარი ხედის სტრიქონებ�
 #, fuzzy
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "საცდელი ვერსია: კალენდრები და კონტაქტები ჯერჯერობით მხოლოდ წასაკითხია."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "საცდელი ვერსია: კალენდრები ჯერჯერობით მხოლოდ წასაკითხია."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -22037,6 +22067,12 @@ msgstr "სერვერის პასუხის წაკითხვა 
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "სერვერის პასუხი ავტომატური დაყენებისთვის ვერ წაიკითხა. შეიყვანეთ სერვერის მისამართი სერვერის პარამეტრებში."
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "სერვერზე {name}-ის ბარათი ვერ იკითხება, ამიტომ აქ შეცვლილი ელოდება."
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -26625,6 +26661,12 @@ msgid "category is {words}"
 msgstr "კატეგორია არის {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "კონტაქტების სერვერზე არსებული კონტაქტების ცვლილებები ამ ვერსიაში არ იგზავნება"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -27232,6 +27274,12 @@ msgstr "მისი ანგარიში"
 msgid "its address is on this computer or a private network"
 msgstr "მისი მისამართი ამ კომპიუტერზე ან კერძო ქსელშია"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "მის ბარათში არის ფოტო ან სხვა რამ, რისი გადატანაც სხვა ტიპის სერვერზე შეუძლებელია და დაიკარგებოდა"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -27665,7 +27713,7 @@ msgid "no signature named \"{name}\""
 msgstr "ხელმოწერა სახელით „{name}“ არ არსებობს"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "ასეთი ანგარიში არ არსებობს"
@@ -28495,6 +28543,12 @@ msgstr "ანგარიშის სერვერი ახლა ძალ
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "ანგარიშის სერვერმა უარი თქვა მის ჩამოტვირთვაზე: დააჭირეთ „გაგზავნა/მიღებას“ და შემდეგ სცადეთ ხელახლა"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "მისამართების წიგნი არ იღებს ამ კონტაქტის ბარათის ვერსიას, და გარდაქმნისას რაღაც შეიძლება დაიკარგოს"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -30063,10 +30117,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "MailCraft-ის ეს ვერსია ერთი დაწკაპებით გამოწერის გაუქმებას ვერ ახერხებს"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "ამის ჩაწერა კონტაქტის ბარათში მის სერვერზე რაღაცის დაკარგვის გარეშე შეუძლებელია"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "ამ კონტაქტს ელფოსტის მისამართი არ აქვს"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "ამ კონტაქტის სერვერი არ ამბობს, რომელი ვერსია აქვს, ამიტომ ცვლილებამ შეიძლება სხვისი ცვლილება გააუქმოს"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31107,6 +31173,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name} {mb} მბ-ზე დიდია"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} სერვერზე ხელახლა იქმნება იმით, რაც აქ ჩანს: ფოტო ან სხვა რამ, რაც მის ბარათს ჰქონდა, მასში არ არის."
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -31255,6 +31327,24 @@ msgstr "{name} ანგარიშის საქაღალდეები�
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} პირობითად დაეთანხმა ამ შეხვედრას."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} სერვერზე შეიცვალა მას შემდეგ, რაც აქ წაიშალა: ის დაბრუნდა."
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} შეიცვალა სერვერზეც და აქაც: ის ისეთია, როგორიც სერვერს აქვს."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} სერვერზე შეიცვალა, სანამ იქ წაიშლებოდა: ის ასევე არის აქ: {folder}."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

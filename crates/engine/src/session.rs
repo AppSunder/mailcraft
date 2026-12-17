@@ -1705,7 +1705,7 @@ pub struct Session {
     /// window offers nothing. On, nothing is sent until the owner gives an account a server.
     /// Never saved.
     pub dav_enabled: bool,
-    /// Whether changes may go up to calendar servers (#209 D6): off unless the desktop app is
+    /// Whether changes may go up to calendar and contacts servers (#209 D6, D9): off unless the desktop app is
     /// started with `MAILCRAFT_DAV=1`. Ask [`Session::dav_writes_on`], not this. Never saved.
     pub dav_writes: bool,
     /// When each account's calendar server was last asked which calendars it has (Unix seconds):
@@ -1999,10 +1999,11 @@ impl Session {
         self.dav_writes = said == Some("1");
     }
 
-    /// Whether a change made here may be sent to a calendar server (#209 D6). The one place this
-    /// is decided: whatever lets a server's calendar be changed, or puts a change in a request,
-    /// asks here and never `dav_enabled`, which only says that calendars are read. Nothing asks
-    /// yet: in this version every change to a server's calendar is refused.
+    /// Whether a change made here may be sent to a calendar or contacts server (#209 D6, D9). The
+    /// one place this is decided: whatever lets a server's calendar or address book be changed, or
+    /// puts a change in a request, asks here and never `dav_enabled`, which only says that they
+    /// are read. Contacts ask; no calendar does yet: in this version every change to a server's
+    /// calendar is refused.
     pub fn dav_writes_on(&self) -> bool {
         self.dav_enabled && self.dav_writes
     }
@@ -5540,8 +5541,13 @@ impl Session {
             (Ok(_), Some(allow)) if let Some(c) = crate::agent::overstep(&before.mailbox, &self.mailbox, allow) => {
                 Err(CmdError::Failed(crate::agent::needs_owner(id, c, false, "do more than an agent is allowed to; nothing was changed")))
             }
+            // A change to a contact on a contacts server that couldn't be sent is not made (#209).
+            (Ok(_), _) if history && let Err(refused) = crate::cmd::dav_contacts_up::check(self, &before.mailbox) => Err(refused),
             (r, _) => r,
         };
+        if result.is_ok() {
+            crate::cmd::dav_contacts_up::choose_places(self);
+        }
         // What an agent made of the contacts, or gave them an address of, isn't trusted for
         // pictures until the owner edits it (#891). Whatever the command, not only those that
         // change the mailbox: `file.open` with `data` doesn't, and brings the agent's own contacts.

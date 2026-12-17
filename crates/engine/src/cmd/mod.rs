@@ -60,6 +60,9 @@ mod dav_beside_tests;
 pub mod dav_contacts;
 #[cfg(test)]
 mod dav_contacts_tests;
+pub mod dav_contacts_up;
+#[cfg(test)]
+mod dav_contacts_up_tests;
 #[cfg(test)]
 mod dav_settings_change_tests;
 pub mod dav_sync;

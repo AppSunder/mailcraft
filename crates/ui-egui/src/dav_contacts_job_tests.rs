@@ -122,6 +122,49 @@ fn a_contacts_job_that_ended_without_an_answer_is_the_contacts_trouble() {
     assert!(a.dav.trouble.is_empty() && a.dav.contacts.trouble.contains_key(&id));
 }
 
+/// A contact changed here goes up seconds later and before anything else, each time a server's
+/// trouble allows it, and never while changes aren't sent (#209 D9).
+#[test]
+fn a_changed_contact_goes_first_and_soon() {
+    let (mut a, id, jobs) = app(CONTACTS, DavProblem::None);
+    // (Cards are kept beside a mailbox's file; a new one needs none.)
+    a.session.switch_dav(Some("1"));
+    for _ in 0..2 {
+        turn(&mut a);
+    }
+    let folder = a.session.mailbox.contact_folders.iter().find(|f| f.account == id).unwrap().clone();
+    assert!(folder.writable);
+    let before = jobs.lock().unwrap().len();
+    let soon = |a: &MailApp| a.dav.next - crate::now_ms() < 6_000.0;
+    a.dav_tick();
+    assert!(!soon(&a));
+    a.execute("people.new", json!({"displayName": "Ada Example", "folder": folder.id})).unwrap();
+    a.session.switch_dav(None);
+    a.dav_tick();
+    assert!(!soon(&a), "changes aren't sent");
+    a.session.switch_dav(Some("1"));
+    a.dav_tick();
+    assert!(soon(&a));
+    turn(&mut a);
+    assert_eq!(jobs.lock().unwrap()[before..], [true]);
+    // Its server in trouble: the calendars have their turn, and nothing is hurried.
+    a.dav.contacts.trouble.insert(id, (1, crate::now_ms() + 600_000.0));
+    for note in &mut a.session.mailbox.contact_changes {
+        note.next_try = 0;
+    }
+    turn(&mut a);
+    assert_eq!(jobs.lock().unwrap()[before..], [true, false]);
+    a.dav_tick();
+    assert!(!soon(&a));
+}
+
+#[test]
+fn what_became_of_a_change_is_said() {
+    let (mut a, _, _) = app(CONTACTS, DavProblem::None);
+    a.say_dav_messages(&json!({"messages": ["The contact is back.", 7]}));
+    assert_eq!(a.status_msg.as_ref().map(|(s, _)| s.as_str()), Some("The contact is back."));
+}
+
 /// A run that ended for want of a password, or of a server, says nothing of when the contacts
 /// were last read: what puts that right is tried at once, not in a quarter of an hour.
 #[test]
@@ -301,6 +344,21 @@ fn a_refused_password_is_said_before_the_others_errors() {
     }
 }
 
+/// Stop using a contacts server with changes still to send: the window says what became of them.
+#[test]
+fn stopping_with_changes_still_to_send_says_what_became_of_them() {
+    let (mut a, id, _) = app(CONTACTS, DavProblem::None);
+    a.session.switch_dav(Some("1"));
+    for _ in 0..2 {
+        turn(&mut a);
+    }
+    let folder = a.session.mailbox.contact_folders.iter().find(|f| f.account == id).unwrap().id;
+    a.execute("people.new", json!({"displayName": "Ada Example", "folder": folder})).unwrap();
+    a.execute("account.davOff", json!({"id": id})).unwrap();
+    let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    assert!(said.contains("kept on this computer") && said.ends_with(": 1."), "{said}");
+}
+
 /// A job whose answer can't be taken in (the password's rule changed while it was out, or its
 /// thread died) read nothing: the contacts are due again at once, not in a quarter of an hour.
 #[test]
@@ -429,5 +487,69 @@ fn an_address_book_that_still_arrives_hurries_nothing_else_and_starves_nobody() 
     }
     for (account, contacts) in [(first, false), (second, false), (second, true)] {
         assert!(turns.contains(&(account, contacts)), "{account} {contacts}: {turns:?}");
+    }
+}
+
+/// A contact changed here waits for no other account's address book that still arrives, nor does
+/// sending it end what was still to come of its own account's.
+#[test]
+fn a_changed_contact_goes_up_between_what_still_arrives() {
+    let (mut a, first, _) = app(CONTACTS, DavProblem::None);
+    a.session.switch_dav(Some("1"));
+    let second =
+        a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("account.davSet", json!({"id": second, "contactHomes": [format!("{CONTACTS}/bo/")]})).unwrap();
+    a.passwords.insert(second, "mail".into());
+    let asked: Arc<Mutex<Vec<(Id, bool)>>> = Arc::default();
+    let seen = asked.clone();
+    a.services.dav = Some(Box::new(move |job: DavJob| {
+        seen.lock().unwrap().push((job.ask.account, !job.ask.writes.is_empty()));
+        let (send, receive) = std::sync::mpsc::channel();
+        let mut download = DavDownload {
+            account: job.ask.account,
+            email: job.ask.email.clone(),
+            server: job.ask.server.clone(),
+            generation: job.ask.generation,
+            contacts: job.ask.contacts,
+            ..Default::default()
+        };
+        for w in &job.ask.writes {
+            download.written.push(mailcraft_model::DavWritten {
+                contact: w.contact,
+                kind: w.kind,
+                href: w.href.clone(),
+                result: mailcraft_model::DavWriteResult::NotSent,
+                ..Default::default()
+            });
+        }
+        if job.ask.contacts && job.ask.writes.is_empty() {
+            let book = format!("{}people/", job.ask.homes[0]);
+            let calendars = vec![DavCalendar { href: book.clone(), name: "People".into(), ..Default::default() }];
+            download.listing = Some(DavListing { calendars, complete: true, capped: false });
+            if job.ask.account == first {
+                let change = DavChange { href: format!("{book}a.vcf"), gone: true, ..Default::default() };
+                download.problem = DavProblem::Limits;
+                download.collections = vec![DavRead { href: book, state: DavReadState::Read, changes: vec![change], ..Default::default() }];
+            }
+        }
+        send.send(DavDone { download }).unwrap();
+        receive
+    }));
+    for _ in 0..6 {
+        turn(&mut a);
+    }
+    for account in [second, first] {
+        let folder = a.session.mailbox.contact_folders.iter().find(|f| f.account == account).unwrap().id;
+        a.execute("people.new", json!({"displayName": "Ada Example", "folder": folder})).unwrap();
+        asked.lock().unwrap().clear();
+        for _ in 0..4 {
+            a.dav.next = crate::now_ms() - 1.0;
+            assert!(a.dav.turn > crate::now_ms() + 20_000.0, "in between");
+            a.dav_tick();
+            a.dav_tick();
+        }
+        let asked = asked.lock().unwrap().clone();
+        assert!(asked[..2].contains(&(account, true)), "{asked:?}");
+        assert_eq!(asked.iter().filter(|a| **a == (first, false)).count(), 3, "{asked:?}");
     }
 }

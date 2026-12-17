@@ -4521,11 +4521,29 @@ msgstr "联系人"
 msgid "Contacts at this address aren't read for this kind of account."
 msgstr "对于此类账户，不会读取此地址中的联系人。"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts deleted here that may still be on the server, because it wasn't told: {n}."
+msgstr "已在此处删除但未通知服务器、可能仍在服务器上的联系人：{n}。"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
 msgstr "联系人不会转到“已删除邮件”。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts kept on this computer, because what was changed in them wasn't sent: {n}."
+msgstr "因更改未发送而保留在此计算机上的联系人：{n}。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "Contacts that stay where they were, because they weren't moved to the server yet: {n}."
+msgstr "因尚未移动到服务器而留在原处的联系人：{n}。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
@@ -10565,6 +10583,12 @@ msgid "MailCraft has forgotten the sign-in of {address} on this computer. Micros
 msgstr "MailCraft 已在此计算机上忘记 {address} 的登录。Microsoft 会保留它直到过期；如需立即结束，请在 Microsoft 的页面上移除 MailCraft 的访问权限。"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
+msgstr "MailCraft 没有保存服务器所发送的此联系人名片原件，因此更改可能会丢失其中的部分内容"
+
+#. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
@@ -15125,6 +15149,12 @@ msgstr "邮件列表中的预览行数"
 #, fuzzy
 msgid "Preview: calendars and contacts are read-only for now."
 msgstr "预览版：日历和联系人目前为只读。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars are read-only for now."
+msgstr "预览版：日历目前为只读。"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -21988,6 +22018,12 @@ msgstr "无法读取服务器的响应，或其指向了不会跟随的位置。
 msgid "The server's answer for automatic setup couldn't be read. Type the server's address in Server settings."
 msgstr "无法读取服务器对自动设置的响应。请在服务器设置中输入服务器地址。"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "The server's card of {name} can't be read, so what was changed here waits."
+msgstr "无法读取服务器上 {name} 的名片，因此此处所做的更改处于等待状态。"
+
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
@@ -26553,6 +26589,12 @@ msgid "category is {words}"
 msgstr "类别为 {words}"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "changes to contacts on a contacts server are not sent in this version"
+msgstr "此版本不发送对联系人服务器上联系人的更改"
+
+#. what a command says
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "choose a time within a year"
@@ -27160,6 +27202,12 @@ msgstr "其账户"
 msgid "its address is on this computer or a private network"
 msgstr "其地址位于本计算机或专用网络上"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "its card has a photo, or something else that can't be moved to another kind of server and would be lost"
+msgstr "其名片含有照片或其他无法移动到另一类服务器的内容，移动后会丢失"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
@@ -27593,7 +27641,7 @@ msgid "no signature named \"{name}\""
 msgstr "没有名为“{name}”的签名"
 
 #. what a command says
-#: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
+#: crates/engine/src/cmd/dav_contacts.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
 msgstr "没有此账户"
@@ -28423,6 +28471,12 @@ msgstr "账户服务器目前收到的请求过多：请稍后重试"
 #, fuzzy
 msgid "the account's server refused to download it: press Send/Receive, then try again"
 msgstr "账户服务器拒绝下载该图片：请按“发送/接收”，然后重试"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "the address book doesn't take cards of the version this contact's is in, and changing that could lose something of it"
+msgstr "该通讯簿不接受此联系人名片所用的版本，而转换可能会丢失其中的内容"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -29991,10 +30045,22 @@ msgid "this build can't unsubscribe in one click"
 msgstr "此版本无法一键退订"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this can't be written into the contact's card on its server without losing something of it"
+msgstr "无法在不丢失部分内容的情况下将此写入服务器上的联系人名片"
+
+#. what a command says
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
 msgid "this contact has no e-mail address"
 msgstr "该联系人没有电子邮件地址"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "this contact's server doesn't say which version of it there is, so a change could undo somebody else's"
+msgstr "此联系人的服务器未说明它拥有哪个版本，因此更改可能会撤销他人的更改"
 
 #. why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31031,6 +31097,12 @@ msgid "{name} is larger than {mb} MB"
 msgstr "{name} 大于 {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} is made again on its server from what is shown here: a photo, or anything else its card had, isn't in it."
+msgstr "{name} 将根据此处显示的内容在其服务器上重新创建：不包括照片或其名片中的任何其他内容。"
+
+#. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "{name} is still being sent to its server: try again shortly."
@@ -31179,6 +31251,24 @@ msgstr "{name} 保持在账户文件夹的顶部"
 #, fuzzy
 msgid "{name} tentatively accepted this meeting."
 msgstr "{name} 暂时接受了本次会议。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server after it was deleted here: it is back."
+msgstr "{name} 在此处删除后又在服务器上被更改，因此已恢复。"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "{name} was changed on the server as well as here: it is as the server has it."
+msgstr "{name} 在服务器和此处均被更改，现以服务器上的内容为准。"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts_up.rs
+#, fuzzy
+msgid "{name} was changed on the server before it could be deleted there: it is in {folder} too."
+msgstr "{name} 在服务器上被删除之前已在服务器上被更改：它也在 {folder} 中。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt

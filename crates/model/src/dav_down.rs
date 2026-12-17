@@ -68,6 +68,99 @@ pub struct DavKnown {
     pub etag: String,
 }
 
+/// Whether `tag` is one entity-tag (RFC 9110 §8.8.3) and no more: never a wildcard or a list.
+pub fn valid_entity_tag(tag: &str) -> bool {
+    if tag.len() > 1_024 {
+        return false;
+    }
+    let quoted = tag.strip_prefix("W/").unwrap_or(tag);
+    let bytes = quoted.as_bytes();
+    if bytes.len() < 2 || bytes.first() != Some(&b'"') || bytes.last() != Some(&b'"') {
+        return false;
+    }
+    let Some(opaque) = bytes.get(1..bytes.len() - 1) else {
+        return false;
+    };
+    opaque.iter().all(|b| matches!(*b, 0x21 | 0x23..=0x7e) || *b >= 0x80)
+}
+
+/// Whether a change can be made on the version `tag` names (`If-Match`): a strong entity-tag, as a
+/// weak one never matches (RFC 9110 §13.1.1). An empty one (`""`) is one too, but a server that
+/// gives it gives it to every version: a change made on it could undo somebody else's.
+pub fn strong_entity_tag(tag: &str) -> bool {
+    valid_entity_tag(tag) && tag.starts_with('"') && tag.len() > 2
+}
+
+/// Most contacts one job sends something of.
+pub const MAX_WRITES: usize = 50;
+
+/// What a [`DavWrite`] does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DavWriteKind {
+    /// Nothing is sent: the card is read, as something was sent of it before whose answer never
+    /// came.
+    #[default]
+    Look,
+    /// Makes it where nothing is (`If-None-Match: *`).
+    Create,
+    /// Puts it in place of the version `etag` (`If-Match`).
+    Change,
+    /// Deletes the version `etag` (`If-Match`).
+    Delete,
+}
+
+/// One contact's card to send to a contacts server.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavWrite {
+    /// The contact here, for the answer to find it.
+    pub contact: Id,
+    pub kind: DavWriteKind,
+    /// The address book it is in, and its own address.
+    pub collection: String,
+    pub href: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub etag: String,
+    /// The whole card.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub raw: String,
+}
+
+/// What became of a [`DavWrite`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DavWriteResult {
+    /// It was sent, and no answer says whether it was done.
+    #[default]
+    Unsure,
+    /// Done. `card` is what the server has now.
+    Written,
+    /// Nothing was asked of it but what it is: `card`.
+    Looked,
+    /// Not done: the server's card is another by now (412). `card` is that one.
+    Conflict,
+    /// Not done, and never will be as it is.
+    Refused,
+    /// It didn't go out, or the server said it did nothing with it for now.
+    NotSent,
+}
+
+/// The answer to a [`DavWrite`].
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavWritten {
+    pub contact: Id,
+    pub kind: DavWriteKind,
+    pub href: String,
+    pub result: DavWriteResult,
+    /// The card as the server has it after that, or that it is gone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<DavChange>,
+    /// The server's status, when it refused.
+    pub status: u16,
+}
+
 /// What a host is to ask an account's calendar server (`sync.davRequest`).
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -98,6 +191,10 @@ pub struct DavAsk {
     /// The account's settings were put away or changed this many times this session: handed
     /// back in the download, so that one read before an off and on again is not taken in.
     pub generation: u64,
+    /// The owner's changes to send (contacts). A job that has some sends them, and reads nothing
+    /// else.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub writes: Vec<DavWrite>,
 }
 
 impl std::fmt::Debug for DavAsk {
@@ -106,6 +203,7 @@ impl std::fmt::Debug for DavAsk {
             .field("homes", &self.homes.len())
             .field("list_homes", &self.list_homes)
             .field("collections", &self.collections.len())
+            .field("writes", &self.writes.len())
             .finish()
     }
 }
@@ -244,6 +342,9 @@ pub struct DavDownload {
     /// The homes' collections, when they were listed.
     pub listing: Option<DavListing>,
     pub collections: Vec<DavRead>,
+    /// What became of each of [`DavAsk::writes`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub written: Vec<DavWritten>,
     pub problem: DavProblem,
     /// Seconds the server asked to be left alone for (`Retry-After`), at most ten minutes.
     pub wait: u64,
@@ -275,7 +376,7 @@ macro_rules! counts_only {
         }
     })*};
 }
-counts_only!(DavAskCollection, DavKnown, DavCalendar, DavListing, DavChange, DavRead);
+counts_only!(DavAskCollection, DavKnown, DavCalendar, DavListing, DavChange, DavRead, DavWrite, DavWritten);
 
 #[cfg(test)]
 #[path = "dav_down_tests.rs"]

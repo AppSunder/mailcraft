@@ -31,3 +31,6 @@ mailcraft-net = { workspace = true, features = ["stand-in"] }
 # The JMAP client and its server in the process, for `tests/jmap_mail.rs` and `tests/jmap_loopback.rs`:
 # in a test's build only.
 mailcraft-jmap = { workspace = true, features = ["stand-in"] }
+# The strict calendar and contacts server in the process, for `tests/dav_contacts.rs`: in a test's
+# build only.
+mailcraft-dav = { workspace = true, features = ["stand-in"] }
