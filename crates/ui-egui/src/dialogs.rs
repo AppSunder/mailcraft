@@ -2465,9 +2465,8 @@ fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, f
     // Where the pointer was when the bar was last held: a press starts from where it landed, not
     // from where the pointer came from in the same pass.
     let mut grabbed = if fresh { None } else { ctx.data(|d| d.get_temp::<egui::Pos2>(grabbed_at)) };
-    if !down {
-        grabbed = None;
-    } else if pressed
+    if pressed
+        && down
         && let Some(pos) = pos
         && ctx.layer_id_at(pos) == Some(layer)
         && let Some(state) = egui::AreaState::load(ctx, id)
@@ -2475,14 +2474,20 @@ fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, f
         let rect = state.rect();
         grabbed = (rect.contains(pos) && pos.y < rect.min.y + TITLE_BAR_H && pos.x < rect.max.x - CLOSE_W).then_some(pos);
     } else if let (Some(from), Some(to)) = (grabbed, pos) {
+        // (Also in the pass that lets go: the last move can arrive with the release.)
         moved += to - from;
-        grabbed = Some(to);
+        grabbed = down.then_some(to);
+    } else if !down {
+        grabbed = None;
     }
-    // Some of the title bar stays on the screen, where it can be taken again. (A window under 80
-    // points has no room: the bounds must still be in order.)
-    let room = ctx.content_rect().size() * 0.5 - vec2(40.0, 40.0);
-    let room = vec2(room.x.max(0.0), room.y.max(0.0));
-    moved = moved.clamp(-room, room);
+    // The whole window stays on the screen, as egui keeps it: an offset past that would show the
+    // same place, and the way back would have to drag over the difference first. Its size is as it
+    // was last drawn; a window with no room (under its own size) has none to give either way.
+    let size = egui::AreaState::load(ctx, id).map_or(egui::Vec2::ZERO, |state| state.rect().size());
+    let slack = (ctx.content_rect().size() - size) * 0.5;
+    let slack = vec2(slack.x.max(0.0), slack.y.max(0.0));
+    // (It opens 40 above the middle.)
+    moved = vec2(moved.x.clamp(-slack.x, slack.x), moved.y.clamp(40.0 - slack.y, 40.0 + slack.y));
     ctx.data_mut(|d| {
         d.insert_temp(moved_at, moved);
         d.insert_temp(gen_at, gen_now);

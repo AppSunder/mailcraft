@@ -123,3 +123,36 @@ fn a_window_too_small_for_the_clamp_does_not_panic() {
     let bar = bar_at(&h);
     drag(&mut h, bar, Vec2::new(-20.0, 20.0));
 }
+
+#[test]
+fn a_move_that_arrives_with_the_release_still_counts() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    let bar = bar_at(&h);
+    h.event(Event::PointerMoved(bar));
+    h.step();
+    h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.step();
+    let to = bar + Vec2::new(-90.0, 50.0);
+    h.event(Event::PointerMoved(to));
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+    let moved = title_at(&h);
+    assert!((moved.x - centre.x + 90.0).abs() < 2.0 && (moved.y - centre.y - 50.0).abs() < 2.0, "from {centre:?} to {moved:?}");
+}
+
+#[test]
+fn a_dialog_dragged_past_the_edge_comes_back_as_soon_as_it_is_dragged_back() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let bar = bar_at(&h);
+    drag(&mut h, bar, Vec2::new(0.0, -3000.0));
+    let at_top = title_at(&h);
+    let bar = bar_at(&h);
+    drag(&mut h, bar, Vec2::new(0.0, 10.0));
+    let back = title_at(&h);
+    assert!((back.y - at_top.y - 10.0).abs() < 2.0, "10 points back moved it from {at_top:?} to {back:?}");
+}
