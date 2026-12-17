@@ -1882,7 +1882,7 @@ fn a_photo_added_before_the_card_is_read_back_is_not_deleted() {
 /// another program has it from.
 #[test]
 fn a_detail_added_before_the_card_is_read_back_is_not_deleted() {
-    for detail in [";PREF=1", ";X-SOURCE=b", ""] {
+    for detail in [";PREF=1", ";X-SOURCE=b", ",OTHER", ""] {
         let mut d = desk("detail-between");
         d.set("title", "Analyst");
         let w = d.ask().writes[0].clone();

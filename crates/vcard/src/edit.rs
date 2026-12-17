@@ -218,11 +218,16 @@ pub fn unshown(raw: &str) -> Result<String, CannotEdit> {
         }
     }
     // (And what is cut short here: a long note, a 51st number.)
-    if whole(&from, &tidy(&from), &ContactField::ALL.into_iter().collect()).is_err() {
+    if cut_short(&from) {
         out.push("more".to_string());
     }
     out.sort();
     Ok(out.join("\n"))
+}
+
+/// Whether the mailbox keeps less of `from`, read from a card, than the card says.
+fn cut_short(from: &Contact) -> bool {
+    whole(from, &tidy(from), &ContactField::ALL.into_iter().collect()).is_err()
 }
 
 /// What the card `raw` says that a contact here doesn't show, down to what is said of an entry that
@@ -230,6 +235,7 @@ pub fn unshown(raw: &str) -> Result<String, CannotEdit> {
 /// changed a card, not whether anything of it that matters would be lost: nearly every card has some.
 pub fn details(raw: &str) -> Result<String, CannotEdit> {
     let mut out = vec![unshown(raw)?];
+    let cut = cut_short(&person(raw)?);
     for row in Doc::read(raw)?.rows {
         let Some(line) = row.line.as_ref() else { continue };
         if line.name == "X-ABADR" {
@@ -238,15 +244,17 @@ pub fn details(raw: &str) -> Result<String, CannotEdit> {
         if !["FN", "N", "NICKNAME", "TITLE", "ORG", "BDAY", "EMAIL", "TEL", "ADR", "URL", "NOTE", "CATEGORIES"].contains(&line.name.as_str()) {
             continue;
         }
-        // (How the value is written, its label, and what says nothing: servers write those their own way.)
-        let types = line.types().into_iter().filter(|t| !is_label_type(&line.name, t) && !matches!(t.as_str(), "INTERNET" | "VOICE"));
+        // (How the value is written, and what says nothing: servers write those their own way. Every
+        // label counts: one is shown, a second or one that the group's label hides isn't.)
+        let types = line.types().into_iter().filter(|t| !matches!(t.as_str(), "INTERNET" | "VOICE"));
         let others = line.params.iter().filter(|p| !["TYPE", "ENCODING", "CHARSET", "VALUE"].contains(&p.name.as_str()));
         let mut said: Vec<String> = types.chain(others.map(|p| format!("{}={}", p.name, p.values.join(",")))).collect();
         // (3.0 and 4.0 say this in two ways.)
         said.iter_mut().filter(|s| *s == "PREF=1").for_each(|s| *s = "PREF".to_string());
-        if !said.is_empty() {
+        // (Of a card that is cut short here, all of it: what is past that isn't shown.)
+        if !said.is_empty() || cut {
             said.sort();
-            out.push(format!("{};{}:{}", line.name, said.join(";"), single(&unescape(&row.value()))));
+            out.push(format!("{};{}:{}", line.name, said.join(";"), multi(&unescape(&row.value()))));
         }
     }
     out.sort();
@@ -624,14 +632,17 @@ impl Doc {
     }
 
     /// Whether the lines `at` can become the first of them: none says something else of itself (its
-    /// language, which program's it is), which would then be said of the others, or be lost.
+    /// language, which program's it is), or has a group with other lines in it, which would then be
+    /// said of the others, or be lost.
     fn joins(&self, at: &[usize]) -> Result<(), CannotEdit> {
         let said = |i: &usize| {
             let params = self.rows.get(*i).and_then(|r| r.line.as_ref()).map(|l| l.params.as_slice()).unwrap_or_default();
             let own = params.iter().filter(|p| !["ENCODING", "CHARSET", "VALUE"].contains(&p.name.as_str()));
             let mut own: Vec<String> = own.map(|p| format!("{}={}", p.name, p.values.join(","))).collect();
             own.sort();
-            own
+            let group = self.rows.get(*i).map(Row::group).unwrap_or_default();
+            let others = !group.is_empty() && self.rows.iter().enumerate().any(|(k, r)| k != *i && r.group() == group);
+            (own, if others { group } else { "" })
         };
         if at.windows(2).any(|two| two.first().map(said) != two.last().map(said)) { Err(CannotEdit) } else { Ok(()) }
     }
