@@ -2461,19 +2461,23 @@ fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, f
     let replaced = ctx.data(|d| d.get_temp::<u64>(gen_at)) != Some(gen_now);
     let fresh = fresh || replaced;
     let mut moved = if fresh { egui::Vec2::ZERO } else { ctx.data(|d| d.get_temp::<egui::Vec2>(moved_at)).unwrap_or_default() };
-    let (pressed, down, pos) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.primary_down(), i.pointer.interact_pos()));
+    let (pressed, down, pos, origin) =
+        ctx.input(|i| (i.pointer.any_pressed(), i.pointer.primary_down(), i.pointer.interact_pos(), i.pointer.press_origin()));
     // Where the pointer was when the bar was last held: a press starts from where it landed, not
-    // from where the pointer came from in the same pass.
+    // from where the pointer came from in the same pass, nor from where it got to by the end of it.
     let mut grabbed = if fresh { None } else { ctx.data(|d| d.get_temp::<egui::Pos2>(grabbed_at)) };
-    if pressed
-        && down
-        && let Some(pos) = pos
-        && ctx.layer_id_at(pos) == Some(layer)
-        && let Some(state) = egui::AreaState::load(ctx, id)
-    {
-        let rect = state.rect();
-        grabbed = (rect.contains(pos) && pos.y < rect.min.y + TITLE_BAR_H && pos.x < rect.max.x - CLOSE_W).then_some(pos);
-    } else if let (Some(from), Some(to)) = (grabbed, pos) {
+    if pressed {
+        grabbed = origin
+            .or(pos)
+            .filter(|at| ctx.layer_id_at(*at) == Some(layer))
+            .zip(egui::AreaState::load(ctx, id))
+            .filter(|(at, state)| {
+                let rect = state.rect();
+                rect.contains(*at) && at.y < rect.min.y + TITLE_BAR_H && at.x < rect.max.x - CLOSE_W
+            })
+            .map(|(at, _)| at);
+    }
+    if let (Some(from), Some(to)) = (grabbed, pos) {
         // (Also in the pass that lets go: the last move can arrive with the release.)
         moved += to - from;
         grabbed = down.then_some(to);
@@ -2482,8 +2486,8 @@ fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, f
     }
     // The whole window stays on the screen, as egui keeps it: an offset past that would show the
     // same place, and the way back would have to drag over the difference first. Its size is as it
-    // was last drawn; a window with no room (under its own size) has none to give either way.
-    let size = egui::AreaState::load(ctx, id).map_or(egui::Vec2::ZERO, |state| state.rect().size());
+    // was last drawn (not at all for a dialog that has only just opened); a window with no room (under its own size) has none to give either way.
+    let size = if fresh { egui::Vec2::ZERO } else { egui::AreaState::load(ctx, id).map_or(egui::Vec2::ZERO, |state| state.rect().size()) };
     let slack = (ctx.content_rect().size() - size) * 0.5;
     let slack = vec2(slack.x.max(0.0), slack.y.max(0.0));
     // (It opens 40 above the middle.)

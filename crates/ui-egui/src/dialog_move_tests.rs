@@ -156,3 +156,38 @@ fn a_dialog_dragged_past_the_edge_comes_back_as_soon_as_it_is_dragged_back() {
     let back = title_at(&h);
     assert!((back.y - at_top.y - 10.0).abs() < 2.0, "10 points back moved it from {at_top:?} to {back:?}");
 }
+
+#[test]
+fn a_press_and_its_move_in_one_pass_take_the_bar_where_it_was_pressed() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    let bar = bar_at(&h);
+    h.event(Event::PointerMoved(bar));
+    h.step();
+    let to = bar + Vec2::new(0.0, 60.0);
+    h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.event(Event::PointerMoved(to));
+    h.step();
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+    let moved = title_at(&h);
+    assert!((moved.x - centre.x).abs() < 2.0 && (moved.y - centre.y - 60.0).abs() < 2.0, "from {centre:?} to {moved:?}");
+}
+
+#[test]
+fn a_dialog_that_replaces_a_taller_moved_one_opens_at_the_usual_place() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    // Moved to the bottom edge, where little room is left for the next one's own height.
+    let bar = bar_at(&h);
+    drag(&mut h, bar, Vec2::new(0.0, 3000.0));
+    let ask = Question::new("Keep Tasks in Step", "Allow it?".to_string(), "Continue", serde_json::Value::Null);
+    h.state_mut().set_dialog(Some(Dialog::Confirm { command: "ui.allowTasks".to_string(), params: json!({"account": 1}), ask: Box::new(ask) }));
+    h.run_steps(3);
+    let again = title_at(&h);
+    assert!((again.x - centre.x).abs() < 2.0 && (again.y - centre.y).abs() < 2.0, "the replacement opened at {again:?}, not at {centre:?}");
+}
