@@ -1,1 +1,0 @@
-- In the Reminders window, a long title stops short of how soon or how long ago the reminder is ("2 hours ago"), with "…" at its end, instead of running under it until the window is widened.
