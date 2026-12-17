@@ -398,7 +398,29 @@ fn the_details_of_what_is_shown_tell_a_changed_card() {
         assert_eq!(unshown(&card(more)), Ok(String::new()), "{more}: nothing that keeps it from being moved");
     }
     assert_eq!(details(&card("TEL;PREF=1:5")), details(&card("TEL;TYPE=PREF:5")));
+    // A second label isn't shown, nor is the one that a label of the group's hides.
+    let label = "\r\nitem1.X-ABLabel:Boat";
+    for (one, other) in [("EMAIL;TYPE=HOME:a@example.org", "EMAIL;TYPE=HOME,OTHER:a@example.org"), ("item1.TEL;TYPE=HOME:5", "item1.TEL;TYPE=WORK:5")]
+    {
+        let (one, other) = (card(&format!("{one}{label}")), card(&format!("{other}{label}")));
+        assert!(ContactField::changed(&of(&one), &of(&other)).is_empty() && details(&one) != details(&other), "{other}");
+    }
     assert!(details("no card").is_err());
+}
+
+/// Past what is kept of a card here, what it says is compared whole.
+#[test]
+fn a_change_past_what_is_kept_here_is_told() {
+    let card = |lines: &str| format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\n{lines}END:VCARD\r\n");
+    let note = |end: &str| card(&format!("NOTE:{}{end}\r\n", "n".repeat(100_001)));
+    let phones = |last: &str| card(&format!("{}TEL:{last}\r\n", "TEL:5\r\n".repeat(50)));
+    for (one, other) in [(note("a"), note("b")), (note("a\\nb"), note("a b")), (phones("6"), phones("7"))] {
+        assert!(ContactField::changed(&of(&one), &of(&other)).is_empty(), "shown as the same");
+        assert_ne!(details(&one).unwrap(), details(&other).unwrap());
+    }
+    // However it is folded.
+    let long = note("a");
+    assert_eq!(details(&long).unwrap(), details(&long.replace("nnnna", "nn\r\n nna")).unwrap());
 }
 
 #[test]
@@ -458,6 +480,14 @@ fn lines_with_something_of_their_own_are_not_joined() {
     assert!(change(&raw, &|c| c.categories.clear(), ContactField::Categories).is_ok());
     assert!(change(&raw.replace(";PID=1", ""), &more, ContactField::Categories).is_ok());
     assert!(change(&card("CATEGORIES;PID=1:Club\r\n"), &more, ContactField::Categories).unwrap().contains("CATEGORIES;PID=1:Club,Friends"));
+    // Nor are those of groups that say something else too; a group of one line says nothing.
+    let grouped = "item1.CATEGORIES:Work\r\nitem2.CATEGORIES:Club\r\n";
+    assert!(change(&card(grouped), &more, ContactField::Categories).is_ok());
+    assert_eq!(change(&card(&format!("{grouped}item2.X-FOO:b\r\n")), &more, ContactField::Categories), Err(CannotEdit));
+    let same = "item1.CATEGORIES:Work\r\nitem1.CATEGORIES:Club\r\nitem1.X-FOO:b\r\n";
+    assert!(change(&card(same), &more, ContactField::Categories).is_ok());
+    let grouped = card("NOTE:One\r\nitem2.NOTE:Two\r\nitem2.X-FOO:b\r\n");
+    assert_eq!(change(&grouped, &|c| c.notes = "Three".into(), ContactField::Notes), Err(CannotEdit));
     let notes = card("NOTE:One\r\nNOTE;LANGUAGE=fr:Deux\r\n");
     assert_eq!(change(&notes, &|c| c.notes = "Three".into(), ContactField::Notes), Err(CannotEdit));
     assert!(change(&notes, &|c| c.notes.clear(), ContactField::Notes).is_ok());
