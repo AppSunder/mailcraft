@@ -18,6 +18,9 @@ use crate::widgets::{OVERLAY_SCROLL_INSET, overlay_scroll_style, scroll_ink};
 use crate::{MailApp, icons};
 
 pub(crate) mod columns;
+mod left_on_server;
+#[cfg(test)]
+mod left_on_server_tests;
 mod server_rows;
 
 /// What a drag out of the message list carries: the messages to file in the folder they are
@@ -664,6 +667,8 @@ fn list_notices(app: &mut MailApp, ui: &mut Ui) {
             });
         }
     }
+    // Nor does it cover what the limit on how many to download left on an IMAP server (#2915).
+    left_on_server::search_notice(app, ui);
     // While the word index is being built, what it hasn't got yet is searched more slowly (R6.2).
     if !app.session.view.search.trim().is_empty() && matches!(app.session.word_index(), mailcraft_engine::WordIndex::Building { .. }) {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
@@ -700,7 +705,8 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
     let searching = !app.session.view.search.trim().is_empty();
     let local: std::collections::HashSet<Id> =
         if searching { rows.iter().flat_map(|r| r.members.iter().copied()).collect() } else { Default::default() };
-    let below = if searching { server_rows::height(app, &local, server_h) } else { 0.0 };
+    // (Below a folder's own mail: what the limit on how many to download left out, #2915.)
+    let below = if searching { server_rows::height(app, &local, server_h) } else { left_on_server::height(app) };
     let overlay = app.overlay_scroll_bars;
     let lane_w = lane_width(app);
     let swipe_scope = crate::swipe::Scope { opening: app.session.openings(), folder: app.session.view.folder, list: ui.scope_id() };
@@ -718,7 +724,7 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
             tl!("Nothing here yet.")
         };
         ui.painter().text(pos2(r.center().x, r.min.y + 60.0), Align2::CENTER_CENTER, msg, regular(12.5), t.text_dim);
-        if below > 0.0 {
+        if searching && below > 0.0 {
             let room = Rect::from_min_max(pos2(r.min.x, r.min.y + 90.0), r.max);
             ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
                 let plain = ui.style().clone();
@@ -833,8 +839,10 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
                 message_row(app, ui, row, rect, Look { drawn: &drawn, focus, shade, in_columns }, swipe_scope);
             }
         }
-        if below > 0.0 {
+        if searching && below > 0.0 {
             server_rows::show(app, ui, &local, origin.x, origin.y + rows_end, width, server_h, viewport.translate(origin.to_vec2()), in_columns);
+        } else if below > 0.0 && rows_end <= viewport.max.y {
+            left_on_server::show(app, ui, Rect::from_min_size(pos2(origin.x, origin.y + rows_end), vec2(width, below)));
         }
     });
     if arrows {

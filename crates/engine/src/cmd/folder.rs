@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::{Folder, FolderKind, Id, Message};
+use mailcraft_model::{AccountKind, Folder, FolderKind, Id, Message};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
@@ -38,6 +38,9 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"own"?: bool} — "own": true shows the Favorites that are marked here even for an account whose server has a list of its own, false the server's list where there is one (default: as it is). Answers what the folder pane lists under Favorites, in its order: {"own": bool, "favorites": [{"id", "name", "account", "path"}], "accounts": [{"account": number, "from": "server" | "mailbox", "listed": number}]}"#,
         ),
         CommandSpec::new("folder.empty", "Empty Folder", "Folder › Clean Up", empty).params(FOLDER).selection(can_empty),
+        CommandSpec::new("folder.downloadAll", "Download All Messages", "Folder", download_all).pure().params(
+            r#"{"id"?: number (a folder of an IMAP account; default: the folder in view), "value"?: bool (default true; false: Messages to download per folder holds for it again, and what is here stays)} — every message of the folder is wanted here, whatever File › Options › Messages to download per folder says: the next Send/Receive brings down those it left on the server (#2915). Answers {"id", "value": bool, "leftOut": number (messages the limit had left on the server when the folder was last read)}"#,
+        ),
         CommandSpec::new("folder.properties", "Folder Properties", "Folder › Properties", properties).pure().params(
             r#"{"id"?: number (a folder; default: the folder in view)} | {"account": number (all of the account's folders)} — how many messages a folder and each folder under it hold, how many unread, and how much space they take, from what is on this computer; nothing is asked of a server. For an IMAP account that is what was downloaded, which can be only the newest of each folder. Answers {"account", "folder": number | null (null: the account), "name", "rows": [{"id", "name", "path" (the names of the folders from the top, joined by "/"; a name may hold a "/" itself, so "parent" is what to rely on), "parent": number | null, "depth" (0: the folder named, or the account's top folders), "kind", "messages", "unread", "size" (bytes), "unknownSize" (messages whose size isn't known here: a Microsoft account's message of which only the headers are here and whose size its server didn't say, or one too large to download from an IMAP server), "total": {"messages", "unread", "size", "unknownSize"} (with the folders under it), "server"?: {"messages", "unread"} (what a Microsoft account's server counted in it at the last Send/Receive that read it to the end)}] in the folder pane's order, at most 10000 and as deep as the folder pane lists them (32 folders under the top), "total": {"messages", "unread", "size", "unknownSize"} (everything it is about), "more": number (folders left out past 10000)}"#,
         ),
@@ -536,6 +539,23 @@ fn favorite(s: &mut Session, v: &Value) -> CmdResult {
         f.favorite_place = None;
     }
     Ok(json!({"id": id, "favorite": f.favorite}))
+}
+
+/// Want every message of an IMAP folder here, or hold it to the limit again (#2915).
+fn download_all(s: &mut Session, v: &Value) -> CmdResult {
+    let id = target(s, v)?;
+    let value = match v.get("value") {
+        None | Some(Value::Null) => true,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(bad("`value` is true or false")),
+    };
+    let follows = s.mailbox.folder(id).filter(|f| !f.remote.is_empty()).and_then(|f| s.mailbox.account(f.account));
+    if follows.is_none_or(|a| a.kind != AccountKind::Imap) {
+        return Err(fail("Only a folder on an IMAP server has a limit on how many messages are downloaded"));
+    }
+    let f = s.mailbox.folder_mut(id)?;
+    f.all_mail = value;
+    Ok(json!({"id": id, "value": value, "leftOut": f.limit_left_out}))
 }
 
 /// The folders that go with a folder when it is emptied: those deleted into Deleted Items, when it

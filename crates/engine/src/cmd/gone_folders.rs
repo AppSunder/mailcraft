@@ -335,6 +335,7 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             f.account = to.account;
             f.remote.clear();
             (f.uid_validity, f.uid_seen, f.uid_from, f.uid_gaps, f.imap_status) = (0, 0, 0, Vec::new(), None);
+            (f.limit_left_out, f.all_mail) = (0, false);
             (f.failing, f.whole, f.server, f.unlisted, f.unlisted_runs) = (Default::default(), None, None, false, 0);
             f.awaiting_listing = false;
         }

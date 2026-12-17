@@ -1631,6 +1631,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             uid_seen: f.uid_seen,
             uid_from: f.uid_from,
             uid_gaps: f.uid_gaps.clone(),
+            all_mail: f.all_mail,
             known_uids: known.remove(&f.id).unwrap_or_default(),
             again: again.remove(&f.id).unwrap_or_default(),
             failing: f.failing.iter().take(MAX_FAILING).map(|(uid, tries)| (*uid, *tries)).collect(),
@@ -4221,6 +4222,10 @@ fn take_in(
         // What the limit left out of the old numbering means nothing in the new (#2384).
         if reset {
             f.uid_gaps.clear();
+            f.limit_left_out = 0;
+        }
+        if let Some(left) = delta.limit_left_out {
+            f.limit_left_out = left;
         }
         if let Some(gaps) = &delta.uid_gaps {
             f.uid_gaps.clone_from(gaps);

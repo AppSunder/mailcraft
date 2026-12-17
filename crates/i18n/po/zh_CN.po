@@ -5850,6 +5850,11 @@ msgid "Download"
 msgstr "下载"
 
 #. command label
+#: crates/engine/src/cmd/folder.rs
+msgid "Download All Messages"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "Download Exchange Messages in Full"
@@ -5914,6 +5919,11 @@ msgstr "下载完整的 Zimbra 邮件"
 #, fuzzy
 msgid "Download a Copy First"
 msgstr "先下载副本"
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "Download all"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -6065,6 +6075,11 @@ msgstr "正在下载 {done}/{all}"
 #, fuzzy
 msgid "Downloading {done} of {all} · {large} large messages download when opened"
 msgstr "正在下载 {done}/{all} · {large} 封大邮件将在打开时下载"
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "Downloads the rest of this folder, and keeps all of it on this computer from now on. Other folders stay as they are."
+msgstr ""
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6907,6 +6922,11 @@ msgstr "文件对话框在此处不可用"
 #, fuzzy
 msgid "File signature"
 msgstr "文件签名"
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "File › Options › Messages to download per folder says how many of each folder's newest messages are downloaded."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -13819,6 +13839,11 @@ msgstr "线上会议"
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "目前手机上只能使用 Microsoft 账户登录。"
 
+#. what a command says
+#: crates/engine/src/cmd/folder.rs
+msgid "Only a folder on an IMAP server has a limit on how many messages are downloaded"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
@@ -18548,6 +18573,11 @@ msgid "Show/Hide ¶"
 msgstr "显示/隐藏 ¶"
 
 #. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "Showing the newest {here} of {total} messages"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Shown as First Last when empty"
@@ -21365,6 +21395,11 @@ msgstr "发件服务器识别您所用的名称"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "备注太长，无法在此编辑。"
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "The older messages in this folder come with Send/Receive."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -31977,6 +32012,12 @@ msgstr "{total} 中的 {n}"
 #, fuzzy
 msgid "{n} of {total} so far."
 msgstr "目前已完成 {total} 中的 {n}。"
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "{n} older message is only on the server and wasn't searched."
+msgid_plural "{n} older messages are only on the server and weren't searched."
+msgstr[0] ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt

@@ -56,6 +56,10 @@ pub struct FolderState {
     /// below `uid_from` does.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uid_gaps: Vec<(u32, u32)>,
+    /// All of the folder's messages are wanted here, whatever [`SyncRequest::max_per_folder`]
+    /// says ([`crate::Folder::all_mail`], #2915).
+    #[serde(skip_serializing_if = "is_false")]
+    pub all_mail: bool,
     /// UIDs of the messages the mailbox has in this folder (to notice deletions and flag changes).
     pub known_uids: Vec<u32>,
     /// UIDs of messages here that are to be downloaded again, whole, to be read anew (#650:
@@ -734,6 +738,10 @@ pub struct FolderDelta {
     /// `complete` (#1884). The older ones a folder past the limit always leaves out don't set it.
     #[serde(skip_serializing_if = "is_false")]
     pub left_out: bool,
+    /// With the piece that ends a folder's reading whole: how many of its messages the limit
+    /// leaves on the server ([`crate::Folder::limit_left_out`], #2915); `None` says nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_left_out: Option<u32>,
     /// With the piece that ends a folder's reading whole: what the server's STATUS said of it
     /// before it was read ([`crate::Folder::imap_status`], #276).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1216,6 +1224,7 @@ impl SyncResult {
                         removed,
                         complete,
                         left_out,
+                        limit_left_out,
                         status,
                         refetched,
                         refetch_done,
@@ -1249,6 +1258,9 @@ impl SyncResult {
                     folder.gmail_labels.extend(gmail_labels);
                     folder.complete |= complete;
                     folder.left_out |= left_out;
+                    if limit_left_out.is_some() {
+                        folder.limit_left_out = limit_left_out;
+                    }
                     if status.is_some() {
                         folder.status = status;
                     }

@@ -5481,6 +5481,11 @@ msgid "Download"
 msgstr "Télécharger"
 
 #. command label
+#: crates/engine/src/cmd/folder.rs
+msgid "Download All Messages"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "Download Exchange Messages in Full"
@@ -5545,6 +5550,11 @@ msgstr "Télécharger les messages Zimbra en entier"
 #, fuzzy
 msgid "Download a Copy First"
 msgstr "Télécharger d'abord une copie"
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "Download all"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -5697,6 +5707,11 @@ msgstr "Téléchargement : {done} sur {all}"
 #, fuzzy
 msgid "Downloading {done} of {all} · {large} large messages download when opened"
 msgstr "Téléchargement : {done} sur {all} · {large} messages volumineux seront téléchargés à leur ouverture"
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "Downloads the rest of this folder, and keeps all of it on this computer from now on. Other folders stay as they are."
+msgstr ""
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -6521,6 +6536,11 @@ msgstr "Les boîtes de dialogue de fichiers ne sont pas disponibles ici"
 #, fuzzy
 msgid "File signature"
 msgstr "Signature de fichier"
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "File › Options › Messages to download per folder says how many of each folder's newest messages are downloaded."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -13337,6 +13357,11 @@ msgstr "Réunion en ligne"
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "Seul un compte Microsoft peut se connecter sur le téléphone pour l'instant."
 
+#. what a command says
+#: crates/engine/src/cmd/folder.rs
+msgid "Only a folder on an IMAP server has a limit on how many messages are downloaded"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
@@ -18001,6 +18026,11 @@ msgid "Show/Hide ¶"
 msgstr "Afficher/Masquer ¶"
 
 #. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "Showing the newest {here} of {total} messages"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Shown as First Last when empty"
@@ -20802,6 +20832,11 @@ msgstr "Le nom sous lequel le serveur sortant vous connaît"
 #, fuzzy
 msgid "The notes are too long to edit here."
 msgstr "Les notes sont trop longues pour être modifiées ici."
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "The older messages in this folder come with Send/Receive."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -31475,6 +31510,13 @@ msgstr "{n} sur {total}"
 #, fuzzy
 msgid "{n} of {total} so far."
 msgstr "{n} sur {total} pour l'instant."
+
+#. interface
+#: crates/ui-egui/src/mail_view/left_on_server.rs
+msgid "{n} older message is only on the server and wasn't searched."
+msgid_plural "{n} older messages are only on the server and weren't searched."
+msgstr[0] ""
+msgstr[1] ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt

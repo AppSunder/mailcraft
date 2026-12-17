@@ -129,6 +129,14 @@ pub struct Folder {
     /// What the limit left out above that ([`crate::sync::FolderState::uid_gaps`], #2384).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
     pub uid_gaps: Vec<(u32, u32)>,
+    /// How many messages of an IMAP folder the limit on how many to have here left on the server
+    /// when the folder was last read whole (#2915); they come down when the limit grows.
+    #[serde(skip_serializing_if = "is_zero", deserialize_with = "crate::sync::lenient_or_default")]
+    pub limit_left_out: u32,
+    /// The owner asked for all of this IMAP folder's mail (`folder.downloadAll`, #2915): the
+    /// limit on how many messages to have here isn't applied to it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub all_mail: bool,
     /// What an IMAP server's STATUS said of the folder when it was last read whole (#276): the
     /// same again later, and the folder may be passed over by a Send/Receive. `None` until then,
     /// and when what was read wasn't the whole of it.

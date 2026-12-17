@@ -648,6 +648,9 @@ struct ListCache {
     rows: Arc<Vec<Row>>,
     /// How many messages it looked at are not fetched whole ([`Session::unfetched_in_view`]).
     unfetched: usize,
+    /// How many messages of the folders it looked in the limit left on the server
+    /// ([`Session::left_on_server_in_view`]).
+    left_on_server: usize,
 }
 
 impl Selection {
@@ -2464,7 +2467,8 @@ impl Session {
         let list = self.list_of();
         Stays::listed(&mut self.sel.stays, &self.sel.messages, &rows, &list);
         let rows = Arc::new(rows);
-        self.list_cache = Some(ListCache { key, kept, stays: self.sel.stays.clone(), rows: rows.clone(), unfetched });
+        let left_on_server = crate::list::left_on_server(self);
+        self.list_cache = Some(ListCache { key, kept, stays: self.sel.stays.clone(), rows: rows.clone(), unfetched, left_on_server });
         rows
     }
 
@@ -2543,6 +2547,13 @@ impl Session {
     /// ([`Session::rows`]), which the window does before asking.
     pub fn unfetched_in_view(&self) -> usize {
         self.list_cache.as_ref().map_or(0, |c| c.unfetched)
+    }
+
+    /// How many messages of the folders the list in view looks in are on their IMAP server alone,
+    /// left there by the limit on how many to download per folder (#2915): a search hasn't looked
+    /// at them, and the window says so. Counted when the list is built ([`Session::rows`]).
+    pub fn left_on_server_in_view(&self) -> usize {
+        self.list_cache.as_ref().map_or(0, |c| c.left_on_server)
     }
 
     /// The messages of the conversation `id` is part of ([`Mailbox::conversation`]: same

@@ -299,6 +299,17 @@ pub fn in_view(s: &Session) -> impl Fn(&Message) -> bool + '_ {
     move |m: &Message| folders.contains(&m.folder) != everywhere
 }
 
+/// How many messages of the folders the list looks in the limit on how many to download per
+/// folder left on their servers (#2915).
+pub(crate) fn left_on_server(s: &Session) -> usize {
+    if s.mailbox.folders.iter().all(|f| f.limit_left_out == 0) {
+        return 0;
+    }
+    let (everywhere, folders) = view_folders(s);
+    let looked_in = s.mailbox.folders.iter().filter(|f| folders.contains(&f.id) != everywhere);
+    looked_in.fold(0usize, |sum, f| sum.saturating_add(usize::try_from(f.limit_left_out).unwrap_or(usize::MAX)))
+}
+
 /// The folders the list looks in ([`in_view`]), or, for a search of every mailbox (`true`),
 /// the folders it leaves out.
 fn view_folders(s: &Session) -> (bool, HashSet<Id>) {

@@ -1275,7 +1275,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         let gmail = host.gmail && kind == FolderKind::Inbox;
         let status = statuses.get(&remote).copied();
         if let (Some(state), Some(status)) = (state, status)
-            && unchanged(state, status, request.max_per_folder)
+            && unchanged(state, status, limit_for(request, Some(state)))
             && !state.failing.values().any(|tries| *tries < MAX_TRIES)
             && arrived.is_empty()
             && !touched.contains(remote.as_str())
@@ -1289,7 +1289,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
             remote,
             kind,
             state,
-            max_new: request.max_per_folder as usize,
+            max_new: limit_for(request, state) as usize,
             arrived,
             place: (at + 1, count),
             gmail,
@@ -1327,7 +1327,7 @@ fn inbox_first<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, states: &Stat
         remote: "INBOX".into(),
         kind: FolderKind::Inbox,
         state: Some(state),
-        max_new: request.max_per_folder as usize,
+        max_new: limit_for(request, Some(state)) as usize,
         arrived: &[],
         place: (1, 1),
         gmail: host.gmail,
@@ -1458,6 +1458,12 @@ fn one_at_a_time(server: &str, batch: Option<bool>) -> bool {
         _ => {}
     }
     failed.get(server).is_some_and(|count| *count >= LEARNT_AFTER)
+}
+
+/// How many of a folder's newest messages to have here (0: all of them): the request's limit,
+/// unless the owner asked for all of this folder's mail (#2915).
+fn limit_for(request: &SyncRequest, state: Option<&FolderState>) -> u32 {
+    if state.is_some_and(|state| state.all_mail) { 0 } else { request.max_per_folder }
 }
 
 /// Whether a folder, last read whole when the server said `state.status` of it, is as it was
@@ -2015,6 +2021,7 @@ impl FolderSync<'_> {
             },
             complete: false,
             left_out: false,
+            limit_left_out: None,
             status: None,
             refetched: Vec::new(),
             refetch_done: Vec::new(),
@@ -2270,6 +2277,13 @@ impl FolderSync<'_> {
         // program put here since then has a UID above that reading, and may be among it. The older
         // mail a folder past the limit always leaves out is no reason to wait.
         delta.left_out = older.checked_sub(1).and_then(|last| present.keys().nth(last)).is_some_and(|uid| *uid > uid_seen);
+        // How many the limit leaves on the server (#2915): those that would come down if it grew.
+        // (Not what left the folder here, which lies between the two marks and in no gap.)
+        delta.limit_left_out = delta.complete.then(|| {
+            let gaps = delta.uid_gaps.as_deref().unwrap_or_default();
+            let left = present.keys().take(older).filter(|uid| !known.contains(uid) && (**uid < delta.uid_from || in_gaps(gaps, **uid)));
+            u32::try_from(left.count()).unwrap_or(u32::MAX)
+        });
         // What the server said of it is kept with a reading that came to the end, if the folder
         // was the one that was asked about.
         delta.status =

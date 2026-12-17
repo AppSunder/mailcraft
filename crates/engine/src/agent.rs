@@ -312,6 +312,8 @@ const SAFE: &[&str] = &[
     "folder.reorderFavorite",
     // Takes up again messages left out for failing to download (#1581): the next Send/Receive asks for them.
     "sync.retryFailed",
+    // Lifts the limit on how many messages are downloaded for one folder (#2915): the next Send/Receive reads them.
+    "folder.downloadAll",
     // View.
     "view.favorites",
     "view.reminders",

@@ -301,6 +301,7 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
         f.uid_seen = 0;
         f.uid_from = 0;
         f.uid_gaps.clear();
+        (f.limit_left_out, f.all_mail) = (0, false);
         f.server = None;
         f.awaiting_listing = f.kind == FolderKind::Custom && was_on_server;
     }

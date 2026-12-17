@@ -793,6 +793,94 @@ fn mail_that_came_all_at_once_called_off_halfway_comes_down_with_the_next_runs()
     assert!(moved > 1, "{lines:?}");
 }
 
+/// How many messages the limit left on the server of each folder the owner sees.
+fn left_on_server(r: &Rig, kind: FolderKind) -> u32 {
+    r.s.mailbox.folder(r.folder(kind)).unwrap().limit_left_out
+}
+
+/// The mailbox knows how many messages the limit left out of a folder, the Inbox included, and
+/// Download all brings them down for that folder alone (#2915).
+#[test]
+fn download_all_brings_the_rest_of_one_folder_and_the_others_keep_the_limit() {
+    let mut r = Rig::new(true, true);
+    r.imap.world().mailbox("Archive").messages.extend((2..=6).map(|uid| message(uid, "\\Seen", &format!("Filed {uid}"))));
+    r.run("file.options", json!({"syncLimit": 2}));
+    r.sync();
+    let (inbox, archive) = (r.folder(FolderKind::Inbox), r.folder(FolderKind::Archive));
+    assert_eq!((left_on_server(&r, FolderKind::Inbox), left_on_server(&r, FolderKind::Archive)), (2, 4));
+    assert_eq!(left_on_server(&r, FolderKind::Sent), 0);
+    // A run that finds nothing new leaves it said.
+    r.sync();
+    assert_eq!((left_on_server(&r, FolderKind::Inbox), left_on_server(&r, FolderKind::Archive)), (2, 4));
+
+    assert_eq!(r.run("folder.downloadAll", json!({"id": archive}))["leftOut"], 4);
+    assert_eq!(r.sync()["new"].as_u64(), Some(4));
+    assert_eq!((r.s.mailbox.count(archive), r.s.mailbox.count(inbox)), (6, 2));
+    assert_eq!((left_on_server(&r, FolderKind::Inbox), left_on_server(&r, FolderKind::Archive)), (2, 0));
+    assert_eq!(r.sync()["new"].as_u64(), Some(0));
+
+    // It stays whole: more at once than the limit takes comes down too.
+    r.imap.world().mailbox("Archive").messages.extend((7..=11).map(|uid| message(uid, "\\Seen", &format!("Filed {uid}"))));
+    assert_eq!(r.sync()["new"].as_u64(), Some(5));
+    assert_eq!(left_on_server(&r, FolderKind::Archive), 0);
+
+    // The Inbox, which a run may read before it lists the folders.
+    r.run("folder.downloadAll", json!({"id": inbox}));
+    assert_eq!(r.sync()["new"].as_u64(), Some(2));
+    assert_eq!((r.s.mailbox.count(inbox), left_on_server(&r, FolderKind::Inbox)), (4, 0));
+}
+
+/// What is said to be on the server alone is what a raised limit brings: not mail that came down
+/// before newer mail pushed it past the limit, nor mail that left the folder here (#2915).
+#[test]
+fn only_mail_that_is_not_here_counts_as_left_on_the_server() {
+    let mut r = Rig::new(true, true);
+    r.run("file.options", json!({"syncLimit": 3}));
+    r.sync();
+    let (inbox, local) = (r.folder(FolderKind::Inbox), kept_here(&mut r));
+    assert_eq!(left_on_server(&r, FolderKind::Inbox), 1);
+    // Two more: Two and Three are past the limit now, and here all the same.
+    deliver(&r, 5..=6);
+    assert_eq!(r.sync()["new"].as_u64(), Some(2));
+    assert_eq!((r.s.mailbox.count(inbox), left_on_server(&r, FolderKind::Inbox)), (5, 1));
+    let two = r.titled("Two");
+    left_without_a_word(&mut r, &[two], local);
+    r.sync();
+    assert_eq!(left_on_server(&r, FolderKind::Inbox), 1);
+    // Five at once, of which the limit takes three.
+    deliver(&r, 7..=11);
+    assert_eq!(r.sync()["new"].as_u64(), Some(3));
+    let left = left_on_server(&r, FolderKind::Inbox);
+    assert_eq!(left, 3, "One, Bulk 7 and Bulk 8");
+    r.run("folder.downloadAll", json!({"id": inbox}));
+    assert_eq!(r.sync()["new"].as_u64(), Some(u64::from(left)));
+    assert_eq!(left_on_server(&r, FolderKind::Inbox), 0);
+    assert_eq!(r.s.mailbox.message(two).map(|m| m.folder), Some(local));
+}
+
+/// Called off at any point, Download all goes on with the next run, and nothing comes twice.
+#[test]
+fn download_all_called_off_halfway_goes_on_with_the_next_run() {
+    let asked = || {
+        let mut r = Rig::new(true, true);
+        deliver(&r, 5..=124);
+        r.run("file.options", json!({"syncLimit": 2}));
+        r.sync();
+        let inbox = r.folder(FolderKind::Inbox);
+        assert_eq!(r.run("folder.downloadAll", json!({"id": inbox}))["leftOut"], 122);
+        r
+    };
+    let (_, lines) = asked().sync_in_pieces(usize::MAX, usize::MAX);
+    for stop_at in 1..=lines.len() {
+        let mut r = asked();
+        r.sync_in_pieces(usize::MAX, stop_at);
+        for _ in 0..2 {
+            r.sync();
+        }
+        assert_eq!((r.s.mailbox.count(r.folder(FolderKind::Inbox)), left_on_server(&r, FolderKind::Inbox)), (124, 0), "stop at {stop_at}");
+    }
+}
+
 #[test]
 fn a_resends_sent_copy_waits_for_the_next_run_if_imap_disconnects_before_append() {
     let mut r = Rig::new(true, true);
