@@ -27,7 +27,7 @@ permissions:
 jobs:
   windows-arm64:
     # Pinned to a full commit SHA of the shared workflow's main branch; Dependabot moves it in a pull request of its own, and a person reads the change before merging.
-    uses: storytold/craft-common-actions/.github/workflows/windows-arm64.yml@9fd79292f3dd336326ac2d16ccd308fbf76886e4 # main # zizmor: ignore[ref-version-mismatch]
+    uses: storytold/craft-common-actions/.github/workflows/windows-arm64.yml@ab33d09eb84e3925c847087eb9a1cfb592f94da3 # main # zizmor: ignore[ref-version-mismatch]
     with:
       app-name: mailcraft
       app-dir: MailCraft

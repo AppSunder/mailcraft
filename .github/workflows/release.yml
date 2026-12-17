@@ -237,7 +237,7 @@ jobs:
       # `cargo xtask release-key new`): the runner's OpenSSL, as a release run uses it, must make
       # the very signature `cargo xtask release-key sign` makes. This job holds no secret, so it
       # may build; the job that holds the real key never does.
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
       - name: OpenSSL signs as xtask does, with a throwaway key
@@ -349,7 +349,7 @@ jobs:
           persist-credentials: false
           # The whole history: the fragments are ordered by the commit that added each.
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
         with:
           toolchain: 1.98.1
       - name: The notes with the fragments joined, handed on by digest
