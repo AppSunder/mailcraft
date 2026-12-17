@@ -130,7 +130,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 # Review the platform wrapper's diff before bumping this pinned version.
 spellkit = "=0.5.0"
 # Native tray/menu-bar icon, using the existing MailCraft artwork; no GTK dependency on Unix.
-tray-icon = { version = "0.27", default-features = false }
+tray-icon = { version = "0.28", default-features = false }
 # A password or sign-in the owner asks to be remembered goes to the operating system's credential
 # store (Windows Credential Manager, the macOS keychain), never to a file of ours. keyring-core is
 # the keyring crate's API: keyring 4 is only a wrapper over it and the stores named here, and its
