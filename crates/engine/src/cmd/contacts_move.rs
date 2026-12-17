@@ -142,7 +142,7 @@ fn move_one(mailbox: &mut Mailbox, id: Id, to: Id) -> Result<Option<Id>, CmdErro
     note_contact(mailbox, id, server)?;
     note_contact(mailbox, new, None)?;
     if from_dav && let Some(note) = mailbox.contact_changes.iter_mut().find(|n| n.contact == new) {
-        note.again = true;
+        (note.again, note.moved) = (true, true);
     }
     Ok(Some(new))
 }
@@ -187,10 +187,10 @@ pub(crate) fn moved_back(mailbox: &mut Mailbox, id: Id) -> Option<String> {
     // arrived stays known.)
     let note = mailbox.contact_changes.get_mut(at)?;
     note.contact = id;
-    if dav && note.unsure.is_none() {
+    if dav {
         // Its card may have gone from there meanwhile: it is looked at first, and where there is
         // none the contact, which is nowhere else now, stays on this computer.
-        note.unsure = Some(Box::new(Unsure { arrived: true, ..Default::default() }));
+        note.unsure = Some(Box::new(Unsure { back: true, ..note.unsure.take().map(|u| *u).unwrap_or_default() }));
     }
     let (base, folder) = (note.base.clone()?, note.folder);
     let name = mailbox.contact_folder(folder).map(|f| f.name.clone()).unwrap_or_default();

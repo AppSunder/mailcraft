@@ -49,7 +49,7 @@ use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactFie
 use mailcraft_model::dav_down::{MAX_WRITES, strong_entity_tag};
 use mailcraft_model::remote::{ContactsDownload, RemoteContact};
 use mailcraft_model::{Contact, DavWrite, DavWriteKind, DavWriteResult, DavWritten, Id, Mailbox};
-use mailcraft_vcard::{edit_card, new_card, unshown};
+use mailcraft_vcard::{details, edit_card, is_v4, new_card, unshown};
 
 use super::contacts_remote::{ContactsApplied, called, give_up, home, kept_from, merge_contacts};
 use super::dav_contacts::{download_of, person_of, unsent_lines};
@@ -154,7 +154,7 @@ fn mark(raw: &str) -> String {
 
 /// The mark of what the card says that isn't shown here ([`Unsure::rest`]).
 fn rest(raw: &str) -> String {
-    unshown(raw).map(|rest| mark(&rest)).unwrap_or_default()
+    details(raw).map(|rest| mark(&rest)).unwrap_or_default()
 }
 
 /// The server's card a change is made into, as it was kept.
@@ -182,8 +182,7 @@ fn only_version(mailbox: &Mailbox, account: Id, book: &str) -> Option<&'static s
 /// `raw`, the card a contact had, as the one `here` is made from in an address book that takes
 /// `only` one version: with what differs in it, and everything else as it was.
 fn from_old(raw: &str, here: &Contact, only: Option<&str>) -> Result<String, CmdError> {
-    let v4 = raw.lines().take(8).any(|l| l.trim().eq_ignore_ascii_case("VERSION:4.0"));
-    if only.is_some_and(|only| v4 != (only == "4.0")) {
+    if only.is_some_and(|only| is_v4(raw) != (only == "4.0")) {
         return Err(fail(OTHER_VERSION));
     }
     edit_card(raw, here, &ContactField::ALL.into_iter().collect()).map_err(|_| cannot(raw))
@@ -214,10 +213,11 @@ fn card_of(s: &Session, note: &ContactChange, here: &Contact) -> Result<(String,
         if let Some(raw) = old(here.moved_from) {
             return Ok((raw, false));
         }
-        if note.again {
-            // (The card it was to be moved with went meanwhile: what is shown here isn't all of it.)
-            return Err(fail(NO_CARD));
-        }
+    }
+    if note.moved {
+        // (The card it was to be moved with went meanwhile, before a restart perhaps: what is shown
+        // here isn't all of it.)
+        return Err(fail(NO_CARD));
     }
     let v4 = only == Some("4.0");
     let uid = if v4 { format!("urn:uuid:{}", uuid()) } else { uuid() };
@@ -496,7 +496,7 @@ fn take_one(s: &mut Session, account: Id, one: &DavWritten, cards: &mut Option<C
     if let Some(unsure) = unsure.as_mut() {
         unsure.arrived |= taken;
     }
-    let arrived = unsure.as_deref().is_some_and(|u| u.arrived);
+    let stays_here = unsure.as_deref().is_some_and(|u| u.arrived || u.back);
     let here = note.wanted(&s.mailbox);
     if let Some(at) = s.mailbox.contact_changes.iter().position(|n| n.contact == note.contact) {
         // (A change taken back since it was sent, and a new contact not wanted any more, unless it
@@ -529,7 +529,7 @@ fn take_one(s: &mut Session, account: Id, one: &DavWritten, cards: &mut Option<C
             if let Some(cards) = cards.as_mut() {
                 cards.drop_one(&one.href);
             }
-            if arrived && here {
+            if stays_here && here {
                 took.messages.extend(kept_from(&mut s.mailbox, note.contact));
             } else if note.kind != ContactChangeKind::Create {
                 merge(s, account, &note, Vec::new(), vec![one.href.clone()], took)?;

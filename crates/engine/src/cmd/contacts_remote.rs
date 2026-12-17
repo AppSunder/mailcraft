@@ -202,6 +202,7 @@ fn put_note(mailbox: &mut Mailbox, at: Option<usize>, change: Option<ContactChan
                         (change.unconfirmed, change.tried) = (old.unconfirmed, old.tried);
                         change.base = old.base.take();
                         change.again |= old.again;
+                        change.moved |= old.moved;
                         if change.folder == old.folder && !old.place.is_empty() {
                             change.place = std::mem::take(&mut old.place);
                         }
@@ -473,8 +474,8 @@ pub(super) fn kept_from(mailbox: &mut Mailbox, id: Id) -> Vec<String> {
     let mut error = "the server took its card, and has none of it".to_string();
     if let Some(note) = at.and_then(|at| mailbox.contact_changes.get_mut(at)) {
         note.kind = ContactChangeKind::Create;
-        if note.unsure.as_deref().is_some_and(|u| u.sent.is_none()) {
-            // (Nothing of it was sent: a move from there that was refused.)
+        if note.unsure.as_deref().is_some_and(|u| u.back) {
+            // (A move from there that was refused.)
             error = "its card is gone from there".to_string();
         }
     }
@@ -691,7 +692,7 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         // (Nothing of the owner's waits but the news of a change taken back since.)
         let nothing_waits =
             |c: &ContactChange| c.contact == id && c.fields.is_empty() && c.unsure.as_deref().is_some_and(|u| !u.deleted) && !c.remote.is_empty();
-        let taken = |c: &ContactChange| c.contact == id && c.unsure.as_deref().is_some_and(|u| u.arrived);
+        let taken = |c: &ContactChange| c.contact == id && c.unsure.as_deref().is_some_and(|u| u.arrived || u.back);
         if mailbox.contact_changes.iter().any(taken) {
             let room = MAX_MESSAGES.saturating_sub(merged.messages.len());
             merged.messages.extend(kept_from(mailbox, id).into_iter().take(room));

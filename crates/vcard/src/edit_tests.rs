@@ -386,6 +386,83 @@ fn what_a_contact_here_has_no_place_for_is_told() {
     assert!(unshown("no card").is_err());
 }
 
+/// What is said of an entry that is shown: told apart from what is lost, and the same however a
+/// server writes what says nothing.
+#[test]
+fn the_details_of_what_is_shown_tell_a_changed_card() {
+    let card = |tel: &str| format!("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:x\r\n{tel}\r\nEND:VCARD\r\n");
+    let plain = details(&card("TEL;TYPE=HOME:5")).unwrap();
+    assert_eq!(details(&card("TEL;TYPE=\"home,voice\";VALUE=text:5")).unwrap(), plain);
+    for more in ["TEL;TYPE=HOME;PREF=1:5", "TEL;TYPE=HOME,pref:5", "TEL;TYPE=HOME;X-SOURCE=b:5"] {
+        assert_ne!(details(&card(more)).unwrap(), plain, "{more}");
+        assert_eq!(unshown(&card(more)), Ok(String::new()), "{more}: nothing that keeps it from being moved");
+    }
+    assert_eq!(details(&card("TEL;PREF=1:5")), details(&card("TEL;TYPE=PREF:5")));
+    assert!(details("no card").is_err());
+}
+
+#[test]
+fn the_version_is_read_from_the_whole_line() {
+    let card = |version: &str| format!("BEGIN:VCARD\r\n{version}\r\nFN:x\r\nEND:VCARD\r\n");
+    assert!(is_v4(&card("VERSION:4.0")) && is_v4(&card("VERSION:4.\r\n 0")));
+    assert!(!is_v4(&card("VERSION:3.0")) && !is_v4("no card"));
+}
+
+/// A number that is only a scheme reads back as none: the one there isn't taken away for it.
+#[test]
+fn a_number_that_would_not_read_back_is_refused() {
+    let mut c = of(CARD);
+    let fields = [ContactField::Phones].into_iter().collect();
+    c.phones[0].value = "tel:".into();
+    assert_eq!(edit_card(CARD, &c, &fields), Err(CannotEdit));
+    assert_eq!(new_card(&c, "u", false), Err(CannotEdit));
+    // Another field can be changed all the same, and a number after the scheme is one.
+    c.title = "Judge".into();
+    assert!(edit_card(CARD, &c, &[ContactField::Title].into_iter().collect()).is_ok());
+    c.phones[0].value = "tel:+15550100".into();
+    assert_eq!(of(&edit_card(CARD, &c, &fields).unwrap()).phones[0].value, "+15550100");
+}
+
+/// A card has to have `FN`: with no name left it is the first address.
+#[test]
+fn a_name_taken_away_leaves_the_address_as_one() {
+    let raw = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada\r\nEMAIL:ada@example.org\r\nNOTE:n\r\nEND:VCARD\r\n";
+    let to = Contact { display_name: String::new(), ..of(raw) };
+    let out = edit_card(raw, &to, &[ContactField::DisplayName].into_iter().collect()).unwrap();
+    assert!(out.contains("FN:ada@example.org\r\n"), "{out}");
+}
+
+/// A new number in the place of one that went is not the preferred one for that.
+#[test]
+fn a_new_entry_gets_nothing_of_the_one_whose_place_it_has() {
+    let raw = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:x\r\nTEL;TYPE=home;PREF=1:111\r\nTEL;TYPE=work;X-A=b:222\r\nEND:VCARD\r\n";
+    let (out, ..) = edit(raw, |c| c.phones = vec![Labeled::new("mobile", "999"), Labeled::new("work", "223")]);
+    assert!(!out.contains("PREF") && out.contains("TEL;TYPE=work;X-A=b:223\r\n") && out.contains(":999\r\n"), "{out}");
+    // One whose label stays is the same one with another number.
+    let (out, ..) = edit(raw, |c| c.phones[0].value = "999".into());
+    assert!(out.contains("TEL;TYPE=home;PREF=1:999\r\n"), "{out}");
+}
+
+/// Lines that say something of themselves aren't made one with others.
+#[test]
+fn lines_with_something_of_their_own_are_not_joined() {
+    let card = |lines: &str| format!("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:x\r\n{lines}END:VCARD\r\n");
+    let change = |raw: &str, f: &dyn Fn(&mut Contact), field| {
+        let mut c = of(raw);
+        f(&mut c);
+        edit_card(raw, &c, &[field].into_iter().collect())
+    };
+    let more = |c: &mut Contact| c.categories.push("Friends".into());
+    let raw = card("CATEGORIES:Work\r\nCATEGORIES;PID=1:Club\r\n");
+    assert_eq!(change(&raw, &more, ContactField::Categories), Err(CannotEdit));
+    assert!(change(&raw, &|c| c.categories.clear(), ContactField::Categories).is_ok());
+    assert!(change(&raw.replace(";PID=1", ""), &more, ContactField::Categories).is_ok());
+    assert!(change(&card("CATEGORIES;PID=1:Club\r\n"), &more, ContactField::Categories).unwrap().contains("CATEGORIES;PID=1:Club,Friends"));
+    let notes = card("NOTE:One\r\nNOTE;LANGUAGE=fr:Deux\r\n");
+    assert_eq!(change(&notes, &|c| c.notes = "Three".into(), ContactField::Notes), Err(CannotEdit));
+    assert!(change(&notes, &|c| c.notes.clear(), ContactField::Notes).is_ok());
+}
+
 proptest::proptest! {
     #[test]
     fn a_change_is_made_whole_or_refused(junk in "(\\PC|[\n;:,\\\\\"=]){0,60}", name in "\\PC{0,20}", phone in "\\PC{1,20}", pick in 0usize..4) {

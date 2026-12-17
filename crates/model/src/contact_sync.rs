@@ -328,6 +328,10 @@ pub struct ContactChange {
     /// more in it than is kept here, perhaps (an Undo of its deletion, a move).
     #[serde(skip_serializing_if = "is_false")]
     pub again: bool,
+    /// For a new contact of a contacts server that was moved there from a contacts server: it is made
+    /// with the card it had, or not at all (it stays on this computer then).
+    #[serde(skip_serializing_if = "is_false")]
+    pub moved: bool,
     /// The one request of it handed out to a contacts server (CardDAV) with no answer yet: its card
     /// is looked at before anything more is sent, a deletion too, and [`ContactChange::stands`] says what
     /// stands.
@@ -355,10 +359,14 @@ pub struct Unsure {
     /// what isn't shown here.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub mark: String,
-    /// The mark of what that card says and isn't shown here (a photo): a server that writes the rest
-    /// its own way leaves this as it was.
+    /// The mark of what that card says and isn't shown here (a photo, which number is the preferred
+    /// one): a server that writes the rest its own way leaves this as it was.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub rest: String,
+    /// Its move away was refused, so it is nowhere but here: when its card is gone from the server it
+    /// stays on this computer.
+    #[serde(skip_serializing_if = "is_false")]
+    pub back: bool,
     /// The owner was told that the server's card of it can't be read.
     #[serde(skip_serializing_if = "is_false")]
     pub told: bool,

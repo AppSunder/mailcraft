@@ -109,19 +109,27 @@ fn whole(to: &Contact, kept: &Contact, fields: &BTreeSet<ContactField>) -> Resul
     if fields.iter().any(lost) { Err(CannotEdit) } else { Ok(()) }
 }
 
-/// `c` as it reads back from a card, and whether an address of it would be lost on the way.
-fn as_written(c: &Contact) -> Result<Contact, CannotEdit> {
+/// `c` as it reads back from a card; refused when something of `fields` would be lost on the way.
+fn as_written(c: &Contact, fields: &BTreeSet<ContactField>) -> Result<Contact, CannotEdit> {
     let want = tidy(&person(&one_card(&Contact { uid: String::new(), keys: Vec::new(), ..c.clone() }, false))?);
-    let given = c.emails.iter().filter(|e| !e.value.trim().is_empty()).count();
+    let given = |list: &[Labeled]| list.iter().filter(|e| !e.value.trim().is_empty()).count();
     let streets = |c: &Contact| c.addresses.iter().map(|a| a.street.clone()).collect::<Vec<_>>();
-    if want.emails.len() == given && streets(&want) == streets(&tidy(c)) { Ok(want) } else { Err(CannotEdit) }
+    let lost = |f: &ContactField| match f {
+        ContactField::Emails => want.emails.len() != given(&c.emails),
+        // (`tel:` and no number.)
+        ContactField::Phones => want.phones.len() != given(&c.phones),
+        ContactField::Addresses => streets(&want) != streets(&tidy(c)),
+        _ => false,
+    };
+    if fields.iter().any(lost) { Err(CannotEdit) } else { Ok(want) }
 }
 
 /// A card for a contact the server doesn't have yet, under `uid`: vCard 3.0, or 4.0 when the
 /// address book takes nothing else. Its keys and whether it is a favourite stay here.
 pub fn new_card(c: &Contact, uid: &str, v4: bool) -> Result<String, CannotEdit> {
-    whole(c, &tidy(c), &ContactField::ALL.into_iter().collect())?;
-    as_written(c)?;
+    let all = ContactField::ALL.into_iter().collect();
+    whole(c, &tidy(c), &all)?;
+    as_written(c, &all)?;
     let raw = one_card(&Contact { uid: uid.to_string(), keys: Vec::new(), favorite: false, ..c.clone() }, v4);
     if raw.len() <= MAX_CARD { Ok(raw) } else { Err(CannotEdit) }
 }
@@ -143,7 +151,8 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
     if has(ContactField::Notes) && from.notes.trim().chars().count() > before.notes.chars().count() {
         return Err(CannotEdit);
     }
-    let want = if has(ContactField::Emails) { as_written(to)? } else { as_written(&Contact { emails: Vec::new(), ..to.clone() })? };
+    // (Of the whole contact: `FN`, which a card has to have, may be its first address.)
+    let want = as_written(to, &fields)?;
     let mut doc = Doc::read(raw)?;
     let name = [(ContactField::Last, &want.last), (ContactField::First, &want.first), (ContactField::Middle, &want.middle)];
     doc.name(name.map(|(f, value)| has(f).then_some(value.as_str())));
@@ -169,10 +178,10 @@ pub fn edit_card(raw: &str, to: &Contact, fields: &BTreeSet<ContactField>) -> Re
         doc.birthday(day.as_deref());
     }
     if has(ContactField::Notes) {
-        doc.notes(&want.notes);
+        doc.notes(&want.notes)?;
     }
     if has(ContactField::Categories) {
-        doc.categories(&before.categories, &want.categories);
+        doc.categories(&before.categories, &want.categories)?;
     }
     let out = doc.write(raw.contains("\r\n"));
     // Read back: what was to change did, and nothing else did.
@@ -214,6 +223,39 @@ pub fn unshown(raw: &str) -> Result<String, CannotEdit> {
     }
     out.sort();
     Ok(out.join("\n"))
+}
+
+/// What the card `raw` says that a contact here doesn't show, down to what is said of an entry that
+/// is shown (which number is the preferred one): [`unshown`] and that. To tell whether somebody
+/// changed a card, not whether anything of it that matters would be lost: nearly every card has some.
+pub fn details(raw: &str) -> Result<String, CannotEdit> {
+    let mut out = vec![unshown(raw)?];
+    for row in Doc::read(raw)?.rows {
+        let Some(line) = row.line.as_ref() else { continue };
+        if line.name == "X-ABADR" {
+            out.push(row.text.trim().to_string());
+        }
+        if !["FN", "N", "NICKNAME", "TITLE", "ORG", "BDAY", "EMAIL", "TEL", "ADR", "URL", "NOTE", "CATEGORIES"].contains(&line.name.as_str()) {
+            continue;
+        }
+        // (How the value is written, its label, and what says nothing: servers write those their own way.)
+        let types = line.types().into_iter().filter(|t| !is_label_type(&line.name, t) && !matches!(t.as_str(), "INTERNET" | "VOICE"));
+        let others = line.params.iter().filter(|p| !["TYPE", "ENCODING", "CHARSET", "VALUE"].contains(&p.name.as_str()));
+        let mut said: Vec<String> = types.chain(others.map(|p| format!("{}={}", p.name, p.values.join(",")))).collect();
+        // (3.0 and 4.0 say this in two ways.)
+        said.iter_mut().filter(|s| *s == "PREF=1").for_each(|s| *s = "PREF".to_string());
+        if !said.is_empty() {
+            said.sort();
+            out.push(format!("{};{}:{}", line.name, said.join(";"), single(&unescape(&row.value()))));
+        }
+    }
+    out.sort();
+    Ok(out.join("\n"))
+}
+
+/// Whether the card `raw` is a vCard 4.0, as the editor reads it.
+pub fn is_v4(raw: &str) -> bool {
+    Doc::read(raw).is_ok_and(|doc| doc.v4)
 }
 
 /// An entry of one of a card's lists.
@@ -299,8 +341,8 @@ fn site(value: &str) -> String {
 
 /// Of each entry wanted, which of the entries there `were` it was: the same one, else the same but
 /// for its label; else one that stood between the same two others, in the same order, the one most
-/// like it. Where more of those went than came, the place says nothing: then only one that looks
-/// like it, or alone has its label. None for a new one: it never gets what the card says of another
+/// like it, when it looks like it or has its label. Where more of those went than came, the place
+/// says nothing: then only one that looks like it, or alone has its label. None for a new one: it never gets what the card says of another
 /// entry (that it is the preferred one).
 fn matched(were: &[&Item], want: &[Item]) -> Vec<Option<usize>> {
     let mut from: Vec<Option<usize>> = vec![None; want.len()];
@@ -330,7 +372,7 @@ fn matched(were: &[&Item], want: &[Item]) -> Vec<Option<usize>> {
             left.iter().filter(|(_, old)| old.label() == new.label()).count() == 1 && mates.iter().filter(|w| w.label() == new.label()).count() == 1;
         let best = left.into_iter().map(|(k, old)| (k, old.likeness(new))).reduce(|a, b| if b.1 > a.1 { b } else { a });
         if let Some((k, (like, labelled, _))) = best
-            && (in_place || like || (labelled && alone))
+            && (like || (labelled && (in_place || alone)))
             && let Some(from) = from.get_mut(j)
         {
             used.insert(k);
@@ -581,18 +623,35 @@ impl Doc {
         self.set(at, "BDAY", day.unwrap_or_default(), &["X-APPLE-OMIT-YEAR", "CALSCALE"]);
     }
 
+    /// Whether the lines `at` can become the first of them: none says something else of itself (its
+    /// language, which program's it is), which would then be said of the others, or be lost.
+    fn joins(&self, at: &[usize]) -> Result<(), CannotEdit> {
+        let said = |i: &usize| {
+            let params = self.rows.get(*i).and_then(|r| r.line.as_ref()).map(|l| l.params.as_slice()).unwrap_or_default();
+            let own = params.iter().filter(|p| !["ENCODING", "CHARSET", "VALUE"].contains(&p.name.as_str()));
+            let mut own: Vec<String> = own.map(|p| format!("{}={}", p.name, p.values.join(","))).collect();
+            own.sort();
+            own
+        };
+        if at.windows(2).any(|two| two.first().map(said) != two.last().map(said)) { Err(CannotEdit) } else { Ok(()) }
+    }
+
     /// The note, which is every `NOTE` of the card: written into the first.
-    fn notes(&mut self, notes: &str) {
+    fn notes(&mut self, notes: &str) -> Result<(), CannotEdit> {
         let at: Vec<usize> = (0..self.rows.len()).filter(|i| self.rows.get(*i).is_some_and(|r| r.is("NOTE"))).collect();
+        if !notes.is_empty() {
+            self.joins(&at)?;
+        }
         self.set(at.first().copied(), "NOTE", &escape(notes), &[]);
         for i in at.into_iter().skip(1) {
             self.set(Some(i), "NOTE", "", &[]);
         }
+        Ok(())
     }
 
     /// The categories, which are those of every `CATEGORIES` of the card: written into the first.
     /// One that isn't shown here (past what is kept) stays.
-    fn categories(&mut self, shown: &[String], want: &[String]) {
+    fn categories(&mut self, shown: &[String], want: &[String]) -> Result<(), CannotEdit> {
         let at: Vec<usize> = (0..self.rows.len()).filter(|i| self.rows.get(*i).is_some_and(|r| r.is("CATEGORIES"))).collect();
         let written: Vec<String> = at.iter().filter_map(|i| self.rows.get(*i)).map(Row::value).collect();
         let pieces: Vec<(&str, String)> =
@@ -604,10 +663,14 @@ impl Doc {
         let shown: HashSet<String> = shown.iter().map(|s| s.to_lowercase()).collect();
         let mut all: Vec<String> = want.iter().map(|w| as_written.get(w.as_str()).map_or_else(|| escape(w), |p| p.to_string())).collect();
         all.extend(pieces.iter().filter(|(_, name)| !shown.contains(&name.to_lowercase())).map(|(p, _)| p.to_string()));
+        if !all.is_empty() {
+            self.joins(&at)?;
+        }
         self.set(at.first().copied(), "CATEGORIES", &all.join(","), &[]);
         for i in at.into_iter().skip(1) {
             self.set(Some(i), "CATEGORIES", "", &[]);
         }
+        Ok(())
     }
 
     /// The line that gives a label to `group`.

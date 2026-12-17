@@ -1877,3 +1877,85 @@ fn a_photo_added_before_the_card_is_read_back_is_not_deleted() {
         }
     }
 }
+
+/// The same of what is said of an entry that is shown: which address is the preferred one, or where
+/// another program has it from.
+#[test]
+fn a_detail_added_before_the_card_is_read_back_is_not_deleted() {
+    for detail in [";PREF=1", ";X-SOURCE=b", ""] {
+        let mut d = desk("detail-between");
+        d.set("title", "Analyst");
+        let w = d.ask().writes[0].clone();
+        let mut written = d.server.write(&w, Wire::Fine);
+        d.server.edit("EMAIL;TYPE=HOME", &format!("EMAIL;TYPE=HOME{detail}"));
+        written.card = Some(d.server.now(&w.href));
+        d.delete();
+        d.take_in(DavDownload { written: vec![written], ..Default::default() });
+        d.settle();
+        let kept = usize::from(!detail.is_empty());
+        assert_eq!((d.server.cards.len(), d.said.len()), (kept, kept), "{detail}: {:?}", d.said);
+    }
+}
+
+/// An edit whose answer was lost, taken back or not, then a move that is refused: where the card
+/// has gone meanwhile the contact stays on this computer, as it is nowhere else.
+#[test]
+fn a_refused_move_after_a_lost_answer_stays_on_this_computer_too() {
+    for (undone, gone, read_first) in
+        [(false, false, false), (false, true, false), (true, false, false), (true, true, false), (false, true, true), (true, true, true)]
+    {
+        let mut d = desk("move-refused-lost");
+        let to = two_books(&mut d, &[]);
+        d.set("title", "Analyst");
+        d.send(Wire::LostWrite);
+        if undone {
+            d.set("title", "Engineer");
+        }
+        let (id, book) = (d.ada(), d.book_at(BOOK));
+        d.move_to(id, to);
+        let ask = d.ask();
+        let w = ask.writes.iter().find(|w| w.kind == DavWriteKind::Create).unwrap().clone();
+        if gone {
+            d.server.cards.clear();
+        }
+        let no = DavWritten { contact: w.contact, kind: w.kind, href: w.href, result: DavWriteResult::Refused, card: None, status: 403 };
+        d.take_in(DavDownload { written: vec![no], ..Default::default() });
+        if read_first {
+            d.read();
+        }
+        for _ in 0..4 {
+            d.send(Wire::Fine);
+        }
+        let which = format!("{undone}, {gone}, {read_first}: {:?}", d.said);
+        assert!(d.s.mailbox.contact_changes.is_empty(), "{which}");
+        assert_eq!((d.here().folder, d.server.cards.is_empty()), (if gone { 0 } else { book }, gone), "{which}");
+        assert_eq!(d.here().title, if undone { "Engineer" } else { "Analyst" }, "{which}");
+    }
+}
+
+/// The card of a moved contact went, and the program was started again before the move was sent: it
+/// isn't made from what is shown then either.
+#[test]
+fn a_move_whose_card_went_stays_on_this_computer_after_a_restart_too() {
+    let mut d = desk("move-gone-restart");
+    let to = two_books(&mut d, &[]);
+    let id = d.ada();
+    let id = d.move_to(id, to);
+    d.server.cards.clear();
+    d.take_in(DavDownload {
+        collections: vec![DavRead {
+            href: BOOK.into(),
+            state: DavReadState::Read,
+            changes: vec![d.server.now(&format!("{BOOK}ada.vcf"))],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    // (As a file that is opened again: with nothing the session held.)
+    d.s.mailbox = serde_json::from_value(serde_json::to_value(&d.s.mailbox).unwrap()).unwrap();
+    d.s.mailbox.repair();
+    d.s.dav_contacts.old = Default::default();
+    assert_eq!(d.s.mailbox.contact(id).unwrap().moved_from, 0);
+    assert!(d.ask().writes.is_empty() && d.s.mailbox.contact_changes.is_empty());
+    assert_eq!((d.s.mailbox.contact(id).unwrap().folder, d.said.len()), (0, 1), "{:?}", d.said);
+}

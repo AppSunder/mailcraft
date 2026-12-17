@@ -15,7 +15,7 @@ use mailcraft_dav::http::HttpResponse;
 use mailcraft_dav::request::Kind;
 use mailcraft_dav::status::{self, Verdict};
 use mailcraft_model::dav_down::{MAX_READ, MAX_WRITES};
-use mailcraft_model::{DavChange, DavWrite, DavWriteKind, DavWriteResult, DavWritten};
+use mailcraft_model::{DavChange, DavProblem, DavWrite, DavWriteKind, DavWriteResult, DavWritten};
 
 use super::{Fail, Run};
 
@@ -133,7 +133,12 @@ impl Run<'_> {
             Verdict::Done if response.body().len() <= MAX_READ => {
                 let etag = etag_of(&response);
                 let raw = String::from_utf8_lossy(response.body()).into_owned();
+                // (The run's bytes are the same as a read's: what is left is for the next one.)
+                self.raw = self.raw.saturating_add(raw.len());
                 (out.result, out.card) = (result, Some(DavChange { href: write.href.clone(), etag, raw: Some(raw), gone: false }));
+                if self.raw > self.limits.raw_bytes {
+                    return Err(Fail::Stop(DavProblem::Limits));
+                }
             }
             Verdict::Gone if !self.redirected => (out.result, out.card) = (result, Some(gone(&write.href))),
             _ => self.errors = true,

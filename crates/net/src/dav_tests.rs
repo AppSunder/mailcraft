@@ -1746,3 +1746,21 @@ fn a_change_refused_for_its_version_is_known_not_to_be_done() {
         assert_eq!((out.written[0].result, out.written[0].card.is_none()), (result, true));
     }
 }
+
+/// The cards read back count as a read's do: what is over waits for the next run, and what was done
+/// is said.
+#[test]
+fn the_cards_read_back_are_held_to_the_runs_bytes() {
+    let s = server();
+    for name in ["a.vcf", "b.vcf", "c.vcf"] {
+        s.put_directly("people", name, &card(name)).unwrap();
+    }
+    let writes = ["a.vcf", "b.vcf", "c.vcf"].map(|name| write(&s, DavWriteKind::Look, name, "")).to_vec();
+    let ask = DavAsk { writes, ..ask_contacts(false, Vec::new()) };
+    let limits = Limits { raw_bytes: card("a.vcf").len() + 1, ..Limits::default() };
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &s, NOW, &limits);
+    let results: Vec<DavWriteResult> = out.written.iter().map(|w| w.result).collect();
+    assert_eq!(results, [DavWriteResult::Looked, DavWriteResult::Looked, DavWriteResult::NotSent]);
+    assert!(out.written[1].card.is_some() && out.written[2].card.is_none());
+    assert_eq!(out.problem, DavProblem::Limits);
+}
