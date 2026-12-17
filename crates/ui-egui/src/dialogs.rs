@@ -2445,34 +2445,52 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
 const TITLE_BAR_H: f32 = 24.0;
 const CLOSE_W: f32 = 32.0;
 
+/// Where the dialog shown last is kept: the app's count of dialogs put in place, so a dialog that
+/// replaces another without a pass between them still opens centred.
+fn generation() -> egui::Id {
+    egui::Id::unique("dialog generation")
+}
+
 /// Where the owner has dragged the dialog `id` to, from where it opens. egui's own title-bar drag
 /// is no use here: the window it moves takes a press beside a field for the field's (a click in
 /// the gap no longer leaves the field), and the bar is one more stop for Tab. So the frame stays
-/// anchored, and a press on its title bar moves the anchor by the pointer's travel.
+/// anchored, and a press on its title bar moves the anchor by the pointer's travel since the press.
 fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, fresh: bool) -> egui::Vec2 {
-    let (moved_at, grabbed_at) = (id.with("moved"), id.with("grabbed"));
+    let (moved_at, grabbed_at, gen_at) = (id.with("moved"), id.with("grabbed"), id.with("generation"));
+    let gen_now = ctx.data(|d| d.get_temp::<u64>(generation())).unwrap_or_default();
+    let replaced = ctx.data(|d| d.get_temp::<u64>(gen_at)) != Some(gen_now);
+    let fresh = fresh || replaced;
     let mut moved = if fresh { egui::Vec2::ZERO } else { ctx.data(|d| d.get_temp::<egui::Vec2>(moved_at)).unwrap_or_default() };
-    let (pressed, down, delta, pos) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.primary_down(), i.pointer.delta(), i.pointer.interact_pos()));
-    let mut grabbed = !fresh && ctx.data(|d| d.get_temp::<bool>(grabbed_at)).unwrap_or(false);
+    let (pressed, down, pos) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.primary_down(), i.pointer.interact_pos()));
+    // Where the pointer was when the bar was last held: a press starts from where it landed, not
+    // from where the pointer came from in the same pass.
+    let mut grabbed = if fresh { None } else { ctx.data(|d| d.get_temp::<egui::Pos2>(grabbed_at)) };
     if !down {
-        grabbed = false;
+        grabbed = None;
     } else if pressed
         && let Some(pos) = pos
         && ctx.layer_id_at(pos) == Some(layer)
         && let Some(state) = egui::AreaState::load(ctx, id)
     {
         let rect = state.rect();
-        grabbed = rect.contains(pos) && pos.y < rect.min.y + TITLE_BAR_H && pos.x < rect.max.x - CLOSE_W;
+        grabbed = (rect.contains(pos) && pos.y < rect.min.y + TITLE_BAR_H && pos.x < rect.max.x - CLOSE_W).then_some(pos);
+    } else if let (Some(from), Some(to)) = (grabbed, pos) {
+        moved += to - from;
+        grabbed = Some(to);
     }
-    if grabbed {
-        moved += delta;
-    }
-    // Some of the title bar stays on the screen, where it can be taken again.
+    // Some of the title bar stays on the screen, where it can be taken again. (A window under 80
+    // points has no room: the bounds must still be in order.)
     let room = ctx.content_rect().size() * 0.5 - vec2(40.0, 40.0);
+    let room = vec2(room.x.max(0.0), room.y.max(0.0));
     moved = moved.clamp(-room, room);
     ctx.data_mut(|d| {
         d.insert_temp(moved_at, moved);
-        d.insert_temp(grabbed_at, grabbed);
+        d.insert_temp(gen_at, gen_now);
+        if let Some(at) = grabbed {
+            d.insert_temp(grabbed_at, at);
+        } else {
+            d.remove::<egui::Pos2>(grabbed_at);
+        }
     });
     moved
 }
@@ -2569,6 +2587,7 @@ fn answers_one_under_the_other(ui: &Ui, action: &str, more: &[(String, Value)], 
 }
 
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(generation(), app.windows.dialog_gen));
     let Some(mut dialog) = app.dialog.take() else { return };
     // Escape and Enter are the dialog's when it is on top: not while a list in it is open, or
     // something of its own over it, which get them first (#406). A held key is one press (#393):

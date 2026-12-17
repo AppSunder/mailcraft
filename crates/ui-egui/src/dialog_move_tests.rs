@@ -79,3 +79,47 @@ fn a_drag_that_starts_below_the_title_bar_leaves_the_dialog_where_it_is() {
     let after = title_at(&h);
     assert!((after.x - centre.x).abs() < 2.0 && (after.y - centre.y).abs() < 2.0, "the dialog moved from {centre:?} to {after:?}");
 }
+
+#[test]
+fn a_press_on_the_title_bar_with_the_approach_in_the_same_pass_does_not_move_the_dialog() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    let bar = bar_at(&h);
+    // The pointer arrives and presses in one pass, from far away, and is let go where it landed.
+    h.event(Event::PointerMoved(bar + Vec2::new(200.0, 150.0)));
+    h.step();
+    h.event(Event::PointerMoved(bar));
+    h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.step();
+    h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+    let after = title_at(&h);
+    assert!((after.x - centre.x).abs() < 2.0 && (after.y - centre.y).abs() < 2.0, "a click moved the dialog from {centre:?} to {after:?}");
+}
+
+#[test]
+fn a_dialog_that_replaces_a_moved_one_at_once_opens_centred() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    let bar = bar_at(&h);
+    drag(&mut h, bar, Vec2::new(-120.0, 60.0));
+    let ask = Question::new("Keep Tasks in Step", "Allow it?".to_string(), "Continue", serde_json::Value::Null);
+    h.state_mut().set_dialog(Some(Dialog::Confirm { command: "ui.allowTasks".to_string(), params: json!({"account": 1}), ask: Box::new(ask) }));
+    h.run_steps(3);
+    let again = title_at(&h);
+    assert!((again.x - centre.x).abs() < 2.0 && (again.y - centre.y).abs() < 2.0, "the replacement opened at {again:?}, not centred at {centre:?}");
+}
+
+#[test]
+fn a_window_too_small_for_the_clamp_does_not_panic() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    h.set_size(Vec2::new(60.0, 50.0));
+    ask(&mut h);
+    let bar = bar_at(&h);
+    drag(&mut h, bar, Vec2::new(-20.0, 20.0));
+}
