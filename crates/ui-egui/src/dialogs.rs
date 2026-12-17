@@ -2445,10 +2445,19 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
 const TITLE_BAR_H: f32 = 24.0;
 const CLOSE_W: f32 = 32.0;
 
-/// Where the dialog shown last is kept: the app's count of dialogs put in place, so a dialog that
-/// replaces another without a pass between them still opens centred.
+/// Where the dialog shown last is kept, so a dialog that replaces another without a pass between
+/// them still opens centred.
 fn generation() -> egui::Id {
     egui::Id::unique("dialog generation")
+}
+
+/// Which dialog this pass shows: the app's count of dialogs put in place, and the kind of dialog.
+/// (Some replacements, a question a list dialog asks as it closes, are assigned without the count.)
+fn note_which_dialog(ctx: &egui::Context, placed: u64, dialog: &Dialog) {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (placed, std::mem::discriminant(dialog)).hash(&mut hasher);
+    ctx.data_mut(|d| d.insert_temp(generation(), hasher.finish()));
 }
 
 /// Where the owner has dragged the dialog `id` to, from where it opens. egui's own title-bar drag
@@ -2461,12 +2470,13 @@ fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, f
     let replaced = ctx.data(|d| d.get_temp::<u64>(gen_at)) != Some(gen_now);
     let fresh = fresh || replaced;
     let mut moved = if fresh { egui::Vec2::ZERO } else { ctx.data(|d| d.get_temp::<egui::Vec2>(moved_at)).unwrap_or_default() };
-    let (pressed, down, pos, origin) =
-        ctx.input(|i| (i.pointer.any_pressed(), i.pointer.primary_down(), i.pointer.interact_pos(), i.pointer.press_origin()));
+    let (primary_pressed, down, pos, origin) = ctx.input(|i| {
+        (i.pointer.button_pressed(egui::PointerButton::Primary), i.pointer.primary_down(), i.pointer.interact_pos(), i.pointer.press_origin())
+    });
     // Where the pointer was when the bar was last held: a press starts from where it landed, not
     // from where the pointer came from in the same pass, nor from where it got to by the end of it.
     let mut grabbed = if fresh { None } else { ctx.data(|d| d.get_temp::<egui::Pos2>(grabbed_at)) };
-    if pressed {
+    if primary_pressed {
         grabbed = origin
             .or(pos)
             .filter(|at| ctx.layer_id_at(*at) == Some(layer))
@@ -2596,8 +2606,8 @@ fn answers_one_under_the_other(ui: &Ui, action: &str, more: &[(String, Value)], 
 }
 
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(generation(), app.windows.dialog_gen));
     let Some(mut dialog) = app.dialog.take() else { return };
+    note_which_dialog(ctx, app.windows.dialog_gen, &dialog);
     // Escape and Enter are the dialog's when it is on top: not while a list in it is open, or
     // something of its own over it, which get them first (#406). A held key is one press (#393):
     // its repeats don't close the dialog or press OK. (Enter's repeats are still in the input for

@@ -191,3 +191,41 @@ fn a_dialog_that_replaces_a_taller_moved_one_opens_at_the_usual_place() {
     let again = title_at(&h);
     assert!((again.x - centre.x).abs() < 2.0 && (again.y - centre.y).abs() < 2.0, "the replacement opened at {again:?}, not at {centre:?}");
 }
+
+#[test]
+fn a_dialog_of_another_kind_assigned_without_the_count_opens_centred() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    let bar = bar_at(&h);
+    drag(&mut h, bar, Vec2::new(-120.0, 60.0));
+    // As a list dialog does as it closes: assigned straight, not through `set_dialog`.
+    h.state_mut().dialog = Some(Dialog::GoToDate { text: String::new(), error: String::new() });
+    h.run_steps(3);
+    let again = h.get_by_label("Go to Date").rect().center();
+    assert!((again.x - centre.x).abs() < 2.0 && (again.y - centre.y).abs() < 2.0, "the replacement opened at {again:?}, not at {centre:?}");
+}
+
+#[test]
+fn a_right_press_on_the_title_bar_does_not_take_it() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    let bar = bar_at(&h);
+    h.event(Event::PointerMoved(bar));
+    h.step();
+    h.event(Event::PointerButton { pos: bar, button: PointerButton::Secondary, pressed: true, modifiers: Modifiers::NONE });
+    h.event(Event::PointerMoved(bar + Vec2::new(-100.0, 40.0)));
+    h.step();
+    h.event(Event::PointerButton {
+        pos: bar + Vec2::new(-100.0, 40.0),
+        button: PointerButton::Secondary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
+    h.run_steps(3);
+    let after = title_at(&h);
+    assert!((after.x - centre.x).abs() < 2.0 && (after.y - centre.y).abs() < 2.0, "a right press moved it from {centre:?} to {after:?}");
+}
