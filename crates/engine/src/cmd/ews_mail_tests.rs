@@ -810,6 +810,48 @@ fn one_absent_answer_keeps_the_archive_and_two_take_it_away() {
     assert!(s.mailbox.archive_of(account).is_none());
 }
 
+/// A mailbox the server said twice has no online archive isn't asked about in every run (#2683):
+/// again a week later, when the owner asks, or when the account is another mailbox's. An answer
+/// that says nothing doesn't count as one.
+#[test]
+fn a_mailbox_without_an_archive_is_asked_about_once_a_week() {
+    const NOW: i64 = 1_790_000_000;
+    const WEEK: i64 = 7 * 86_400;
+    let asks = |s: &Session, account: Id| ews_mail_request(s, account, false).unwrap().probe_archive;
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Unknown)).unwrap();
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Unknown)).unwrap();
+    assert!(asks(&s, account), "one answer may be an odd one");
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    assert!(!asks(&s, account));
+    // Kept with the mailbox, so a restart doesn't ask again.
+    let kept = serde_json::to_string(&s.mailbox.account(account).unwrap().ews).unwrap();
+    assert!(kept.contains(&format!(r#""archiveAbsentAt":{NOW}"#)), "{kept}");
+    s.clock.now = Some(NOW + WEEK - 1);
+    assert!(!asks(&s, account));
+    s.clock.now = Some(NOW - 1);
+    assert!(asks(&s, account), "a clock put back doesn't hold it off");
+    s.clock.now = Some(NOW + WEEK);
+    assert!(asks(&s, account));
+    // Still none: another week.
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    assert!(!asks(&s, account));
+    // The owner's Show Online Archive asks at once.
+    s.run("account.archive.show", &json!({"account": account})).unwrap();
+    assert!(asks(&s, account));
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Absent)).unwrap();
+    assert!(!asks(&s, account));
+    // Another user name is another mailbox.
+    s.run("account.edit", &json!({"id": account, "ews": {"username": "EXAMPLE\\grace"}})).unwrap();
+    assert!(asks(&s, account));
+    // One that has an archive is asked about in every run, so that it goes when the server's does.
+    apply_ews_mail(&mut s, probed(account, ArchiveSeen::Present)).unwrap();
+    assert!(asks(&s, account));
+}
+
 #[test]
 fn a_hidden_or_cloud_archive_is_not_added() {
     for (hidden, cloud) in [(true, false), (false, true)] {
