@@ -44,11 +44,12 @@ fn it_refuses_a_folder_that_has_no_limit_and_junk() {
 #[test]
 fn it_is_kept_in_the_file_and_undoing_something_else_leaves_it() {
     let (mut s, _, inbox) = session();
-    s.run("folder.favorite", &json!({"id": inbox, "value": true})).unwrap();
+    // (An Inbox starts as a favourite.)
+    s.run("folder.favorite", &json!({"id": inbox, "value": false})).unwrap();
     s.run("folder.downloadAll", &json!({"id": inbox})).unwrap();
     s.run("edit.undo", &json!({})).unwrap();
     let f = s.mailbox.folder(inbox).unwrap();
-    assert_eq!((f.favorite, f.all_mail, f.limit_left_out), (false, true, 7));
+    assert_eq!((f.favorite, f.all_mail, f.limit_left_out), (true, true, 7));
     let mut saved: Value = serde_json::to_value(f).unwrap();
     assert_eq!((saved["allMail"].clone(), saved["limitLeftOut"].clone()), (json!(true), json!(7)));
     assert_eq!(&serde_json::from_value::<mailcraft_model::Folder>(saved.clone()).unwrap(), f);

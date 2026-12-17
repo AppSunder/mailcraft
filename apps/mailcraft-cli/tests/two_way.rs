@@ -814,15 +814,17 @@ fn download_all_brings_the_rest_of_one_folder_and_the_others_keep_the_limit() {
     assert_eq!((left_on_server(&r, FolderKind::Inbox), left_on_server(&r, FolderKind::Archive)), (2, 4));
 
     assert_eq!(r.run("folder.downloadAll", json!({"id": archive}))["leftOut"], 4);
-    assert_eq!(r.sync()["new"].as_u64(), Some(4));
+    // (What turns up in Archive isn't counted as new mail: the folder says what came.)
+    r.sync();
     assert_eq!((r.s.mailbox.count(archive), r.s.mailbox.count(inbox)), (6, 2));
     assert_eq!((left_on_server(&r, FolderKind::Inbox), left_on_server(&r, FolderKind::Archive)), (2, 0));
-    assert_eq!(r.sync()["new"].as_u64(), Some(0));
+    r.sync();
+    assert_eq!((r.s.mailbox.count(archive), r.s.mailbox.count(inbox)), (6, 2));
 
     // It stays whole: more at once than the limit takes comes down too.
     r.imap.world().mailbox("Archive").messages.extend((7..=11).map(|uid| message(uid, "\\Seen", &format!("Filed {uid}"))));
-    assert_eq!(r.sync()["new"].as_u64(), Some(5));
-    assert_eq!(left_on_server(&r, FolderKind::Archive), 0);
+    r.sync();
+    assert_eq!((r.s.mailbox.count(archive), left_on_server(&r, FolderKind::Archive)), (11, 0));
 
     // The Inbox, which a run may read before it lists the folders.
     r.run("folder.downloadAll", json!({"id": inbox}));
