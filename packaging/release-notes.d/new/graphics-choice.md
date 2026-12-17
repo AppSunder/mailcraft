@@ -1,0 +1,1 @@
+- On a computer with both integrated and dedicated graphics, MailCraft for Windows and macOS now uses the integrated one, which takes less power. File › Options › General › Graphics switches to the dedicated one, from the next start.

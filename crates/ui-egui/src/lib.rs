@@ -211,6 +211,9 @@ mod google_revoke;
 mod google_revoke_tests;
 pub mod graph_fetch;
 mod graph_switch;
+pub mod graphics_choice;
+#[cfg(test)]
+mod graphics_choice_tests;
 #[cfg(test)]
 mod group_heading_tests;
 #[cfg(test)]
@@ -656,6 +659,10 @@ pub struct Services {
     /// File › Options › Animations › Use system setting (#1183). `None` where the system says
     /// nothing MailCraft reads: animations then play unless the owner turns them off.
     pub animations_enabled: Option<Box<dyn Fn() -> bool>>,
+    /// Desktop: the graphics choice this window was started with, on a computer that has both an
+    /// integrated and a dedicated graphics processor, for File › Options › General › Graphics.
+    /// `None` where there is nothing to choose: the option isn't shown then.
+    pub graphics: Option<graphics_choice::Graphics>,
     /// Keep the mailbox where the host stores it (the browser's storage); called a moment after
     /// each change. Desktop saves to the mailbox file instead (see `saver`).
     pub persist: Option<Box<dyn Fn(&[u8]) -> Result<(), String>>>,
@@ -1158,6 +1165,9 @@ pub struct UiState {
     pub high_contrast: bool,
     /// File › Options › General › Animations (#1183): as the system says, on or off.
     pub animations: motion::Motion,
+    /// File › Options › General › Graphics: the integrated graphics processor (the default) or
+    /// the dedicated one, on a computer that has both. Read by the desktop app at start.
+    pub graphics: graphics_choice::Graphics,
     /// Desktop: the close button hides the window while mail and reminders keep running.
     #[serde(deserialize_with = "theme::lenient_bool")]
     pub close_to_tray: bool,
@@ -1343,6 +1353,7 @@ impl Default for UiState {
             theme: theme::Appearance::default(),
             high_contrast: false,
             animations: motion::Motion::default(),
+            graphics: graphics_choice::Graphics::default(),
             close_to_tray: false,
             close_to_tray_notice_seen: false,
             accent: theme::Accent::default(),
@@ -1504,6 +1515,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Animations",
         "File › Options",
         r#"{"value": "system"|"on"|"off"} — whether the window's animations play: as the system says (Windows' Animation effects; where the system says nothing, they play), always, or never (menus and sections open at once, scrolling to a place jumps there; a spinner still turns)"#,
+    ),
+    (
+        "ui.graphics",
+        "Graphics",
+        "File › Options",
+        r#"{"value": "integrated"|"dedicated"} — which graphics processor draws the window on a computer that has both (Windows and macOS); it applies from the next start"#,
     ),
     (
         "ui.accent",
@@ -3701,6 +3718,13 @@ impl MailApp {
                     Ok(json!({"value": m.code()}))
                 }
                 None => Err("`value` is system, on or off".into()),
+            },
+            "ui.graphics" => match s("value").and_then(graphics_choice::Graphics::from_code) {
+                Some(g) => {
+                    self.ui.graphics = g;
+                    Ok(json!({"value": g.code()}))
+                }
+                None => Err("`value` is integrated or dedicated".into()),
             },
             "ui.highContrast" => match p.get("on").and_then(Value::as_bool) {
                 Some(on) => {

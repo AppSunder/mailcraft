@@ -5036,6 +5036,11 @@ msgstr "Einzug verkleinern"
 msgid "Decrypt Again"
 msgstr "Erneut entschlüsseln"
 
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Dedicated"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/ribbon.rs
 msgid "Default"
@@ -7686,6 +7691,11 @@ msgstr "Kalender und Kontakte von Google können so nicht gelesen werden. Geben 
 msgid "Grab bag"
 msgstr "Sammelsurium"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+msgid "Graphics"
+msgstr ""
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 msgid "Graphite"
@@ -8594,6 +8604,11 @@ msgstr "Updates automatisch installieren"
 #, fuzzy
 msgid "Install updates automatically"
 msgstr "Updates automatisch installieren"
+
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Integrated (uses less power)"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -14607,6 +14622,11 @@ msgstr "Schnellzugriff"
 #: crates/ui-egui/src/menubar.rs
 msgid "Quit MailCraft"
 msgstr "MailCraft beenden"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Quit and reopen MailCraft to use this graphics processor."
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -23926,6 +23946,11 @@ msgstr "Wo die Kalender und Kontakte dieses Kontos liegen"
 #, fuzzy
 msgid "Whether it is held online is for its organizer to say."
 msgstr "Ob sie online stattfindet, entscheidet der Organisator."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Which graphics processor draws MailCraft's windows. Integrated is enough for mail and uses less power."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs

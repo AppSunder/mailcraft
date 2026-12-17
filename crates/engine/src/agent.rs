@@ -489,6 +489,7 @@ const SAFE: &[&str] = &[
     "ui.dictionary.ignore",
     "ui.highContrast",
     "ui.animations",
+    "ui.graphics",
     "ui.accent",
     "ui.darkStyle",
     "ui.startView",

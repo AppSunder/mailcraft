@@ -5279,6 +5279,11 @@ msgstr "Zmenšit odsazení"
 msgid "Decrypt Again"
 msgstr "Znovu dešifrovat"
 
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Dedicated"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8113,6 +8118,11 @@ msgstr "Kalendáře a kontakty Googlu takto číst nelze. Zadejte adresy jiného
 msgid "Grab bag"
 msgstr "Všehochuť"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+msgid "Graphics"
+msgstr ""
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -9105,6 +9115,11 @@ msgstr "Instalovat aktualizace automaticky"
 #, fuzzy
 msgid "Install updates automatically"
 msgstr "Instalovat aktualizace automaticky"
+
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Integrated (uses less power)"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15455,6 +15470,11 @@ msgstr "Rychlý přístup"
 #, fuzzy
 msgid "Quit MailCraft"
 msgstr "Ukončit MailCraft"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Quit and reopen MailCraft to use this graphics processor."
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -25249,6 +25269,11 @@ msgstr "Kde jsou uloženy kalendáře a kontakty tohoto účtu"
 #, fuzzy
 msgid "Whether it is held online is for its organizer to say."
 msgstr "Zda se koná online, určuje organizátor."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Which graphics processor draws MailCraft's windows. Integrated is enough for mail and uses less power."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs

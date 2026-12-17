@@ -4381,6 +4381,11 @@ msgstr ""
 msgid "Decrypt Again"
 msgstr ""
 
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Dedicated"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/ribbon.rs
 msgid "Default"
@@ -6717,6 +6722,11 @@ msgstr ""
 msgid "Grab bag"
 msgstr ""
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+msgid "Graphics"
+msgstr ""
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 msgid "Graphite"
@@ -7530,6 +7540,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/updates.rs
 msgid "Install updates automatically"
+msgstr ""
+
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Integrated (uses less power)"
 msgstr ""
 
 #. command label
@@ -12796,6 +12811,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/menubar.rs
 msgid "Quit MailCraft"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Quit and reopen MailCraft to use this graphics processor."
 msgstr ""
 
 #. command label
@@ -20885,6 +20905,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 msgid "Whether it is held online is for its organizer to say."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Which graphics processor draws MailCraft's windows. Integrated is enough for mail and uses less power."
 msgstr ""
 
 #. interface

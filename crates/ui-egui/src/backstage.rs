@@ -1061,6 +1061,16 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
     );
     choice_row(app, ui, tl!("Animations"), hover, pick, |m| (m.label(), m.code()));
+    // Only on a computer with both an integrated and a dedicated graphics processor.
+    if let Some(started) = app.services.graphics {
+        let all = &crate::graphics_choice::Graphics::ALL;
+        let pick = Choice { id: "opt_graphics", hit: "optionGraphics", command: "ui.graphics", all, cur: app.ui.graphics };
+        let hover = tl!("Which graphics processor draws MailCraft's windows. Integrated is enough for mail and uses less power.");
+        choice_row(app, ui, tl!("Graphics"), hover, pick, |g| (g.label(), g.code()));
+        if app.ui.graphics != started {
+            ui.label(egui::RichText::new(tl!("Quit and reopen MailCraft to use this graphics processor.")).size(12.0).color(t.text_dim));
+        }
+    }
     let mut strong = app.ui.high_contrast;
     if ui.checkbox(&mut strong, tl!("High contrast")).on_hover_text(tl!("Stronger text and edges, in the light or the dark theme.")).changed() {
         let _ = app.run("ui.highContrast", json!({"on": strong}));

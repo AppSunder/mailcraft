@@ -1,0 +1,1 @@
+| 2026-12-16 | On Windows and macOS the window is drawn by the integrated graphics processor where there is one; File › Options › General › Graphics chooses the dedicated one on a computer that has both, from the next start |

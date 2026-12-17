@@ -5268,6 +5268,11 @@ msgstr "Behúzás csökkentése"
 msgid "Decrypt Again"
 msgstr "Visszafejtés újra"
 
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Dedicated"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8076,6 +8081,11 @@ msgstr "A Google naptárai és névjegyei így nem olvashatók. Írja be egy má
 msgid "Grab bag"
 msgstr "Fogd a táskát!"
 
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+msgid "Graphics"
+msgstr ""
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -9067,6 +9077,11 @@ msgstr "Frissítések automatikus telepítése"
 #, fuzzy
 msgid "Install updates automatically"
 msgstr "Frissítések automatikus telepítése"
+
+#. name
+#: crates/ui-egui/src/graphics_choice.rs
+msgid "Integrated (uses less power)"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -15407,6 +15422,11 @@ msgstr "Gyors hozzáférés"
 #, fuzzy
 msgid "Quit MailCraft"
 msgstr "Kilépés MailCraft"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Quit and reopen MailCraft to use this graphics processor."
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/followup.rs
@@ -25156,6 +25176,11 @@ msgstr "Itt vannak a fiók naptárai és névjegyei"
 #, fuzzy
 msgid "Whether it is held online is for its organizer to say."
 msgstr "Hogy online tartják-e, azt a szervezőnek kell megmondania."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Which graphics processor draws MailCraft's windows. Integrated is enough for mail and uses less power."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/security.rs

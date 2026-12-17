@@ -1945,6 +1945,12 @@ fn main() -> eframe::Result {
     // still opens the window (#2069). After the Windows probe, which judges by what eframe wants.
     graphics::fit_limits_to_adapter(&mut options);
     let (prefs, settings_unread) = load_prefs();
+    // The integrated graphics processor unless the owner chose the dedicated one.
+    let graphics_choice = prefs.as_ref().map(|ui| ui.graphics).unwrap_or_default();
+    let power_override = eframe::wgpu::PowerPreference::from_env();
+    if graphics::CHOICE_APPLIES {
+        graphics::configure_power(&mut options, graphics::power_preference(power_override, graphics_choice));
+    }
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(UiState::restored_window);
     if let Some(window) = restored {
@@ -1986,6 +1992,13 @@ fn main() -> eframe::Result {
                 log::warn!("graphics: drawing with a software rasteriser, expect high processor use");
             }
             mailcraft_ui_egui::software::set_software(software);
+            // Options offers the choice where there are both kinds and the environment hasn't chosen.
+            let graphics_offered = cc.wgpu_render_state.as_ref().is_some_and(|s| {
+                let used = s.adapter.get_info();
+                log::info!("graphics: drawing with {:?} ({:?}, {:?})", used.name, used.device_type, used.backend);
+                let kinds: Vec<_> = s.available_adapters.iter().map(|a| a.get_info()).map(|i| (i.backend, i.device_type)).collect();
+                graphics::CHOICE_APPLIES && power_override.is_none() && graphics::offers_both(&kinds)
+            });
             let progress = std::sync::Arc::new(mailcraft_engine::io::OpenProgress::default());
             let reading = progress.clone();
             // The certification authorities this computer trusts, for checking Digital
@@ -2025,6 +2038,7 @@ fn main() -> eframe::Result {
                     services.clipboard_keys = clipboard_keys;
                 }
                 services.update_start = update_start;
+                services.graphics = graphics_offered.then_some(graphics_choice);
                 services.claim_mailbox =
                     claimer.map(|c| Box::new(move |path: &std::path::Path| c.claim(path)) as Box<dyn Fn(&std::path::Path) -> bool>);
                 let mut app = MailApp::new(session, services);

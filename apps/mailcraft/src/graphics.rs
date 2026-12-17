@@ -10,8 +10,9 @@ use std::sync::Arc;
 use eframe::{
     NativeOptions,
     egui_wgpu::WgpuSetup,
-    wgpu::{Backends, DeviceType, Dx12SwapchainKind, Limits},
+    wgpu::{Backend, Backends, DeviceType, Dx12SwapchainKind, Limits, PowerPreference},
 };
+use mailcraft_ui_egui::graphics_choice::Graphics;
 
 /// The limits to ask the device for: the `wanted` ones, lowered to what the `adapter` offers
 /// wherever it offers less.
@@ -36,6 +37,40 @@ pub fn fit_limits_to_adapter(options: &mut NativeOptions) {
             descriptor
         });
     }
+}
+
+/// Whether the owner's choice of graphics processor (File › Options › General › Graphics) is
+/// applied on this system: where the driver says which kind each one is. Not where OpenGL stands
+/// next to Vulkan (Linux, BSD): wgpu guesses the kind from the name there and takes every Intel
+/// one for integrated, so asking for the integrated one would move a dedicated Intel card from
+/// Vulkan to OpenGL.
+pub const CHOICE_APPLIES: bool = cfg!(any(target_os = "windows", target_os = "macos"));
+
+/// The adapters wgpu is to prefer.
+///
+/// An explicit `power_override` (normally `PowerPreference::from_env()`, i.e. `WGPU_POWER_PREF`)
+/// always wins. Otherwise the owner's `choice`: eframe's own default is the dedicated graphics
+/// processor, and wgpu sorts the adapters by kind itself, so Windows' per-app graphics setting
+/// doesn't reach it. It is a preference: with one graphics processor, that one is used.
+pub fn power_preference(power_override: Option<PowerPreference>, choice: Graphics) -> PowerPreference {
+    power_override.unwrap_or(match choice {
+        Graphics::Integrated => PowerPreference::LowPower,
+        Graphics::Dedicated => PowerPreference::HighPerformance,
+    })
+}
+
+/// Makes eframe pick its adapter by `preference`.
+pub fn configure_power(options: &mut NativeOptions, preference: PowerPreference) {
+    if let WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
+        create.power_preference = preference;
+    }
+}
+
+/// Whether one backend offers both an integrated and a dedicated graphics processor, so that
+/// there is something to choose. (Within one backend: two of them can name the same one
+/// differently.)
+pub fn offers_both(adapters: &[(Backend, DeviceType)]) -> bool {
+    adapters.iter().filter(|(_, kind)| *kind == DeviceType::IntegratedGpu).any(|(backend, _)| adapters.contains(&(*backend, DeviceType::DiscreteGpu)))
 }
 
 /// What the start-up probe learned about one DirectX 12 adapter.

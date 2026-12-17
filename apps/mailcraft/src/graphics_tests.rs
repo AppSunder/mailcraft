@@ -135,3 +135,35 @@ fn a_larger_gpu_gets_what_eframe_asks_for() {
     assert_eq!(fit_limits(&eframe_wanted(), &big), eframe_wanted());
     assert_eq!(fit_limits(&eframe_wanted(), &eframe_wanted()), eframe_wanted());
 }
+
+#[test]
+fn the_integrated_graphics_processor_is_preferred_unless_the_owner_or_the_environment_says_otherwise() {
+    assert_eq!(power_preference(None, Graphics::default()), PowerPreference::LowPower);
+    assert_eq!(power_preference(None, Graphics::Dedicated), PowerPreference::HighPerformance);
+    for wanted in [PowerPreference::None, PowerPreference::LowPower, PowerPreference::HighPerformance] {
+        for choice in Graphics::ALL {
+            assert_eq!(power_preference(Some(wanted), choice), wanted);
+        }
+    }
+    for wanted in [PowerPreference::LowPower, PowerPreference::HighPerformance] {
+        let mut options = NativeOptions::default();
+        configure_power(&mut options, wanted);
+        let WgpuSetup::CreateNew(create) = options.wgpu_options.wgpu_setup else {
+            panic!("default native options must create a wgpu instance");
+        };
+        assert_eq!(create.power_preference, wanted);
+    }
+}
+
+#[test]
+fn the_choice_is_offered_only_where_one_backend_has_both_kinds() {
+    use DeviceType::{Cpu, DiscreteGpu, IntegratedGpu, Other};
+    let dx12 = |kinds: &[DeviceType]| kinds.iter().map(|k| (Backend::Dx12, *k)).collect::<Vec<_>>();
+    assert!(offers_both(&dx12(&[DiscreteGpu, IntegratedGpu, Cpu])));
+    assert!(offers_both(&dx12(&[IntegratedGpu, DiscreteGpu])));
+    for one in [&[][..], &[IntegratedGpu, Cpu], &[DiscreteGpu, Cpu], &[DiscreteGpu, DiscreteGpu], &[IntegratedGpu, Other]] {
+        assert!(!offers_both(&dx12(one)), "{one:?}");
+    }
+    // The same card, named differently by two backends.
+    assert!(!offers_both(&[(Backend::Vulkan, DiscreteGpu), (Backend::Gl, IntegratedGpu)]));
+}
