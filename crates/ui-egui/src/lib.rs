@@ -136,6 +136,8 @@ pub mod decrypting;
 #[cfg(test)]
 mod dialog_focus_tests;
 #[cfg(test)]
+mod dialog_move_tests;
+#[cfg(test)]
 mod dialog_report_tests;
 #[cfg(test)]
 mod dialog_scrim_tests;

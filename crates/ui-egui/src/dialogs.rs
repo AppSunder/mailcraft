@@ -2441,20 +2441,60 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique("dialog_scrim"))
 }
 
-/// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
-/// closed with its close button.
+/// How far down a dialog's title bar goes, and how much of its right end the close button has.
+const TITLE_BAR_H: f32 = 24.0;
+const CLOSE_W: f32 = 32.0;
+
+/// Where the owner has dragged the dialog `id` to, from where it opens. egui's own title-bar drag
+/// is no use here: the window it moves takes a press beside a field for the field's (a click in
+/// the gap no longer leaves the field), and the bar is one more stop for Tab. So the frame stays
+/// anchored, and a press on its title bar moves the anchor by the pointer's travel.
+fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, fresh: bool) -> egui::Vec2 {
+    let (moved_at, grabbed_at) = (id.with("moved"), id.with("grabbed"));
+    let mut moved = if fresh { egui::Vec2::ZERO } else { ctx.data(|d| d.get_temp::<egui::Vec2>(moved_at)).unwrap_or_default() };
+    let (pressed, down, delta, pos) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.primary_down(), i.pointer.delta(), i.pointer.interact_pos()));
+    let mut grabbed = !fresh && ctx.data(|d| d.get_temp::<bool>(grabbed_at)).unwrap_or(false);
+    if !down {
+        grabbed = false;
+    } else if pressed
+        && let Some(pos) = pos
+        && ctx.layer_id_at(pos) == Some(layer)
+        && let Some(state) = egui::AreaState::load(ctx, id)
+    {
+        let rect = state.rect();
+        grabbed = rect.contains(pos) && pos.y < rect.min.y + TITLE_BAR_H && pos.x < rect.max.x - CLOSE_W;
+    }
+    if grabbed {
+        moved += delta;
+    }
+    // Some of the title bar stays on the screen, where it can be taken again.
+    let room = ctx.content_rect().size() * 0.5 - vec2(40.0, 40.0);
+    moved = moved.clamp(-room, room);
+    ctx.data_mut(|d| {
+        d.insert_temp(moved_at, moved);
+        d.insert_temp(grabbed_at, grabbed);
+    });
+    moved
+}
+
+/// The frame shared by the dialogs: a window with a title, centred when it opens and movable by its
+/// title bar. Returns `false` when it was closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
     let mut open = true;
     let id = egui::Id::unique("dialog");
     // A click on the scrim lifts it to the top of its order, over the dialog, where it would take
     // every click after (Escape alone still answered): the dialog goes back above it each frame.
-    ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+    let layer = egui::LayerId::new(egui::Order::Middle, id);
+    ctx.move_to_top(layer);
+    // Each dialog opens centred, also when the one before it was moved: they share this id.
+    let fresh = !ctx.memory(|m| m.areas().visible_last_frame(&layer));
+    let moved = moved_by_title_bar(ctx, layer, id, fresh);
     egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
         .id(id)
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
-        .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
+        .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0) + moved)
         .default_width(width)
         .min_width(width)
         .max_width(width)
