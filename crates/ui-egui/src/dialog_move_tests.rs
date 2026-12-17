@@ -229,3 +229,22 @@ fn a_right_press_on_the_title_bar_does_not_take_it() {
     let after = title_at(&h);
     assert!((after.x - centre.x).abs() < 2.0 && (after.y - centre.y).abs() < 2.0, "a right press moved it from {centre:?} to {after:?}");
 }
+
+#[test]
+fn a_press_a_move_and_the_release_in_one_pass_move_the_dialog() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    let bar = bar_at(&h);
+    h.event(Event::PointerMoved(bar));
+    h.step();
+    let to = bar + Vec2::new(0.0, 60.0);
+    h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.event(Event::PointerMoved(to));
+    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.step();
+    h.run_steps(3);
+    let moved = title_at(&h);
+    assert!((moved.x - centre.x).abs() < 2.0 && (moved.y - centre.y - 60.0).abs() < 2.0, "from {centre:?} to {moved:?}");
+}

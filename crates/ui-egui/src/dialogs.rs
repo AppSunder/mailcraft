@@ -2477,7 +2477,15 @@ fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, f
     // from where the pointer came from in the same pass, nor from where it got to by the end of it.
     let mut grabbed = if fresh { None } else { ctx.data(|d| d.get_temp::<egui::Pos2>(grabbed_at)) };
     if primary_pressed {
-        grabbed = origin
+        // (Where the press event says: a release in the same pass has cleared the origin.)
+        let landed = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } => Some(*pos),
+                _ => None,
+            })
+        });
+        grabbed = landed
+            .or(origin)
             .or(pos)
             .filter(|at| ctx.layer_id_at(*at) == Some(layer))
             .zip(egui::AreaState::load(ctx, id))
