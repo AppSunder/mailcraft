@@ -2476,35 +2476,36 @@ fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, f
     // Where the pointer was when the bar was last held: a press starts from where it landed, not
     // from where the pointer came from in the same pass, nor from where it got to by the end of it.
     let mut grabbed = if fresh { None } else { ctx.data(|d| d.get_temp::<egui::Pos2>(grabbed_at)) };
-    if primary_pressed {
-        // (Where the press event says: a release in the same pass has cleared the origin.)
-        let landed = ctx.input(|i| {
-            i.events.iter().find_map(|e| match e {
-                egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } => Some(*pos),
+    let on_the_bar = |at: egui::Pos2| {
+        (ctx.layer_id_at(at) == Some(layer)).then(|| egui::AreaState::load(ctx, id)).flatten().is_some_and(|state| {
+            let rect = state.rect();
+            rect.contains(at) && at.y < rect.min.y + TITLE_BAR_H && at.x < rect.max.x - CLOSE_W
+        })
+    };
+    // The primary button's presses and releases of this pass, in order. (A release in the same
+    // pass has cleared the press origin, so the events are what says where each one was.)
+    let mut steps: Vec<(egui::Pos2, bool)> = ctx.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } => Some((*pos, *pressed)),
                 _ => None,
             })
-        });
-        grabbed = landed
-            .or(origin)
-            .or(pos)
-            .filter(|at| ctx.layer_id_at(*at) == Some(layer))
-            .zip(egui::AreaState::load(ctx, id))
-            .filter(|(at, state)| {
-                let rect = state.rect();
-                rect.contains(*at) && at.y < rect.min.y + TITLE_BAR_H && at.x < rect.max.x - CLOSE_W
-            })
-            .map(|(at, _)| at);
-    }
-    // Where the primary button let go in this pass: the pointer may move on after that (egui keeps
-    // the later position), and the dialog is not carried along with it.
-    let released = ctx.input(|i| {
-        i.events.iter().find_map(|e| match e {
-            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, .. } => Some(*pos),
-            _ => None,
-        })
+            .collect()
     });
-    if let (Some(from), Some(to)) = (grabbed, released.or(pos)) {
-        // (Also in the pass that lets go: the last move can arrive with the release.)
+    if primary_pressed && !steps.iter().any(|(_, pressed)| *pressed) {
+        steps.extend(origin.or(pos).map(|at| (at, true)));
+    }
+    // Each release ends the grab that was open when it came, and the pointer's travel after it
+    // (egui keeps the last position) is not the dialog's: a later press starts afresh.
+    for (at, pressed) in steps {
+        if pressed {
+            grabbed = on_the_bar(at).then_some(at);
+        } else if let Some(from) = grabbed.take() {
+            moved += at - from;
+        }
+    }
+    if let (Some(from), Some(to)) = (grabbed, pos) {
         moved += to - from;
         grabbed = down.then_some(to);
     } else if !down {

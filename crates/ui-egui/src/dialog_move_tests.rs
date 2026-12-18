@@ -284,3 +284,26 @@ fn a_click_followed_by_a_move_in_the_same_pass_does_not_move_the_dialog() {
     let after = title_at(&h);
     assert!((after.x - centre.x).abs() < 2.0 && (after.y - centre.y).abs() < 2.0, "a click moved the dialog from {centre:?} to {after:?}");
 }
+
+#[test]
+fn a_release_off_the_bar_does_not_move_a_grab_that_a_later_press_starts() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    let bar = bar_at(&h);
+    let below = bar + Vec2::new(0.0, 60.0);
+    h.event(Event::PointerMoved(below));
+    h.step();
+    // Let go off the bar, move onto it and press, all in one pass.
+    in_one_pass(
+        &mut h,
+        [
+            Event::PointerButton { pos: below, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            Event::PointerMoved(bar),
+            Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+        ],
+    );
+    let held = title_at(&h);
+    assert!((held.y - centre.y).abs() < 2.0, "the dialog jumped from {centre:?} to {held:?} on the press");
+}
