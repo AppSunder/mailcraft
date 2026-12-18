@@ -27,6 +27,12 @@ fn bar_at(h: &Window) -> Pos2 {
     Pos2::new(rect.center().x, rect.min.y + 12.0)
 }
 
+/// Hands the events to one pass together (`Harness::event` runs a pass for each).
+fn in_one_pass<const N: usize>(h: &mut Window, events: [Event; N]) {
+    h.input_mut().events.extend(events);
+    h.step();
+}
+
 fn drag(h: &mut Window, from: Pos2, by: Vec2) {
     h.event(Event::PointerMoved(from));
     h.step();
@@ -90,9 +96,10 @@ fn a_press_on_the_title_bar_with_the_approach_in_the_same_pass_does_not_move_the
     // The pointer arrives and presses in one pass, from far away, and is let go where it landed.
     h.event(Event::PointerMoved(bar + Vec2::new(200.0, 150.0)));
     h.step();
-    h.event(Event::PointerMoved(bar));
-    h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
-    h.step();
+    in_one_pass(
+        &mut h,
+        [Event::PointerMoved(bar), Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE }],
+    );
     h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run_steps(3);
     let after = title_at(&h);
@@ -136,8 +143,10 @@ fn a_move_that_arrives_with_the_release_still_counts() {
     h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
     h.step();
     let to = bar + Vec2::new(-90.0, 50.0);
-    h.event(Event::PointerMoved(to));
-    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    in_one_pass(
+        &mut h,
+        [Event::PointerMoved(to), Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE }],
+    );
     h.run_steps(3);
     let moved = title_at(&h);
     assert!((moved.x - centre.x + 90.0).abs() < 2.0 && (moved.y - centre.y - 50.0).abs() < 2.0, "from {centre:?} to {moved:?}");
@@ -167,9 +176,10 @@ fn a_press_and_its_move_in_one_pass_take_the_bar_where_it_was_pressed() {
     h.event(Event::PointerMoved(bar));
     h.step();
     let to = bar + Vec2::new(0.0, 60.0);
-    h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
-    h.event(Event::PointerMoved(to));
-    h.step();
+    in_one_pass(
+        &mut h,
+        [Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE }, Event::PointerMoved(to)],
+    );
     h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
     h.run_steps(3);
     let moved = title_at(&h);
@@ -240,11 +250,37 @@ fn a_press_a_move_and_the_release_in_one_pass_move_the_dialog() {
     h.event(Event::PointerMoved(bar));
     h.step();
     let to = bar + Vec2::new(0.0, 60.0);
-    h.event(Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
-    h.event(Event::PointerMoved(to));
-    h.event(Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
-    h.step();
+    in_one_pass(
+        &mut h,
+        [
+            Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            Event::PointerMoved(to),
+            Event::PointerButton { pos: to, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+        ],
+    );
     h.run_steps(3);
     let moved = title_at(&h);
     assert!((moved.x - centre.x).abs() < 2.0 && (moved.y - centre.y - 60.0).abs() < 2.0, "from {centre:?} to {moved:?}");
+}
+
+#[test]
+fn a_click_followed_by_a_move_in_the_same_pass_does_not_move_the_dialog() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    ask(&mut h);
+    let centre = title_at(&h);
+    let bar = bar_at(&h);
+    h.event(Event::PointerMoved(bar));
+    h.step();
+    in_one_pass(
+        &mut h,
+        [
+            Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            Event::PointerButton { pos: bar, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+            Event::PointerMoved(bar + Vec2::new(0.0, 60.0)),
+        ],
+    );
+    h.run_steps(3);
+    let after = title_at(&h);
+    assert!((after.x - centre.x).abs() < 2.0 && (after.y - centre.y).abs() < 2.0, "a click moved the dialog from {centre:?} to {after:?}");
 }

@@ -2495,7 +2495,15 @@ fn moved_by_title_bar(ctx: &egui::Context, layer: egui::LayerId, id: egui::Id, f
             })
             .map(|(at, _)| at);
     }
-    if let (Some(from), Some(to)) = (grabbed, pos) {
+    // Where the primary button let go in this pass: the pointer may move on after that (egui keeps
+    // the later position), and the dialog is not carried along with it.
+    let released = ctx.input(|i| {
+        i.events.iter().find_map(|e| match e {
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, .. } => Some(*pos),
+            _ => None,
+        })
+    });
+    if let (Some(from), Some(to)) = (grabbed, released.or(pos)) {
         // (Also in the pass that lets go: the last move can arrive with the release.)
         moved += to - from;
         grabbed = down.then_some(to);
